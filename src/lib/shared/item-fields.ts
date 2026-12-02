@@ -1,6 +1,6 @@
-import type { PeekDTO, PeekPerson } from './types';
+import type { PeekDTO, PeekPerson, RequestedReviewer } from './types';
 
-export type ItemField = 'labels' | 'assignees';
+export type ItemField = 'labels' | 'assignees' | 'reviewers';
 
 export interface RepoLabel {
 	name: string;
@@ -12,6 +12,19 @@ export interface AssignableUser {
 	login: string;
 	name: string | null;
 	avatar: string | null;
+}
+
+export interface ReviewerCandidate {
+	value: string;
+	name: string | null;
+	avatar: string | null;
+}
+
+export interface FieldOption {
+	value: string;
+	detail?: string | null;
+	color?: string;
+	avatar?: string | null;
 }
 
 export interface ItemFieldEdit {
@@ -35,6 +48,10 @@ export const canEditItemFields = (permission: string | null | undefined): boolea
 const PATH_DOT_SEGMENTS = new Set(['.', '..']);
 
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+export const isTeamReviewer = (value: string) => value.includes('/');
+export const reviewerKey = (r: RequestedReviewer) => r.slug ?? r.name;
 
 const validValue: Record<ItemField, (value: unknown) => value is string> = {
 	labels: (value): value is string =>
@@ -42,11 +59,13 @@ const validValue: Record<ItemField, (value: unknown) => value is string> = {
 		!!value.trim() &&
 		value.length <= MAX_LABEL_NAME &&
 		!PATH_DOT_SEGMENTS.has(value),
-	assignees: (value): value is string => typeof value === 'string' && LOGIN.test(value)
+	assignees: (value): value is string => typeof value === 'string' && LOGIN.test(value),
+	reviewers: (value): value is string =>
+		typeof value === 'string' && (LOGIN.test(value) || TEAM_SLUG.test(value))
 };
 
 export const isItemField = (value: unknown): value is ItemField =>
-	value === 'labels' || value === 'assignees';
+	value === 'labels' || value === 'assignees' || value === 'reviewers';
 
 export function validItemFieldChanges(
 	field: ItemField,
@@ -72,32 +91,57 @@ export function withFieldChange<T>(
 }
 
 export type PendingFieldEdit = { id: number; on: boolean } & (
-	{ field: 'labels'; label: PeekDTO['labels'][number] } | { field: 'assignees'; person: PeekPerson }
+	| { field: 'labels'; label: PeekDTO['labels'][number] }
+	| { field: 'assignees'; person: PeekPerson }
+	| { field: 'reviewers'; reviewer: RequestedReviewer }
 );
 
 export const pendingEditValue = (edit: PendingFieldEdit): string =>
-	edit.field === 'labels' ? edit.label.name : edit.person.login;
+	edit.field === 'labels'
+		? edit.label.name
+		: edit.field === 'assignees'
+			? edit.person.login
+			: reviewerKey(edit.reviewer);
 
-export function withPendingEdits<T extends Pick<PeekDTO, 'labels' | 'assignees'>>(
-	fields: T,
-	edits: PendingFieldEdit[]
-): T {
-	return edits.reduce((shown, edit) => {
-		const remove = edit.on ? [] : [pendingEditValue(edit)];
-		return edit.field === 'labels'
-			? {
-					...shown,
-					labels: withFieldChange(shown.labels, (l) => l.name, {
-						add: edit.on ? [edit.label] : [],
+type EditableFields = Pick<PeekDTO, 'labels' | 'assignees'> & {
+	pr?: { requested: RequestedReviewer[] };
+};
+
+function withPendingEdit<T extends EditableFields>(shown: T, edit: PendingFieldEdit): T {
+	const remove = edit.on ? [] : [pendingEditValue(edit)];
+	switch (edit.field) {
+		case 'labels':
+			return {
+				...shown,
+				labels: withFieldChange(shown.labels, (l) => l.name, {
+					add: edit.on ? [edit.label] : [],
+					remove
+				})
+			};
+		case 'assignees':
+			return {
+				...shown,
+				assignees: withFieldChange(shown.assignees, (a) => a.login, {
+					add: edit.on ? [edit.person] : [],
+					remove
+				})
+			};
+		case 'reviewers':
+			if (!shown.pr) return shown;
+			return {
+				...shown,
+				pr: {
+					...shown.pr,
+					requested: withFieldChange(shown.pr.requested, reviewerKey, {
+						add: edit.on ? [edit.reviewer] : [],
 						remove
 					})
 				}
-			: {
-					...shown,
-					assignees: withFieldChange(shown.assignees, (a) => a.login, {
-						add: edit.on ? [edit.person] : [],
-						remove
-					})
-				};
-	}, fields);
+			};
+	}
 }
+
+export const withPendingEdits = <T extends EditableFields>(
+	fields: T,
+	edits: PendingFieldEdit[]
+): T => edits.reduce(withPendingEdit, fields);

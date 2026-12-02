@@ -26,29 +26,23 @@
 	import { STATE, shownStateOf, stateIcon } from '$lib/item-state';
 	import { ago } from '$lib/time';
 	import { cn } from '$lib/utils';
-	import type { CheckState, PeekDTO, PeekEntry } from '$lib/shared/types';
+	import type { PeekDTO, PeekEntry } from '$lib/shared/types';
+	import { REVIEW, reviewOf } from '$lib/review-state';
 	import CommentBox from './comment-box.svelte';
 	import CommentEditor from './comment-editor.svelte';
 	import PeekSlack from './peek-slack.svelte';
-	import PeekFiles from './peek-files.svelte';
+	import PeekMergeStatus from './peek-merge-status.svelte';
 	import PeekFields from './peek-fields.svelte';
 	import ReactionBar from './reaction-bar.svelte';
 	import ReviewThread from './review-thread.svelte';
 	import ExternalBadge from './external-badge.svelte';
 	import GhLink from './gh-link.svelte';
-	import { branchUrl, profileUrl, teamUrl } from '$lib/shared/github-links';
+	import { branchUrl, profileUrl } from '$lib/shared/github-links';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import CircleX from '@lucide/svelte/icons/circle-x';
-	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
-	import CircleMinus from '@lucide/svelte/icons/circle-minus';
-	import Users from '@lucide/svelte/icons/users';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Pencil from '@lucide/svelte/icons/pencil';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Tip from './tip.svelte';
 
 	/** The contents of the peek panel: one PR or issue, fetched when shown. */
@@ -145,8 +139,6 @@
 			prependingOlder = false;
 		}
 	}
-	let allChecks = $state(false);
-	let checksOpen = $state(false);
 	let editingId = $state<string | null>(null);
 	let editTrigger: HTMLButtonElement | null = null;
 	function closeEditor() {
@@ -154,25 +146,8 @@
 		void tick().then(() => editTrigger?.focus());
 	}
 
-	const CHECK: Record<CheckState, { icon: typeof CircleCheck; tone: string; label: string }> = {
-		failure: { icon: CircleX, tone: 'text-signal-fail', label: 'failed' },
-		pending: { icon: CircleDashed, tone: 'text-signal-warn', label: 'running' },
-		neutral: { icon: CircleMinus, tone: 'text-muted-foreground', label: 'skipped' },
-		success: { icon: CircleCheck, tone: 'text-signal-merge', label: 'passed' }
-	};
-	const REVIEW: Record<string, { label: string; tone: string }> = {
-		APPROVED: { label: 'approved', tone: 'text-signal-merge' },
-		CHANGES_REQUESTED: { label: 'requested changes', tone: 'text-signal-fail' },
-		COMMENTED: { label: 'reviewed', tone: 'text-muted-foreground' },
-		DISMISSED: { label: 'review dismissed', tone: 'text-muted-foreground' },
-		PENDING: { label: 'review pending', tone: 'text-muted-foreground' }
-	};
-	const counts = (checks: { state: CheckState }[]) =>
-		(['failure', 'pending', 'success', 'neutral'] as const)
-			.map((s) => ({ s, n: checks.filter((c) => c.state === s).length }))
-			.filter((x) => x.n);
 	const entryVerb = (e: PeekEntry) =>
-		e.type === 'comment' ? 'commented' : (REVIEW[e.state ?? ''] ?? REVIEW.COMMENTED).label;
+		e.type === 'comment' ? 'commented' : reviewOf(e.state).label;
 </script>
 
 {#snippet avatar(src: string | null, size = 'size-5')}
@@ -260,112 +235,7 @@
 		</header>
 
 		{#if p.pr}
-			{@const pr = p.pr}
-			<section class="grid gap-3 rounded-xl border p-3 text-[0.8rem]">
-				<div class="grid gap-1.5">
-					<h3 class="text-xs font-medium text-muted-foreground">Reviews</h3>
-					{#if !pr.reviews.length && !pr.requested.length}
-						<p class="text-muted-foreground">No approvals or change requests yet.</p>
-					{/if}
-					{#each pr.reviews as r (r.who.login)}
-						{@const rv = REVIEW[r.state] ?? REVIEW.COMMENTED}
-						<div class="flex items-center gap-2">
-							<GhLink
-								href={profileUrl(r.who.login, r.who.bot)}
-								class="flex min-w-0 items-center gap-2"
-								>{@render avatar(r.who.avatar)}<span class="truncate">{r.who.login}</span></GhLink
-							>
-							<span class={cn('ml-auto shrink-0', rv.tone)}>{rv.label}</span>
-						</div>
-					{/each}
-					{#each pr.requested as r (r.name)}
-						{@const requestedUrl = r.team ? (r.slug ? teamUrl(r.slug) : null) : profileUrl(r.name)}
-						<div class="flex items-center gap-2">
-							{#if r.team}<Users class="size-5 p-0.5 text-muted-foreground" />{:else}<span
-									class="size-5 rounded-full border border-dashed"
-								></span>{/if}
-							{#if requestedUrl}
-								<Tip text={r.slug}>
-									{#snippet children(props)}
-										<GhLink {...props} href={requestedUrl} class="truncate">{r.name}</GhLink>
-									{/snippet}
-								</Tip>
-							{:else}
-								<span class="truncate">{r.name}</span>
-							{/if}
-							<span class="ml-auto shrink-0 text-muted-foreground">requested</span>
-						</div>
-					{/each}
-				</div>
-
-				{#if pr.openThreads && p.state === 'open'}
-					<p class="flex items-center gap-2 border-t pt-3 text-signal-reply">
-						<MessageSquare class="size-4" />{pr.openThreads} review {pr.openThreads === 1
-							? 'thread is'
-							: 'threads are'} not resolved.
-					</p>
-				{/if}
-				{#if pr.mergeable === 'CONFLICTING' && p.state === 'open'}
-					<p class="flex items-center gap-2 border-t pt-3 text-signal-warn">
-						<TriangleAlert class="size-4" />This branch has merge conflicts.
-					</p>
-				{/if}
-				{#if pr.checksTotal}
-					{@const shown = allChecks
-						? pr.checks
-						: pr.checks.filter((c) => c.state === 'failure' || c.state === 'pending')}
-					<div class="grid gap-1.5 border-t pt-3">
-						<h3 class="text-xs">
-							<button
-								type="button"
-								class="flex flex-wrap items-center gap-x-2 font-medium text-muted-foreground hover:text-foreground"
-								aria-expanded={checksOpen}
-								onclick={() => (checksOpen = !checksOpen)}
-							>
-								<span class="flex items-center gap-1"
-									><ChevronRight
-										class={cn('size-3.5 transition-transform', checksOpen && 'rotate-90')}
-									/>Checks</span
-								>
-								{#each counts(pr.checks) as { s, n } (s)}
-									<span class={cn('font-normal', CHECK[s].tone)}>{n} {CHECK[s].label}</span>
-								{/each}
-							</button>
-						</h3>
-						{#if checksOpen}
-							{#each shown as c, k (k)}
-								{@const ci = CHECK[c.state]}
-								<a
-									href={c.url ?? p.url + '/checks'}
-									target="_blank"
-									rel="noreferrer"
-									class="-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted"
-								>
-									<ci.icon class={cn('size-4 shrink-0', ci.tone)} />
-									<span class="truncate">{c.name}</span>
-								</a>
-							{/each}
-							{#if shown.length < pr.checks.length || pr.checksTotal > pr.checks.length}
-								<button
-									type="button"
-									class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-									onclick={() => (allChecks = !allChecks)}
-								>
-									{allChecks ? 'Show only failed and running' : `Show all ${pr.checksTotal}`}
-								</button>
-							{/if}
-						{/if}
-					</div>
-				{/if}
-				{#if showFiles && pr.files}
-					<PeekFiles
-						repo={p.repo}
-						number={p.number}
-						head={p.can.pr?.headOid ?? ''}
-						changedFiles={pr.files}
-					/>
-				{/if}
-			</section>
+			<PeekMergeStatus {p} pr={p.pr} {showFiles} />
 		{/if}
 
 		<section>

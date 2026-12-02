@@ -90,6 +90,24 @@ describe('label and assignee edits', () => {
 		]);
 	});
 
+	it('requests and withdraws reviews from people and teams', async () => {
+		const fetchMock = vi.fn(async () => Response.json({}, { status: 201 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const response = await harness().edit({
+			repo: 'sandbox/web',
+			number: 7,
+			field: 'reviewers',
+			add: ['ada', 'sandbox/core'],
+			remove: ['bob']
+		});
+		expect(response.status).toBe(200);
+		const PULL = 'https://api.github.com/repos/sandbox/web/pulls/7/requested_reviewers';
+		expect(requests(fetchMock)).toEqual([
+			{ url: PULL, method: 'POST', body: { reviewers: ['ada'], team_reviewers: ['core'] } },
+			{ url: PULL, method: 'DELETE', body: { reviewers: ['bob'], team_reviewers: [] } }
+		]);
+	});
+
 	it('returns a GitHub refusal without refreshing', async () => {
 		const fetchMock = vi.fn(async () =>
 			Response.json({ message: 'Must have triage access' }, { status: 403 })
@@ -171,6 +189,29 @@ describe('label and assignee choices', () => {
 			users: [{ login: 'ada', name: 'Ada', avatar: 'https://a' }]
 		});
 		expect(requests(fetchMock)[0].body.variables.q).toBeNull();
+	});
+
+	it('lists people and teams that can review', async () => {
+		const fetchMock = vi.fn(async () =>
+			Response.json({
+				data: {
+					repository: {
+						assignableUsers: { nodes: [{ login: 'ada', name: 'Ada', avatarUrl: 'https://a' }] },
+						owner: {
+							teams: { nodes: [{ name: 'Core', combinedSlug: 'sandbox/core', avatarUrl: null }] }
+						}
+					}
+				}
+			})
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const response = await harness().get('/api/item-fields/sandbox/web/reviewers?q=a');
+		expect(await response.json()).toEqual({
+			reviewers: [
+				{ value: 'ada', name: 'Ada', avatar: 'https://a' },
+				{ value: 'sandbox/core', name: 'Core', avatar: null }
+			]
+		});
 	});
 
 	it('refuses a search that is too long', async () => {

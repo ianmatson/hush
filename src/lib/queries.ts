@@ -15,6 +15,7 @@ import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
 import { withUnsavedSettings } from '$lib/unsaved-settings';
 import type { DashKind, MeDTO, PeekDTO, Settings } from '$lib/shared/types';
+import type { FieldOption, ItemField } from '$lib/shared/item-fields';
 import type { ItemsResponse } from '$lib/model/present';
 
 export const queryClient = new QueryClient({
@@ -92,8 +93,8 @@ export const keys = {
 	commitDiff: (repo: string, sha: string) => ['commit-diff', repo, sha] as const,
 	reviewThreads: (repo: string, number: number) => ['review-threads', repo, number] as const,
 	projects: (repo: string, number: number) => ['projects', repo, number] as const,
-	repoLabels: (repo: string, q: string) => ['repo-labels', repo, q] as const,
-	assignableUsers: (repo: string, q: string) => ['assignable-users', repo, q] as const,
+	fieldOptions: (field: ItemField, repo: string, q: string) =>
+		['field-options', field, repo, q] as const,
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
 		['suggest', repo, kind, query, from] as const,
@@ -235,19 +236,31 @@ export const projectsQuery = (repo: string, number: number) =>
 		refetchOnWindowFocus: false
 	});
 
-export const repoLabelsQuery = (repo: string, q: string) =>
-	queryOptions({
-		queryKey: keys.repoLabels(repo, q),
-		queryFn: async () => (await api.repoLabels(repo, q)).labels,
-		staleTime: 5 * MINUTE_MS,
-		gcTime: 10 * MINUTE_MS,
-		refetchOnWindowFocus: false
-	});
+const FIELD_OPTIONS: Record<ItemField, (repo: string, q: string) => Promise<FieldOption[]>> = {
+	labels: async (repo, q) =>
+		(await api.repoLabels(repo, q)).labels.map((l) => ({
+			value: l.name,
+			detail: l.description,
+			color: l.color
+		})),
+	assignees: async (repo, q) =>
+		(await api.assignableUsers(repo, q)).users.map((u) => ({
+			value: u.login,
+			detail: u.name,
+			avatar: u.avatar
+		})),
+	reviewers: async (repo, q) =>
+		(await api.reviewerCandidates(repo, q)).reviewers.map((r) => ({
+			value: r.value,
+			detail: r.name,
+			avatar: r.avatar
+		}))
+};
 
-export const assignableUsersQuery = (repo: string, q: string) =>
+export const fieldOptionsQuery = (field: ItemField, repo: string, q: string) =>
 	queryOptions({
-		queryKey: keys.assignableUsers(repo, q),
-		queryFn: async () => (await api.assignableUsers(repo, q)).users,
+		queryKey: keys.fieldOptions(field, repo, q),
+		queryFn: () => FIELD_OPTIONS[field](repo, q),
 		staleTime: 5 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false

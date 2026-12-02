@@ -5,7 +5,7 @@ import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import { pendingEditValue, type PendingFieldEdit } from '$lib/shared/item-fields';
 import { subjectKey } from '$lib/shared/subject';
 
-type NewFieldEdit = PendingFieldEdit extends infer E
+export type NewFieldEdit = PendingFieldEdit extends infer E
 	? E extends unknown
 		? Omit<E, 'id'>
 		: never

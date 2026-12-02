@@ -35,9 +35,19 @@ describe('item field edits', () => {
 		['labels', [], ['..']],
 		['labels', Array.from({ length: MAX_FIELD_CHANGES + 1 }, (_, i) => `l${i}`), []],
 		['assignees', ['not a login'], []],
-		['assignees', [], ['-dash']]
+		['assignees', [], ['-dash']],
+		['assignees', ['acme/core'], []],
+		['reviewers', ['acme/'], []],
+		['reviewers', ['../core'], []]
 	] as const)('refuses %s change %j / %j', (field, add, remove) => {
 		expect(validItemFieldChanges(field, add, remove)).toBeNull();
+	});
+
+	it('accepts people and org/team slugs as reviewers', () => {
+		expect(validItemFieldChanges('reviewers', ['ada', 'acme/core-team'], [])).toEqual({
+			add: ['ada', 'acme/core-team'],
+			remove: []
+		});
 	});
 
 	it('adds and removes values without case duplicates', () => {
@@ -75,5 +85,19 @@ describe('pending label and assignee edits', () => {
 		expect(
 			withPendingEdits(read, [{ id: 1, field: 'labels', on: true, label: ui }]).labels
 		).toEqual(read.labels);
+	});
+
+	it('shows review requests on a PR and leaves an issue alone', () => {
+		const core = { name: 'Core', team: true, slug: 'acme/core', avatar: null };
+		const ada = { name: 'ada', team: false, slug: null, avatar: null };
+		const pr = { ...fetched, pr: { requested: [core] } };
+		const shown = withPendingEdits(pr, [
+			{ id: 1, field: 'reviewers', on: true, reviewer: ada },
+			{ id: 2, field: 'reviewers', on: false, reviewer: core }
+		]);
+		expect(shown.pr?.requested).toEqual([ada]);
+		expect(
+			withPendingEdits(fetched, [{ id: 1, field: 'reviewers', on: true, reviewer: ada }])
+		).toEqual(fetched);
 	});
 });

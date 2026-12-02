@@ -23,7 +23,7 @@
 	const filesPath = $derived(`${itemPagePath(repo, number, 'pr')}/${FILES_TAB}`);
 </script>
 
-<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 border-t pt-3">
+<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
 	<div class="flex items-center gap-1 text-xs">
 		<button
 			type="button"

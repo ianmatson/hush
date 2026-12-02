@@ -239,6 +239,13 @@ export const api = {
 				query: { q }
 			})
 		),
+	reviewerCandidates: (repo: string, q: string) =>
+		ok(
+			client.api['item-fields'][':owner'][':repo'].reviewers.$get({
+				param: repoParam(repo),
+				query: { q }
+			})
+		),
 	editItemField: (edit: ItemFieldEdit) => ok(client.api['item-fields'].$post({ json: edit })),
 	alerts: () => ok(client.api.alerts.$get()),
 	feeds: () => ok(client.api.feeds.$get()),

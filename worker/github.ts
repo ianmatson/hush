@@ -2,7 +2,9 @@ import type {
 	CheckState,
 	CiState,
 	CloseReason,
+	DashKind,
 	LastComment,
+	LinkedItem,
 	PeekDTO,
 	PeekEntry,
 	PeekPerson,
@@ -367,6 +369,9 @@ export interface SubjectRef {
 
 type Node = Record<string, any>;
 
+const itemState = (n: Node): 'open' | 'closed' | 'merged' =>
+	n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open';
+
 const reviewer = (r: Node | null | undefined) =>
 	r?.__typename === 'Team'
 		? { team: true, name: String(r.combinedSlug ?? '') }
@@ -461,7 +466,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		authorAssociation: n.authorAssociation ?? null,
 		createdAt: n.createdAt,
 		updatedAt: n.updatedAt,
-		state: n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
+		state: itemState(n),
 		closedAt: n.closedAt ?? null,
 		closeReason: closeReasonOf(n),
 		draft: !!n.isDraft,
@@ -852,6 +857,7 @@ export const forTeams = (q: ExpandedQuery, s: SubjectFacts, me: string) =>
 
 const PEEK_TIMELINE_PAGE = 25;
 const PEEK_LABELS = 100;
+const PEEK_LINKED = 10;
 
 const PERSON = `login avatarUrl(size: 48) __typename`;
 
@@ -897,7 +903,8 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
       latestOpinionatedReviews(first: 20) { nodes { state author { ${PERSON} } } }
       viewerLatestReview { submittedAt commit { oid } }
       reviewThreads(first: 50) { nodes { isResolved } }
-      reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name combinedSlug } } } }
+      reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Bot { login avatarUrl(size: 48) } ... on Mannequin { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
+      closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
         totalCount
         nodes {
@@ -915,6 +922,9 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
       author { ${PERSON} }
       peekLabels: labels(first: ${PEEK_LABELS}) { nodes { name color } }
       assignees(first: 10) { nodes { ${PERSON} } }
+      closedByPullRequestsReferences(first: ${PEEK_LINKED}, includeClosedPrs: true) {
+        nodes { number title state isDraft merged repository { nameWithOwner } }
+      }
       ${peekTimeline(ISSUE_TIMELINE)}
     }
   } }
@@ -926,6 +936,17 @@ const person = (a: Node | null | undefined): PeekPerson => ({
 	avatar: a?.avatarUrl ?? null,
 	bot: isBotAuthor(a)
 });
+
+const linkedItem =
+	(kind: DashKind) =>
+	(n: Node): LinkedItem => ({
+		kind,
+		repo: n.repository?.nameWithOwner ?? '',
+		number: n.number,
+		title: n.title,
+		state: itemState(n),
+		draft: !!n.isDraft
+	});
 
 const PEEK_AVATAR_SIZE = '48';
 
@@ -1071,7 +1092,7 @@ export async function fetchPeek(
 		title: n.title,
 		url: n.url,
 		repo: n.repository?.nameWithOwner ?? `${owner}/${repo}`,
-		state: n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
+		state: itemState(n),
 		draft: !!n.isDraft,
 		author: person(n.author),
 		authorAssociation: n.authorAssociation ?? null,
@@ -1081,6 +1102,9 @@ export async function fetchPeek(
 		reactions: reactionsOf(n),
 		labels: (n.peekLabels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
 		assignees: (n.assignees?.nodes ?? []).map(person),
+		linked: pr
+			? (n.closingIssuesReferences?.nodes ?? []).filter(Boolean).map(linkedItem('issue'))
+			: (n.closedByPullRequestsReferences?.nodes ?? []).filter(Boolean).map(linkedItem('pr')),
 		timeline: { total: n.timelineItems?.filteredCount ?? page.items.length, ...page },
 		can: {
 			id: n.id,
@@ -1169,11 +1193,12 @@ export async function fetchPeek(
 			})),
 			requested: (n.reviewRequests?.nodes ?? [])
 				.map((r: Node) => r.requestedReviewer)
-				.filter(Boolean)
+				.filter((r: Node | null) => r?.login || r?.name)
 				.map((r: Node) => ({
 					name: r.login ?? r.name,
 					team: r.__typename === 'Team',
-					slug: r.combinedSlug ?? null
+					slug: r.combinedSlug ?? null,
+					avatar: r.avatarUrl ?? null
 				})),
 			ci: (rollup?.state as CiState | undefined) ?? null,
 			checks,
