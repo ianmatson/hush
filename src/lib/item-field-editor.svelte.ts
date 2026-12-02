@@ -1,9 +1,16 @@
 import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
 import { toast } from 'svelte-sonner';
 import type { FieldOption } from '$lib/components/app/item-field-picker.svelte';
-import { editItemField, pendingFieldEdits } from '$lib/item-field-sync.svelte';
-import { assignableUsersQuery, repoLabelsQuery } from '$lib/queries';
-import { canEditItemFields, withPendingEdits, type ItemField } from '$lib/shared/item-fields';
+import { editItemField, pendingFieldEdits, type NewFieldEdit } from '$lib/item-field-sync.svelte';
+import { assignableUsersQuery, repoLabelsQuery, reviewerCandidatesQuery } from '$lib/queries';
+import {
+	canEditItemFields,
+	isTeamReviewer,
+	reviewerKey,
+	withPendingEdits,
+	type ItemField
+} from '$lib/shared/item-fields';
+import { sameLogin } from '$lib/shared/logins';
 import type { PeekDTO } from '$lib/shared/types';
 
 const SEARCH_PAUSE_MS = 200;
@@ -33,42 +40,81 @@ export function itemFieldEditor(item: () => PeekDTO, field: ItemField) {
 		enabled: open && field === 'assignees',
 		placeholderData: keepPreviousData
 	}));
-	const query = $derived(field === 'labels' ? labels : users);
+	const reviewers = createQuery(() => ({
+		...reviewerCandidatesQuery(item().repo, term),
+		enabled: open && field === 'reviewers',
+		placeholderData: keepPreviousData
+	}));
+	const query = $derived(field === 'labels' ? labels : field === 'assignees' ? users : reviewers);
 
-	const options = $derived<FieldOption[]>(
-		field === 'labels'
-			? (labels.data ?? []).map((l) => ({
+	const options = $derived.by<FieldOption[]>(() => {
+		switch (field) {
+			case 'labels':
+				return (labels.data ?? []).map((l) => ({
 					value: l.name,
 					label: l.name,
 					detail: l.description,
 					color: l.color
-				}))
-			: (users.data ?? []).map((u) => ({
+				}));
+			case 'assignees':
+				return (users.data ?? []).map((u) => ({
 					value: u.login,
 					label: u.login,
 					detail: u.name,
 					avatar: u.avatar
-				}))
-	);
+				}));
+			case 'reviewers':
+				return (reviewers.data ?? [])
+					.filter((r) => r.team || !sameLogin(r.value, item().author.login))
+					.map((r) => ({ value: r.value, label: r.value, detail: r.name, avatar: r.avatar }));
+		}
+	});
 	const chosen = $derived.by<FieldOption[]>(() => {
 		const shown = shownFields(item());
-		return field === 'labels'
-			? shown.labels.map((l) => ({ value: l.name, label: l.name, color: l.color }))
-			: shown.assignees.map((a) => ({ value: a.login, label: a.login, avatar: a.avatar }));
+		switch (field) {
+			case 'labels':
+				return shown.labels.map((l) => ({ value: l.name, label: l.name, color: l.color }));
+			case 'assignees':
+				return shown.assignees.map((a) => ({ value: a.login, label: a.login, avatar: a.avatar }));
+			case 'reviewers':
+				return (shown.pr?.requested ?? []).map((r) => ({
+					value: reviewerKey(r),
+					label: reviewerKey(r),
+					avatar: r.avatar
+				}));
+		}
 	});
+
+	function pendingEdit(option: FieldOption, on: boolean): NewFieldEdit {
+		switch (field) {
+			case 'labels':
+				return { field, on, label: { name: option.value, color: option.color ?? '' } };
+			case 'assignees':
+				return {
+					field,
+					on,
+					person: { login: option.value, avatar: option.avatar ?? null, bot: false }
+				};
+			case 'reviewers': {
+				const team = isTeamReviewer(option.value);
+				return {
+					field,
+					on,
+					reviewer: {
+						name: team ? (option.detail ?? option.value) : option.value,
+						team,
+						slug: team ? option.value : null,
+						avatar: option.avatar ?? null
+					}
+				};
+			}
+		}
+	}
 
 	async function toggle(option: FieldOption, on: boolean) {
 		const p = item();
-		const edit =
-			field === 'labels'
-				? { field, on, label: { name: option.value, color: option.color ?? '' } }
-				: {
-						field,
-						on,
-						person: { login: option.value, avatar: option.avatar ?? null, bot: false }
-					};
 		try {
-			await editItemField(p.repo, p.number, edit);
+			await editItemField(p.repo, p.number, pendingEdit(option, on));
 		} catch (err) {
 			toast.error((err as Error).message);
 		}

@@ -1,4 +1,10 @@
-import type { AssignableUser, ItemField, RepoLabel } from '../src/lib/shared/item-fields';
+import {
+	isTeamReviewer,
+	type AssignableUser,
+	type ItemField,
+	type RepoLabel,
+	type ReviewerCandidate
+} from '../src/lib/shared/item-fields';
 import {
 	GitHubError,
 	gh,
@@ -12,6 +18,7 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const LABELS_PER_PAGE = 100;
 const USERS_PER_SEARCH = 20;
+const TEAMS_PER_SEARCH = 10;
 const NOT_THERE = 404;
 
 const LABELS = `query($o: String!, $r: String!, $q: String) {
@@ -25,6 +32,15 @@ const LABELS = `query($o: String!, $r: String!, $q: String) {
 const ASSIGNABLE = `query($o: String!, $r: String!, $q: String) {
   repository(owner: $o, name: $r) {
     assignableUsers(first: ${USERS_PER_SEARCH}, query: $q) { nodes { login name avatarUrl(size: 40) } }
+  }
+}`;
+
+const REVIEWERS = `query($o: String!, $r: String!, $q: String) {
+  repository(owner: $o, name: $r) {
+    assignableUsers(first: ${USERS_PER_SEARCH}, query: $q) { nodes { login name avatarUrl(size: 40) } }
+    owner { ... on Organization {
+      teams(first: ${TEAMS_PER_SEARCH}, query: $q) { nodes { name combinedSlug avatarUrl(size: 40) } }
+    } }
   }
 }`;
 
@@ -71,6 +87,28 @@ export async function assignableUsers(
 		name: u.name || null,
 		avatar: u.avatarUrl ?? null
 	}));
+}
+
+export async function reviewerCandidates(
+	token: string,
+	owner: string,
+	repo: string,
+	search: string
+): Promise<ReviewerCandidate[]> {
+	const repository = await repositoryData(token, REVIEWERS, owner, repo, search);
+	const people = (repository?.assignableUsers?.nodes ?? []).map((u: Json) => ({
+		value: u.login,
+		name: u.name || null,
+		avatar: u.avatarUrl ?? null,
+		team: false
+	}));
+	const teams = (repository?.owner?.teams?.nodes ?? []).map((t: Json) => ({
+		value: t.combinedSlug,
+		name: t.name || null,
+		avatar: t.avatarUrl ?? null,
+		team: true
+	}));
+	return [...people, ...teams];
 }
 
 const call = (token: string, path: string, method: string, payload?: unknown) =>
@@ -123,6 +161,28 @@ async function editAssignees(
 	return null;
 }
 
+function reviewersPayload(values: string[]) {
+	return {
+		reviewers: values.filter((v) => !isTeamReviewer(v)),
+		team_reviewers: values.filter(isTeamReviewer).map((v) => v.split('/')[1])
+	};
+}
+
+async function editReviewers(
+	token: string,
+	pullPath: string,
+	add: string[],
+	remove: string[]
+): Promise<WriteFailure | null> {
+	const path = `${pullPath}/requested_reviewers`;
+	if (add.length) {
+		const failure = await failureOf(await call(token, path, 'POST', reviewersPayload(add)));
+		if (failure) return failure;
+	}
+	if (remove.length) return failureOf(await call(token, path, 'DELETE', reviewersPayload(remove)));
+	return null;
+}
+
 export function editItemField(
 	token: string,
 	repo: string,
@@ -131,7 +191,12 @@ export function editItemField(
 	change: { add: string[]; remove: string[] }
 ): Promise<WriteFailure | null> {
 	const issuePath = `/repos/${repo}/issues/${number}`;
-	return field === 'labels'
-		? editLabels(token, issuePath, change.add, change.remove)
-		: editAssignees(token, issuePath, change.add, change.remove);
+	switch (field) {
+		case 'labels':
+			return editLabels(token, issuePath, change.add, change.remove);
+		case 'assignees':
+			return editAssignees(token, issuePath, change.add, change.remove);
+		case 'reviewers':
+			return editReviewers(token, `/repos/${repo}/pulls/${number}`, change.add, change.remove);
+	}
 }

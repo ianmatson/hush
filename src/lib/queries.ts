@@ -94,6 +94,7 @@ export const keys = {
 	projects: (repo: string, number: number) => ['projects', repo, number] as const,
 	repoLabels: (repo: string, q: string) => ['repo-labels', repo, q] as const,
 	assignableUsers: (repo: string, q: string) => ['assignable-users', repo, q] as const,
+	reviewerCandidates: (repo: string, q: string) => ['reviewer-candidates', repo, q] as const,
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
 		['suggest', repo, kind, query, from] as const,
@@ -239,6 +240,15 @@ export const repoLabelsQuery = (repo: string, q: string) =>
 	queryOptions({
 		queryKey: keys.repoLabels(repo, q),
 		queryFn: async () => (await api.repoLabels(repo, q)).labels,
+		staleTime: 5 * MINUTE_MS,
+		gcTime: 10 * MINUTE_MS,
+		refetchOnWindowFocus: false
+	});
+
+export const reviewerCandidatesQuery = (repo: string, q: string) =>
+	queryOptions({
+		queryKey: keys.reviewerCandidates(repo, q),
+		queryFn: async () => (await api.reviewerCandidates(repo, q)).reviewers,
 		staleTime: 5 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false

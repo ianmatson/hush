@@ -17,6 +17,7 @@
 
 	let {
 		label,
+		chosenHeading = 'Chosen',
 		tip,
 		options,
 		selected,
@@ -32,6 +33,7 @@
 		trigger
 	}: {
 		label: string;
+		chosenHeading?: string;
 		tip: string;
 		options: FieldOption[];
 		selected: FieldOption[];
@@ -122,7 +124,7 @@
 			/>
 			<Command.List class="max-h-72">
 				{#if shownSelected.length}
-					<Command.Group heading="Chosen" value="chosen">
+					<Command.Group heading={chosenHeading} value="chosen">
 						{#each shownSelected as o (o.value)}
 							{@render row(o, true)}
 						{/each}

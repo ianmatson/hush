@@ -496,6 +496,7 @@ export interface PeekDTO {
 	reactions?: Reactions;
 	labels: { name: string; color: string }[];
 	assignees: PeekPerson[];
+	linked: LinkedItem[];
 	pr?: {
 		base: string;
 		head: string;
@@ -509,7 +510,7 @@ export interface PeekDTO {
 		mergeable: string | null;
 		/** The latest review from each person who approved or asked for changes. */
 		reviews: { who: PeekPerson; state: string }[];
-		requested: { name: string; team: boolean; slug: string | null }[];
+		requested: RequestedReviewer[];
 		ci: CiState | null;
 		checks: { name: string; state: CheckState; url: string | null }[];
 		checksTotal: number;
@@ -518,6 +519,22 @@ export interface PeekDTO {
 	timeline: PeekTimelinePage & { total: number };
 	/** What you may do here: the action buttons read it (shared/actions.ts). */
 	can: PeekCan;
+}
+
+export interface RequestedReviewer {
+	name: string;
+	team: boolean;
+	slug: string | null;
+	avatar: string | null;
+}
+
+export interface LinkedItem {
+	kind: DashKind;
+	repo: string;
+	number: number;
+	title: string;
+	state: 'open' | 'closed' | 'merged';
+	draft: boolean;
 }
 
 export type MergeMethod = 'MERGE' | 'SQUASH' | 'REBASE';

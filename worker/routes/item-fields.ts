@@ -7,7 +7,7 @@ import {
 import { isGitHubName, parseRepoFullName } from '../../src/lib/shared/item-page';
 import { userToken } from '../db';
 import { GitHubError } from '../github';
-import { assignableUsers, editItemField, repoLabels } from '../item-fields';
+import { assignableUsers, editItemField, repoLabels, reviewerCandidates } from '../item-fields';
 import { json, query, routes, type Ctx } from '../app';
 import { refreshWrittenSubject } from '../subject-writes';
 import { writeBlockForRepo } from '../write-gate';
@@ -42,6 +42,18 @@ const app = routes()
 			const token = await userToken(c.env, c.get('user'));
 			const users = await assignableUsers(token, target.owner, target.repo, target.search);
 			return c.json({ users }, 200, NO_STORE);
+		} catch (err) {
+			if (err instanceof GitHubError) return c.json({ error: err.message }, 502);
+			throw err;
+		}
+	})
+	.get('/api/item-fields/:owner/:repo/reviewers', query<{ q: string }>(), async (c) => {
+		const target = searchTarget(c);
+		if ('error' in target) return c.json({ error: target.error }, 400);
+		try {
+			const token = await userToken(c.env, c.get('user'));
+			const reviewers = await reviewerCandidates(token, target.owner, target.repo, target.search);
+			return c.json({ reviewers }, 200, NO_STORE);
 		} catch (err) {
 			if (err instanceof GitHubError) return c.json({ error: err.message }, 502);
 			throw err;

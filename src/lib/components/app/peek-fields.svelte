@@ -9,6 +9,7 @@
 	import ItemFieldPicker from './item-field-picker.svelte';
 	import PeekProjects from './peek-projects.svelte';
 	import PeekLabels from './peek-labels.svelte';
+	import PeekLinked from './peek-linked.svelte';
 	import GhLink from './gh-link.svelte';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import { slideChildren } from '$lib/slide-children';
@@ -36,6 +37,7 @@
 			projects.data?.access === 'edit'
 	);
 	const showsAssignees = $derived(editable || assignees.length > 0);
+	const showsLinked = $derived(p.linked.length > 0);
 	const showsLabels = $derived(editable || labels.length > 0);
 </script>
 
@@ -66,12 +68,12 @@
 	{/if}
 {/snippet}
 
-{#if showsProjects || showsAssignees || showsLabels}
+{#if showsProjects || showsAssignees || showsLinked || showsLabels}
 	<div class="@container">
 		<div
 			class="flex h-10 items-center gap-1 border-y text-xs"
 			role="group"
-			aria-label="Project status, assignees, and labels"
+			aria-label="Project status, assignees, linked items, and labels"
 			{@attach slideChildren}
 		>
 			{#if showsProjects}
@@ -129,8 +131,17 @@
 				</div>
 			{/if}
 
-			{#if showsLabels}
+			{#if showsLinked}
 				{#if showsProjects || showsAssignees}
+					{@render divider()}
+				{/if}
+				<div class="flex min-w-0 shrink-0 items-center">
+					<PeekLinked repo={p.repo} linked={p.linked} />
+				</div>
+			{/if}
+
+			{#if showsLabels}
+				{#if showsProjects || showsAssignees || showsLinked}
 					{@render divider()}
 				{/if}
 				<div class="min-w-[4.5rem] flex-1">
