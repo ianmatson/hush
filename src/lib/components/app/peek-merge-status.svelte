@@ -217,7 +217,7 @@
 			<span class="truncate">{c.name}</span>
 		</a>
 	{/each}
-	{#if shownChecks.length < pr.checks.length}
+	{#if allChecks || shownChecks.length < pr.checks.length}
 		<button
 			type="button"
 			class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
