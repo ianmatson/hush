@@ -1,14 +1,15 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
 	import { slide } from 'svelte/transition';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
 	import { profileUrl, teamUrl } from '$lib/shared/github-links';
 	import { reviewerKey } from '$lib/shared/item-fields';
-	import { sameLogin } from '$lib/shared/logins';
 	import { reviewOf } from '$lib/review-state';
 	import { cn } from '$lib/utils';
 	import type { CheckState, PeekDTO } from '$lib/shared/types';
+	import { ciWord } from '$lib/shared/ci';
 	import PeekFiles from './peek-files.svelte';
 	import ItemFieldPicker from './item-field-picker.svelte';
 	import { FIELD_BADGE } from './field-badge';
@@ -60,9 +61,6 @@
 	const reviewerEditor = itemFieldEditor(() => p, 'reviewers');
 	const canRequest = $derived(isOpen && canEditFields(p));
 	const requested = $derived(shownFields(p).pr?.requested ?? []);
-	const reviewed = $derived(
-		pr.reviews.filter((r) => !requested.some((q) => sameLogin(q.name, r.who.login)))
-	);
 	const reviewStatus = $derived(
 		REVIEW_STATUS[pr.reviewDecision ?? ''] ??
 			(pr.reviews.length || requested.length
@@ -83,7 +81,7 @@
 			(x) => x.n
 		)
 	);
-	const checkStatus = $derived(CHECK_STATUS[checkCounts[0]?.s ?? 'success']);
+	const checkStatus = $derived(CHECK_STATUS[ciWord(pr.ci) ?? checkCounts[0]?.s ?? 'success']);
 	const shownChecks = $derived(
 		allChecks ? pr.checks : pr.checks.filter((c) => c.state === 'failure' || c.state === 'pending')
 	);
@@ -132,7 +130,7 @@
 					</span>
 					<ChevronRight
 						class={cn(
-							'size-4 shrink-0 text-muted-foreground transition-transform',
+							'size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
 							open[key] && 'rotate-90'
 						)}
 					/>
@@ -144,7 +142,7 @@
 			{#if open[key]}
 				<div
 					class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 px-3 pb-2.5 pl-9"
-					transition:slide={{ duration: 160, easing: cubicOut }}
+					transition:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
 				>
 					{@render body()}
 				</div>
@@ -177,7 +175,7 @@
 {/snippet}
 
 {#snippet reviewList()}
-	{#each reviewed as r (r.who.login)}
+	{#each pr.reviews as r (r.who.login)}
 		{@const rv = reviewOf(r.state)}
 		<div class="flex items-center gap-2">
 			<GhLink href={profileUrl(r.who.login, r.who.bot)} class="flex min-w-0 items-center gap-2"
@@ -201,7 +199,7 @@
 			<span class="ml-auto shrink-0 text-xs text-muted-foreground">requested</span>
 		</div>
 	{/each}
-	{#if !reviewed.length && !requested.length}
+	{#if !pr.reviews.length && !requested.length}
 		<p class="text-muted-foreground">No approvals, change requests, or review requests.</p>
 	{/if}
 {/snippet}

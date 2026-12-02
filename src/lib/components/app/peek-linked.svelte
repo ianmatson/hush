@@ -34,7 +34,7 @@
 			>
 		{/if}
 	</Popover.Trigger>
-	<Popover.Content align="start" class="grid w-80 gap-1 p-2 text-sm">
+	<Popover.Content align="start" class="grid max-h-80 w-80 gap-1 overflow-y-auto p-2 text-sm">
 		<p class="px-1 pb-1 text-xs font-medium text-muted-foreground">{heading}</p>
 		{#each linked as l (`${l.repo}#${l.number}`)}
 			{@const Icon = stateIcon(l)}

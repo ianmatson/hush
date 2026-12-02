@@ -903,7 +903,7 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
       latestOpinionatedReviews(first: 20) { nodes { state author { ${PERSON} } } }
       viewerLatestReview { submittedAt commit { oid } }
       reviewThreads(first: 50) { nodes { isResolved } }
-      reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
+      reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Bot { login avatarUrl(size: 48) } ... on Mannequin { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
       closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
         totalCount
@@ -1103,8 +1103,8 @@ export async function fetchPeek(
 		labels: (n.peekLabels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
 		assignees: (n.assignees?.nodes ?? []).map(person),
 		linked: pr
-			? (n.closingIssuesReferences?.nodes ?? []).map(linkedItem('issue'))
-			: (n.closedByPullRequestsReferences?.nodes ?? []).map(linkedItem('pr')),
+			? (n.closingIssuesReferences?.nodes ?? []).filter(Boolean).map(linkedItem('issue'))
+			: (n.closedByPullRequestsReferences?.nodes ?? []).filter(Boolean).map(linkedItem('pr')),
 		timeline: { total: n.timelineItems?.filteredCount ?? page.items.length, ...page },
 		can: {
 			id: n.id,
@@ -1193,7 +1193,7 @@ export async function fetchPeek(
 			})),
 			requested: (n.reviewRequests?.nodes ?? [])
 				.map((r: Node) => r.requestedReviewer)
-				.filter(Boolean)
+				.filter((r: Node | null) => r?.login || r?.name)
 				.map((r: Node) => ({
 					name: r.login ?? r.name,
 					team: r.__typename === 'Team',
