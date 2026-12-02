@@ -217,14 +217,23 @@
 			<span class="truncate">{c.name}</span>
 		</a>
 	{/each}
-	{#if shownChecks.length < pr.checks.length || pr.checksTotal > pr.checks.length}
+	{#if shownChecks.length < pr.checks.length}
 		<button
 			type="button"
 			class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
 			onclick={() => (allChecks = !allChecks)}
 		>
-			{allChecks ? 'Show only failed and running' : `Show all ${pr.checksTotal}`}
+			{allChecks ? 'Show only failed and running' : `Show all ${pr.checks.length}`}
 		</button>
+	{/if}
+	{#if pr.checksTotal > pr.checks.length}
+		<a
+			href="{p.url}/checks"
+			target="_blank"
+			rel="noreferrer"
+			class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
+			>All {pr.checksTotal} checks on GitHub</a
+		>
 	{/if}
 {/snippet}
 
