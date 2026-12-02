@@ -36,7 +36,7 @@
 			!!projects.data?.items.length ||
 			projects.data?.access === 'edit'
 	);
-	const showsAssignees = $derived(editable || assignees.length > 0);
+	const showsAssignees = $derived((editable && p.kind === 'issue') || assignees.length > 0);
 	const showsLinked = $derived(p.linked.length > 0);
 	const showsLabels = $derived(editable || labels.length > 0);
 </script>

@@ -116,32 +116,31 @@
 	action?: Snippet
 )}
 	{@const Icon = status.icon}
-	<div class="relative grid min-w-0 grid-cols-[minmax(0,1fr)] border-t first:border-t-0">
+	<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] border-t first:border-t-0">
 		{#if key && body}
-			{#if action}
-				<div class="absolute top-2.5 right-9 z-10 flex h-[2.1875rem] items-center">
-					{@render action()}
-				</div>
-			{/if}
-			<button
-				type="button"
-				class="flex items-center gap-2.5 px-3 py-2.5 text-left hover:bg-muted/60"
-				aria-expanded={open[key]}
-				onclick={() => (open[key] = !open[key])}
-			>
-				<Icon class={cn('size-4 shrink-0', status.tone)} />
-				<span class="grid min-w-0 flex-1">
-					<span class="font-medium">{status.title}</span>
-					{#if detail}<span class="truncate text-xs text-muted-foreground">{detail}</span>{/if}
-				</span>
-				{#if action}<span class="w-20 shrink-0"></span>{/if}
-				<ChevronRight
-					class={cn(
-						'size-4 shrink-0 text-muted-foreground transition-transform',
-						open[key] && 'rotate-90'
-					)}
-				/>
-			</button>
+			<div class="flex min-w-0 items-center hover:bg-muted/60">
+				<button
+					type="button"
+					class="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left"
+					aria-expanded={open[key]}
+					onclick={() => (open[key] = !open[key])}
+				>
+					<Icon class={cn('size-4 shrink-0', status.tone)} />
+					<span class="grid min-w-0 flex-1">
+						<span class="font-medium">{status.title}</span>
+						{#if detail}<span class="truncate text-xs text-muted-foreground">{detail}</span>{/if}
+					</span>
+					<ChevronRight
+						class={cn(
+							'size-4 shrink-0 text-muted-foreground transition-transform',
+							open[key] && 'rotate-90'
+						)}
+					/>
+				</button>
+				{#if action}
+					<div class="shrink-0 pr-3">{@render action()}</div>
+				{/if}
+			</div>
 			{#if open[key]}
 				<div
 					class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 px-3 pb-2.5 pl-9"

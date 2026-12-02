@@ -208,8 +208,8 @@ describe('label and assignee choices', () => {
 		const response = await harness().get('/api/item-fields/sandbox/web/reviewers?q=a');
 		expect(await response.json()).toEqual({
 			reviewers: [
-				{ value: 'ada', name: 'Ada', avatar: 'https://a', team: false },
-				{ value: 'sandbox/core', name: 'Core', avatar: null, team: true }
+				{ value: 'ada', name: 'Ada', avatar: 'https://a' },
+				{ value: 'sandbox/core', name: 'Core', avatar: null }
 			]
 		});
 	});

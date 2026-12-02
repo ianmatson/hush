@@ -1,15 +1,6 @@
-<script lang="ts" module>
-	export interface FieldOption {
-		value: string;
-		label: string;
-		detail?: string | null;
-		color?: string;
-		avatar?: string | null;
-	}
-</script>
-
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import type { FieldOption } from '$lib/shared/item-fields';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Skeleton } from '$lib/components/ui/skeleton';
@@ -56,7 +47,7 @@
 	const isSelected = (o: FieldOption) => selectedValues.has(o.value.toLowerCase());
 	const matchesSearch = (o: FieldOption) => {
 		const words = search.trim().toLowerCase();
-		return !words || o.label.toLowerCase().includes(words);
+		return !words || o.value.toLowerCase().includes(words);
 	};
 	const shownSelected = $derived(selected.filter(matchesSearch));
 	const others = $derived(options.filter((o) => !isSelected(o)));
@@ -93,7 +84,7 @@
 			{/if}
 		{/if}
 		<span class="grid min-w-0">
-			<span class="truncate">{o.label}</span>
+			<span class="truncate">{o.value}</span>
 			{#if o.detail}
 				<span class="truncate text-xs text-muted-foreground">{o.detail}</span>
 			{/if}

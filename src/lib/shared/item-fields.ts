@@ -18,7 +18,13 @@ export interface ReviewerCandidate {
 	value: string;
 	name: string | null;
 	avatar: string | null;
-	team: boolean;
+}
+
+export interface FieldOption {
+	value: string;
+	detail?: string | null;
+	color?: string;
+	avatar?: string | null;
 }
 
 export interface ItemFieldEdit {

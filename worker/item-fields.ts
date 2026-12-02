@@ -29,15 +29,15 @@ const LABELS = `query($o: String!, $r: String!, $q: String) {
   }
 }`;
 
+const ASSIGNABLE_USERS = `assignableUsers(first: ${USERS_PER_SEARCH}, query: $q) { nodes { login name avatarUrl(size: 40) } }`;
+
 const ASSIGNABLE = `query($o: String!, $r: String!, $q: String) {
-  repository(owner: $o, name: $r) {
-    assignableUsers(first: ${USERS_PER_SEARCH}, query: $q) { nodes { login name avatarUrl(size: 40) } }
-  }
+  repository(owner: $o, name: $r) { ${ASSIGNABLE_USERS} }
 }`;
 
 const REVIEWERS = `query($o: String!, $r: String!, $q: String) {
   repository(owner: $o, name: $r) {
-    assignableUsers(first: ${USERS_PER_SEARCH}, query: $q) { nodes { login name avatarUrl(size: 40) } }
+    ${ASSIGNABLE_USERS}
     owner { ... on Organization {
       teams(first: ${TEAMS_PER_SEARCH}, query: $q) { nodes { name combinedSlug avatarUrl(size: 40) } }
     } }
@@ -82,12 +82,15 @@ export async function assignableUsers(
 	search: string
 ): Promise<AssignableUser[]> {
 	const repository = await repositoryData(token, ASSIGNABLE, owner, repo, search);
-	return (repository?.assignableUsers?.nodes ?? []).map((u: Json) => ({
+	return assignableUsersOf(repository);
+}
+
+const assignableUsersOf = (repository: Json): AssignableUser[] =>
+	(repository?.assignableUsers?.nodes ?? []).map((u: Json) => ({
 		login: u.login,
 		name: u.name || null,
 		avatar: u.avatarUrl ?? null
 	}));
-}
 
 export async function reviewerCandidates(
 	token: string,
@@ -96,17 +99,14 @@ export async function reviewerCandidates(
 	search: string
 ): Promise<ReviewerCandidate[]> {
 	const repository = await repositoryData(token, REVIEWERS, owner, repo, search);
-	const people = (repository?.assignableUsers?.nodes ?? []).map((u: Json) => ({
-		value: u.login,
-		name: u.name || null,
-		avatar: u.avatarUrl ?? null,
-		team: false
+	const people = assignableUsersOf(repository).map(({ login, ...rest }) => ({
+		value: login,
+		...rest
 	}));
 	const teams = (repository?.owner?.teams?.nodes ?? []).map((t: Json) => ({
 		value: t.combinedSlug,
 		name: t.name || null,
-		avatar: t.avatarUrl ?? null,
-		team: true
+		avatar: t.avatarUrl ?? null
 	}));
 	return [...people, ...teams];
 }
@@ -144,44 +144,25 @@ async function editLabels(
 	return null;
 }
 
-async function editAssignees(
+async function addThenRemove(
 	token: string,
-	issuePath: string,
-	add: string[],
-	remove: string[]
+	path: string,
+	change: { add: string[]; remove: string[] },
+	body: (values: string[]) => unknown
 ): Promise<WriteFailure | null> {
-	if (add.length) {
-		const failure = await failureOf(
-			await call(token, `${issuePath}/assignees`, 'POST', { assignees: add })
-		);
+	if (change.add.length) {
+		const failure = await failureOf(await call(token, path, 'POST', body(change.add)));
 		if (failure) return failure;
 	}
-	if (remove.length)
-		return failureOf(await call(token, `${issuePath}/assignees`, 'DELETE', { assignees: remove }));
+	if (change.remove.length)
+		return failureOf(await call(token, path, 'DELETE', body(change.remove)));
 	return null;
 }
 
-function reviewersPayload(values: string[]) {
-	return {
-		reviewers: values.filter((v) => !isTeamReviewer(v)),
-		team_reviewers: values.filter(isTeamReviewer).map((v) => v.split('/')[1])
-	};
-}
-
-async function editReviewers(
-	token: string,
-	pullPath: string,
-	add: string[],
-	remove: string[]
-): Promise<WriteFailure | null> {
-	const path = `${pullPath}/requested_reviewers`;
-	if (add.length) {
-		const failure = await failureOf(await call(token, path, 'POST', reviewersPayload(add)));
-		if (failure) return failure;
-	}
-	if (remove.length) return failureOf(await call(token, path, 'DELETE', reviewersPayload(remove)));
-	return null;
-}
+const reviewersBody = (values: string[]) => ({
+	reviewers: values.filter((v) => !isTeamReviewer(v)),
+	team_reviewers: values.filter(isTeamReviewer).map((v) => v.split('/')[1])
+});
 
 export function editItemField(
 	token: string,
@@ -195,8 +176,13 @@ export function editItemField(
 		case 'labels':
 			return editLabels(token, issuePath, change.add, change.remove);
 		case 'assignees':
-			return editAssignees(token, issuePath, change.add, change.remove);
+			return addThenRemove(token, `${issuePath}/assignees`, change, (assignees) => ({ assignees }));
 		case 'reviewers':
-			return editReviewers(token, `/repos/${repo}/pulls/${number}`, change.add, change.remove);
+			return addThenRemove(
+				token,
+				`/repos/${repo}/pulls/${number}/requested_reviewers`,
+				change,
+				reviewersBody
+			);
 	}
 }

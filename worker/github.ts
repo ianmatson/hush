@@ -369,6 +369,9 @@ export interface SubjectRef {
 
 type Node = Record<string, any>;
 
+const itemState = (n: Node): 'open' | 'closed' | 'merged' =>
+	n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open';
+
 const reviewer = (r: Node | null | undefined) =>
 	r?.__typename === 'Team'
 		? { team: true, name: String(r.combinedSlug ?? '') }
@@ -463,7 +466,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		authorAssociation: n.authorAssociation ?? null,
 		createdAt: n.createdAt,
 		updatedAt: n.updatedAt,
-		state: n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
+		state: itemState(n),
 		closedAt: n.closedAt ?? null,
 		closeReason: closeReasonOf(n),
 		draft: !!n.isDraft,
@@ -941,7 +944,7 @@ const linkedItem =
 		repo: n.repository?.nameWithOwner ?? '',
 		number: n.number,
 		title: n.title,
-		state: n.merged ? 'merged' : n.state === 'OPEN' ? 'open' : 'closed',
+		state: itemState(n),
 		draft: !!n.isDraft
 	});
 
@@ -1089,7 +1092,7 @@ export async function fetchPeek(
 		title: n.title,
 		url: n.url,
 		repo: n.repository?.nameWithOwner ?? `${owner}/${repo}`,
-		state: n.merged ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
+		state: itemState(n),
 		draft: !!n.isDraft,
 		author: person(n.author),
 		authorAssociation: n.authorAssociation ?? null,
