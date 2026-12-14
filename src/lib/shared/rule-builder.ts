@@ -81,7 +81,7 @@ const LABELS: Record<
 	assignee: { label: 'Assignee', placeholder: '@me or octocat', suggest: 'person' },
 	'review-requested': {
 		label: 'Review requested from',
-		placeholder: '@me, octocat, or acme/team',
+		placeholder: PERSON_PLACEHOLDER,
 		suggest: 'person'
 	},
 	org: { label: 'Owner', placeholder: 'acme' },

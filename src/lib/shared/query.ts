@@ -87,7 +87,7 @@ export const WORDS: QueryWord[] = [
 		key: 'review-requested',
 		field: 'reviewRequested',
 		runs: 'both',
-		help: 'Whose review is requested: @me, a login, or org/team',
+		help: 'Whose review is requested: @me or a login (for a team, use team-review-requested)',
 		example: 'review-requested:@me'
 	},
 	{
