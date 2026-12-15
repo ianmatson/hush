@@ -18,6 +18,8 @@
 	import GhLink from './gh-link.svelte';
 	import Tip from './tip.svelte';
 	import DiffExcerpt from './diff-excerpt.svelte';
+	import SuggestMenu from './suggest-menu.svelte';
+	import { CommentSuggest } from '$lib/comment-suggest.svelte';
 
 	let {
 		thread,
@@ -48,6 +50,14 @@
 	const deleteConfirm = new ArmedConfirm();
 	onDestroy(() => deleteConfirm.dispose());
 	const uploads = new Uploads(getAttachTarget());
+	const editSuggest = new CommentSuggest({
+		get: () => editText,
+		set: (next) => (editText = next)
+	});
+	const replySuggest = new CommentSuggest({
+		get: () => reply,
+		set: (next) => (reply = next)
+	});
 	const isPending = $derived(thread.comments.some((c) => c.pending));
 
 	const hiddenComments = $derived(thread.totalComments - thread.comments.length);
@@ -239,8 +249,10 @@
 								DROP_TARGET_CLASS
 							)}
 							readonly={sending === 'edit'}
+							aria-autocomplete="list"
 							{@attach uploads.textarea}
 							{@attach markdownEditor}
+							{@attach editSuggest.textarea}
 							{@attach (node) => {
 								node.focus();
 							}}
@@ -252,6 +264,7 @@
 									void saveEdit(comment.id);
 								}
 							}}></textarea>
+						{#if editSuggest.menuOpen}<SuggestMenu {...editSuggest.menu} />{/if}
 						<span class="flex justify-end gap-2">
 							<Button
 								size="sm"
@@ -294,18 +307,21 @@
 						rows="2"
 						placeholder="Reply…"
 						aria-label="Reply to the thread"
+						aria-autocomplete="list"
 						class={cn(
 							'min-h-9 w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
 							DROP_TARGET_CLASS
 						)}
 						{@attach uploads.textarea}
 						{@attach markdownEditor}
+						{@attach replySuggest.textarea}
 						onkeydown={(e) => {
 							if (commandFor(e, ['editor']) === 'editor.send') {
 								e.preventDefault();
 								void sendReply();
 							}
 						}}></textarea>
+					{#if replySuggest.menuOpen}<SuggestMenu {...replySuggest.menu} />{/if}
 				{/if}
 				<div class="flex items-center gap-2">
 					{#if thread.canReply}

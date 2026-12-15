@@ -172,6 +172,10 @@
 	>
 		<Dialog.Content
 			showCloseButton={false}
+			onInteractOutside={(e) => {
+				if (e.target instanceof Element && e.target.closest('[data-suggest-menu]'))
+					e.preventDefault();
+			}}
 			class="top-auto bottom-0 left-0 flex h-[88dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-t-2xl rounded-b-none p-0 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:max-w-none data-open:zoom-in-100 data-open:slide-in-from-bottom data-closed:zoom-out-100 data-closed:slide-out-to-bottom"
 			style={sheetStyle}
 		>

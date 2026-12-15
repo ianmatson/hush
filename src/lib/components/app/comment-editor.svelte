@@ -7,6 +7,8 @@
 	import { DROP_TARGET_CLASS, Uploads, getAttachTarget } from '$lib/attachments.svelte';
 	import { MAX_COMMENT_LENGTH } from '$lib/shared/actions';
 	import type { PeekDTO, PeekEntry } from '$lib/shared/types';
+	import { CommentSuggest } from '$lib/comment-suggest.svelte';
+	import SuggestMenu from './suggest-menu.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { cn } from '$lib/utils';
@@ -27,6 +29,10 @@
 	let saving = $state(false);
 	let error = $state('');
 	const uploads = new Uploads(getAttachTarget());
+	const suggest = new CommentSuggest({
+		get: () => text,
+		set: (next) => (text = next)
+	});
 	const canSave = $derived(
 		!!text.trim() &&
 			text.trim() !== entry.body?.trim() &&
@@ -77,6 +83,7 @@
 		bind:value={text}
 		rows="5"
 		aria-label="Edit the comment"
+		aria-autocomplete="list"
 		aria-invalid={!!error}
 		maxlength={MAX_COMMENT_LENGTH}
 		disabled={saving}
@@ -86,6 +93,7 @@
 		)}
 		{@attach uploads.textarea}
 		{@attach markdownEditor}
+		{@attach suggest.textarea}
 		{@attach (node) => {
 			node.focus();
 		}}
@@ -97,6 +105,7 @@
 				void save();
 			}
 		}}></textarea>
+	{#if suggest.menuOpen}<SuggestMenu {...suggest.menu} />{/if}
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 	<div class="flex flex-wrap items-center justify-end gap-2">
 		<span class="mr-auto text-xs text-muted-foreground"

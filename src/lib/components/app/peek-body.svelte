@@ -16,6 +16,7 @@
 	import { api } from '$lib/api';
 	import { hiddenOlderCount, withOlderPage } from '$lib/shared/peek-timeline';
 	import { setAttachTarget } from '$lib/attachments.svelte';
+	import { setCommentSubject } from '$lib/comment-suggest.svelte';
 	import { canAttach } from '$lib/shared/attachments';
 	import { threadsByReview } from '$lib/shared/diff';
 	import { reviewThreadPath } from '$lib/shared/in-app-links';
@@ -55,6 +56,7 @@
 	const q = createQuery(() => peekQuery(repo, number));
 	const me = createQuery(meQuery);
 	setAttachTarget(() => ({ repo, allowed: canAttach(q.data?.can.permission ?? null) }));
+	setCommentSubject(() => ({ repo, number }));
 	const hasReviewsOnDiff = $derived(
 		q.data?.kind === 'pr' && q.data.timeline.items.some((e) => e.type === 'review' && e.inline)
 	);
