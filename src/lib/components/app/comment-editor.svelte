@@ -15,11 +15,13 @@
 
 	let {
 		entry,
-		p,
+		repo,
+		number,
 		onclose
 	}: {
 		entry: PeekEntry;
-		p: PeekDTO;
+		repo: string;
+		number: number;
 		onclose: () => void;
 	} = $props();
 
@@ -27,7 +29,7 @@
 	let saving = $state(false);
 	let error = $state('');
 	const uploads = new Uploads(getAttachTarget());
-	const suggest = new CommentSuggest(() => p, {
+	const suggest = new CommentSuggest({
 		get: () => text,
 		set: (next) => (text = next)
 	});
@@ -47,7 +49,7 @@
 
 	async function save() {
 		if (!canSave) return;
-		const queryKey = keys.peek(p.repo, p.number);
+		const queryKey = keys.peek(repo, number);
 		saving = true;
 		error = '';
 		try {
@@ -103,16 +105,7 @@
 				void save();
 			}
 		}}></textarea>
-	{#if suggest.menuOpen}
-		<SuggestMenu
-			items={suggest.items}
-			active={suggest.active}
-			loading={suggest.loading}
-			pos={suggest.pos}
-			onpick={suggest.pick}
-			onhover={suggest.hover}
-		/>
-	{/if}
+	{#if suggest.menuOpen}<SuggestMenu {...suggest.menu} />{/if}
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 	<div class="flex flex-wrap items-center justify-end gap-2">
 		<span class="mr-auto text-xs text-muted-foreground"

@@ -65,7 +65,7 @@
 		if (nothingLeftToWrite) box?.blur();
 	}
 
-	const suggest = new CommentSuggest(() => p, {
+	const suggest = new CommentSuggest({
 		get: () => text,
 		set: (next) => (text = next)
 	});
@@ -110,16 +110,7 @@
 					}
 				}}
 			/>
-			{#if suggest.menuOpen}
-				<SuggestMenu
-					items={suggest.items}
-					active={suggest.active}
-					loading={suggest.loading}
-					pos={suggest.pos}
-					onpick={suggest.pick}
-					onhover={suggest.hover}
-				/>
-			{/if}
+			{#if suggest.menuOpen}<SuggestMenu {...suggest.menu} />{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			<AttachButton {uploads} {box} />

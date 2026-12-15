@@ -67,6 +67,7 @@
 	import FileCheck from '@lucide/svelte/icons/file-check';
 	import FileDiff from '@lucide/svelte/icons/file-diff';
 	import { DROP_TARGET_CLASS, Uploads, setAttachTarget } from '$lib/attachments.svelte';
+	import { setCommentSubject } from '$lib/comment-suggest.svelte';
 	import { canAttach } from '$lib/shared/attachments';
 	import Tip from './tip.svelte';
 
@@ -98,6 +99,7 @@
 
 	const attachTarget = () => ({ repo, allowed: canAttach(permission) });
 	setAttachTarget(attachTarget);
+	setCommentSubject(() => ({ repo, number }));
 	const summaryUploads = new Uploads(attachTarget);
 
 	const MAX_LISTED_FILES = PULL_FILES_PER_PAGE * PULL_FILES_MAX_PAGES;

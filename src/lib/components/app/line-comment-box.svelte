@@ -9,6 +9,8 @@
 	import { cn } from '$lib/utils';
 	import { DROP_TARGET_CLASS, Uploads, getAttachTarget } from '$lib/attachments.svelte';
 	import AttachButton from './attach-button.svelte';
+	import SuggestMenu from './suggest-menu.svelte';
+	import { CommentSuggest } from '$lib/comment-suggest.svelte';
 
 	let {
 		label,
@@ -30,6 +32,10 @@
 	let sending = $state<'review' | 'single' | null>(null);
 	let textarea = $state<HTMLTextAreaElement | null>(null);
 	const uploads = new Uploads(getAttachTarget());
+	const mentions = new CommentSuggest({
+		get: () => body,
+		set: (next) => (body = next)
+	});
 
 	$effect(() => {
 		textarea?.focus();
@@ -67,12 +73,14 @@
 		rows="3"
 		placeholder="Leave a comment"
 		aria-label="Comment on {label}"
+		aria-autocomplete="list"
 		class={cn(
 			'min-h-16 w-full resize-y rounded-md border bg-background px-2 py-1.5 font-mono text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
 			DROP_TARGET_CLASS
 		)}
 		{@attach uploads.textarea}
 		{@attach markdownEditor}
+		{@attach mentions.textarea}
 		onkeydown={(e) => {
 			if (commandFor(e, ['editor']) === 'editor.send') {
 				e.preventDefault();
@@ -82,6 +90,7 @@
 				oncancel();
 			}
 		}}></textarea>
+	{#if mentions.menuOpen}<SuggestMenu {...mentions.menu} />{/if}
 	{#if suggestion !== null && selectedText !== null}
 		<div class="overflow-x-auto rounded-md border font-mono text-xs leading-5">
 			<p class="border-b bg-muted/40 px-2 py-1 font-sans text-muted-foreground">Suggested change</p>

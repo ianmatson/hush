@@ -1,8 +1,8 @@
-import { tick } from 'svelte';
+import { createContext, tick } from 'svelte';
 import { createQuery } from '@tanstack/svelte-query';
 import { onViewportChange, suggestMenuSpot, type MenuSpot } from '$lib/caret';
 import { commandFor } from '$lib/keys.svelte';
-import { meQuery, queryClient, suggestQuery } from '$lib/queries';
+import { meQuery, peekQuery, queryClient, suggestQuery } from '$lib/queries';
 import {
 	applyPick,
 	rankEmoji,
@@ -19,6 +19,10 @@ import type { PeekDTO } from '$lib/shared/types';
 
 type EmojiTrigger = Extract<Trigger, { kind: 'emoji' }>;
 type RemoteTrigger = Exclude<Trigger, EmojiTrigger>;
+
+export type CommentSubject = { repo: string; number: number };
+
+export const [getCommentSubject, setCommentSubject] = createContext<() => CommentSubject>();
 
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 
@@ -51,12 +55,15 @@ export class CommentSuggest {
 	#asked = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#me = createQuery(meQuery);
-	#participants = $derived.by(() => participantsOf(this.peek()));
-	private peek: () => PeekDTO;
+	#subject = getCommentSubject();
+	#peek = createQuery(() => {
+		const { repo, number } = this.#subject();
+		return { ...peekQuery(repo, number), enabled: false };
+	});
+	#participants = $derived(this.#peek.data ? participantsOf(this.#peek.data) : []);
 	private text: { get: () => string; set: (next: string) => void };
 
-	constructor(peek: () => PeekDTO, text: { get: () => string; set: (next: string) => void }) {
-		this.peek = peek;
+	constructor(text: { get: () => string; set: (next: string) => void }) {
 		this.text = text;
 		$effect(() =>
 			onViewportChange(() => {
@@ -68,6 +75,17 @@ export class CommentSuggest {
 	get menuOpen() {
 		const t = this.trigger;
 		return !!t && (this.items.length > 0 || this.loading || (!!t.query && t.kind !== 'emoji'));
+	}
+
+	get menu() {
+		return {
+			items: this.items,
+			active: this.active,
+			loading: this.loading,
+			pos: this.pos,
+			onpick: this.pick,
+			onhover: this.hover
+		};
 	}
 
 	textarea = (box: HTMLTextAreaElement) => {
@@ -128,7 +146,7 @@ export class CommentSuggest {
 	}
 
 	#suggestionsFor(t: RemoteTrigger) {
-		const repo = this.peek().repo;
+		const { repo } = this.#subject();
 		return suggestQuery(t.kind === 'ref' && t.repo ? t.repo : repo, t.kind, t.query, repo);
 	}
 
