@@ -149,9 +149,9 @@ export class CommentSuggest {
 				? rankUsers(this.#participants, u as UserSuggestion[], t.query, this.#me.data?.login ?? '')
 				: rankRefs(u as RefSuggestion[], t.query);
 		const saved = queryClient.getQueryData(this.#suggestionsFor(t).queryKey);
-		if (saved) this.items = mine(saved);
-		else if (t.kind === 'user') this.items = mine(same ? this.items : []);
-		else if (!same) this.items = [];
+		if (saved) this.#show(mine(saved));
+		else if (t.kind === 'user') this.#show(mine(same ? this.items : []));
+		else if (!same) this.#show([]);
 		const n = ++this.#asked;
 		this.loading = true;
 		clearTimeout(this.#timer);

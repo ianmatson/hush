@@ -58,7 +58,8 @@
 	use:toBody
 	role="listbox"
 	aria-label="Suggestions"
-	class="fixed z-50 w-72 origin-top-left overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+	data-suggest-menu
+	class="pointer-events-auto fixed z-50 w-72 origin-top-left overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
 	style:left="{pos.x}px"
 	style:top="{pos.y}px"
 	style:transform="scale({pos.scale}){pos.above ? ' translateY(-100%)' : ''}"
