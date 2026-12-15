@@ -327,7 +327,7 @@
 						>
 					</div>
 					{#if editingId === e.id}
-						<CommentEditor entry={e} repo={p.repo} number={p.number} onclose={closeEditor} />
+						<CommentEditor entry={e} {p} onclose={closeEditor} />
 					{:else if e.html.trim()}
 						<div
 							class="gh-html ml-7 rounded-lg bg-muted/50 px-3 py-2"

@@ -8,21 +8,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { onViewportChange, suggestMenuSpot, type MenuSpot } from '$lib/caret';
-	import { meQuery, queryClient, suggestQuery } from '$lib/queries';
-	import {
-		applyPick,
-		rankEmoji,
-		rankRefs,
-		rankUsers,
-		triggerAt,
-		type RefSuggestion,
-		type Suggestion,
-		type Trigger,
-		type UserSuggestion
-	} from '$lib/shared/suggest';
-	import { expandClosedShortcode, loadEmojiList } from '$lib/emoji';
+	import { CommentSuggest } from '$lib/comment-suggest.svelte';
 	import { clearSentDraft, loadDraft, saveDraft } from '$lib/drafts';
 	import { subjectKey } from '$lib/shared/subject';
 	import SuggestMenu from './suggest-menu.svelte';
@@ -30,9 +16,6 @@
 	import { DROP_TARGET_CLASS, Uploads } from '$lib/attachments.svelte';
 	import { canAttach } from '$lib/shared/attachments';
 	import { cn } from '$lib/utils';
-
-	type EmojiTrigger = Extract<Trigger, { kind: 'emoji' }>;
-	type RemoteTrigger = Exclude<Trigger, EmojiTrigger>;
 
 	/**
 	 * The comment box at the end of the conversation, as on GitHub. On a PR you can review, the
@@ -82,145 +65,10 @@
 		if (nothingLeftToWrite) box?.blur();
 	}
 
-	// --- "@" and "#" suggestions, as on GitHub (shared/suggest.ts) ---------------------------
-	const me = createQuery(meQuery);
-	let trigger = $state<Trigger | null>(null);
-	/** Esc closes the list until you type somewhere else. */
-	let closedAt = -1;
-	let items = $state<Suggestion[]>([]);
-	let loading = $state(false);
-	let active = $state(0);
-	/** Where the list goes on screen: under the caret, or over it when there is no room below. */
-	let pos = $state<MenuSpot>({ x: 0, y: 0, above: false, scale: 1 });
-	let asked = 0;
-
-	/** The conversation's people: the author, then the latest to speak, reviewers, assignees. */
-	const participants = $derived.by((): UserSuggestion[] => {
-		const u = (login: string, avatar: string | null = null): UserSuggestion => ({
-			kind: 'user',
-			login,
-			name: null,
-			avatar,
-			team: false
-		});
-		return [
-			u(p.author.login, p.author.avatar),
-			...[...p.timeline.items].reverse().map((e) => u(e.author.login, e.author.avatar)),
-			...(p.pr?.reviews ?? []).map((r) => u(r.who.login, r.who.avatar)),
-			...(p.pr?.requested ?? []).filter((r) => !r.team).map((r) => u(r.name)),
-			...p.assignees.map((a) => u(a.login, a.avatar))
-		].filter((x) => x.login !== 'ghost');
+	const suggest = new CommentSuggest(() => p, {
+		get: () => text,
+		set: (next) => (text = next)
 	});
-
-	const suggestionsFor = (t: RemoteTrigger) =>
-		suggestQuery(t.kind === 'ref' && t.repo ? t.repo : p.repo, t.kind, t.query, p.repo);
-
-	function fetchSuggestions(t: RemoteTrigger) {
-		// Only the words so far: the list waits for a short pause (GitHub limits searches).
-		return queryClient.fetchQuery(suggestionsFor(t));
-	}
-
-	function place(el: HTMLTextAreaElement, t: Trigger) {
-		pos = suggestMenuSpot(el, t.start);
-	}
-
-	// A scroll of the peek moves the caret: the list follows it.
-	$effect(() =>
-		onViewportChange(() => {
-			if (trigger && box) place(box, trigger);
-		})
-	);
-
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	function update() {
-		const el = box;
-		if (!el || el.selectionStart !== el.selectionEnd) return close();
-		const t = triggerAt(text, el.selectionStart);
-		if (!t) closedAt = -1;
-		if (!t || t.start === closedAt) return close();
-		const same = trigger && trigger.kind === t.kind && trigger.start === t.start;
-		if (!same) active = 0;
-		trigger = t;
-		place(el, t);
-		if (t.kind === 'emoji') return suggestEmoji(t);
-		const mine = (u: Suggestion[]) =>
-			t.kind === 'user'
-				? rankUsers(participants, u as UserSuggestion[], t.query, me.data?.login ?? '')
-				: rankRefs(u as RefSuggestion[], t.query);
-		// Saved answers and the conversation's people show at once; the rest after the answer.
-		const saved = queryClient.getQueryData(suggestionsFor(t).queryKey);
-		if (saved) items = mine(saved);
-		else if (t.kind === 'user') items = mine(same ? items : []);
-		else if (!same) items = [];
-		const n = ++asked;
-		loading = true;
-		clearTimeout(timer);
-		timer = setTimeout(
-			() =>
-				fetchSuggestions(t)
-					.then((found) => {
-						if (n !== asked) return;
-						items = mine(found as Suggestion[]);
-						active = Math.min(active, Math.max(0, items.length - 1));
-					})
-					.catch(() => {})
-					.finally(() => {
-						if (n === asked) loading = false;
-					}),
-			t.query ? 150 : 0
-		);
-	}
-
-	function suggestEmoji(t: EmojiTrigger) {
-		const n = ++asked;
-		clearTimeout(timer);
-		loading = true;
-		loadEmojiList()
-			.then((list) => {
-				if (n !== asked) return;
-				items = rankEmoji(list, t.query);
-				active = Math.min(active, Math.max(0, items.length - 1));
-			})
-			.catch(() => {})
-			.finally(() => {
-				if (n === asked) loading = false;
-			});
-	}
-
-	function close() {
-		trigger = null;
-		items = [];
-		asked++;
-		clearTimeout(timer);
-	}
-
-	async function pick(s: Suggestion) {
-		const el = box;
-		if (!el || !trigger) return;
-		const r = applyPick(text, el.selectionStart, trigger, s);
-		text = r.text;
-		close();
-		await tick();
-		el.focus();
-		el.setSelectionRange(r.caret, r.caret);
-	}
-
-	/** A key for the open list; false when the list is closed or the key is not one of its keys. */
-	function listKey(e: KeyboardEvent): boolean {
-		if (!trigger || e.isComposing) return false;
-		const cmd = commandFor(e, ['editor']);
-		if (cmd === 'editor.suggestClose') {
-			closedAt = trigger.start;
-			close();
-			return true;
-		}
-		if (!items.length) return false;
-		if (cmd === 'editor.suggestNext') active = (active + 1) % items.length;
-		else if (cmd === 'editor.suggestPrev') active = (active - 1 + items.length) % items.length;
-		else if (cmd === 'editor.suggestPick') void pick(items[active]);
-		else return false;
-		return true;
-	}
 
 	const placeholder = $derived(
 		composer.intent === 'request_changes'
@@ -250,31 +98,9 @@
 				{placeholder}
 				aria-label="Comment"
 				aria-autocomplete="list"
-				aria-expanded={!!trigger}
-				oninput={() => {
-					update();
-					void expandClosedShortcode(
-						box,
-						() => text,
-						(next) => (text = next)
-					);
-				}}
-				onclick={update}
-				onkeyup={(e) => {
-					if (
-						e.key === 'ArrowLeft' ||
-						e.key === 'ArrowRight' ||
-						e.key === 'Home' ||
-						e.key === 'End'
-					)
-						update();
-				}}
-				onblur={close}
+				aria-expanded={!!suggest.trigger}
+				{@attach suggest.textarea}
 				onkeydown={(e) => {
-					if (listKey(e)) {
-						e.preventDefault();
-						return;
-					}
 					if (commandFor(e, ['editor']) === 'editor.send') {
 						e.preventDefault();
 						if (!e.repeat) submit(composer.intent);
@@ -284,8 +110,15 @@
 					}
 				}}
 			/>
-			{#if trigger && (items.length || loading || (trigger.query && trigger.kind !== 'emoji'))}
-				<SuggestMenu {items} {active} {loading} {pos} onpick={pick} onhover={(i) => (active = i)} />
+			{#if suggest.menuOpen}
+				<SuggestMenu
+					items={suggest.items}
+					active={suggest.active}
+					loading={suggest.loading}
+					pos={suggest.pos}
+					onpick={suggest.pick}
+					onhover={suggest.hover}
+				/>
 			{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-2">

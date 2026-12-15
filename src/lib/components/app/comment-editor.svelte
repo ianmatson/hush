@@ -7,19 +7,19 @@
 	import { DROP_TARGET_CLASS, Uploads, getAttachTarget } from '$lib/attachments.svelte';
 	import { MAX_COMMENT_LENGTH } from '$lib/shared/actions';
 	import type { PeekDTO, PeekEntry } from '$lib/shared/types';
+	import { CommentSuggest } from '$lib/comment-suggest.svelte';
+	import SuggestMenu from './suggest-menu.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import { cn } from '$lib/utils';
 
 	let {
 		entry,
-		repo,
-		number,
+		p,
 		onclose
 	}: {
 		entry: PeekEntry;
-		repo: string;
-		number: number;
+		p: PeekDTO;
 		onclose: () => void;
 	} = $props();
 
@@ -27,6 +27,10 @@
 	let saving = $state(false);
 	let error = $state('');
 	const uploads = new Uploads(getAttachTarget());
+	const suggest = new CommentSuggest(() => p, {
+		get: () => text,
+		set: (next) => (text = next)
+	});
 	const canSave = $derived(
 		!!text.trim() &&
 			text.trim() !== entry.body?.trim() &&
@@ -43,7 +47,7 @@
 
 	async function save() {
 		if (!canSave) return;
-		const queryKey = keys.peek(repo, number);
+		const queryKey = keys.peek(p.repo, p.number);
 		saving = true;
 		error = '';
 		try {
@@ -77,6 +81,7 @@
 		bind:value={text}
 		rows="5"
 		aria-label="Edit the comment"
+		aria-autocomplete="list"
 		aria-invalid={!!error}
 		maxlength={MAX_COMMENT_LENGTH}
 		disabled={saving}
@@ -86,6 +91,7 @@
 		)}
 		{@attach uploads.textarea}
 		{@attach markdownEditor}
+		{@attach suggest.textarea}
 		{@attach (node) => {
 			node.focus();
 		}}
@@ -97,6 +103,16 @@
 				void save();
 			}
 		}}></textarea>
+	{#if suggest.menuOpen}
+		<SuggestMenu
+			items={suggest.items}
+			active={suggest.active}
+			loading={suggest.loading}
+			pos={suggest.pos}
+			onpick={suggest.pick}
+			onhover={suggest.hover}
+		/>
+	{/if}
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 	<div class="flex flex-wrap items-center justify-end gap-2">
 		<span class="mr-auto text-xs text-muted-foreground"
