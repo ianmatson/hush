@@ -115,6 +115,7 @@ export class CommentSuggest {
 			box.removeEventListener('keyup', onKeyup);
 			box.removeEventListener('keydown', onKeydown);
 			box.removeEventListener('blur', close);
+			close();
 			if (this.#box === box) this.#box = null;
 		};
 	};
@@ -212,6 +213,10 @@ export class CommentSuggest {
 	#listKey(e: KeyboardEvent): boolean {
 		if (!this.trigger || e.isComposing) return false;
 		const cmd = commandFor(e, ['editor']);
+		if (cmd === 'editor.send') {
+			this.close();
+			return false;
+		}
 		if (cmd === 'editor.suggestClose') {
 			this.#closedAt = this.trigger.start;
 			this.close();
