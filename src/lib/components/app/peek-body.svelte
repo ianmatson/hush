@@ -161,7 +161,7 @@
 {/snippet}
 
 {#if q.isPending}
-	<div class="grid gap-3 p-4">
+	<div class="grid gap-3 p-4" data-item-ready={subjectKey(repo, number)}>
 		<Skeleton class="h-5 w-24" />
 		<Skeleton class="h-6 w-4/5" />
 		<Skeleton class="h-4 w-1/2" />
