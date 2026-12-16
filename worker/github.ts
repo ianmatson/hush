@@ -909,7 +909,7 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
         totalCount
         nodes {
           __typename
-          ... on CheckRun { name status conclusion detailsUrl startedAt checkSuite { workflowRun { databaseId workflow { name } } } }
+          ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
           ... on StatusContext { context state targetUrl createdAt }
         }
       } } } } }
@@ -1131,10 +1131,10 @@ export async function fetchPeek(
 			c.__typename === 'CheckRun'
 				? {
 						check: c.name,
-						workflow: c.checkSuite?.workflowRun?.workflow?.name ?? null,
-						startedAt: c.startedAt ?? null
+						source: `run ${c.checkSuite?.app?.databaseId} ${c.checkSuite?.workflowRun?.workflow?.databaseId}`,
+						createdOrder: c.databaseId ?? 0
 					}
-				: { check: c.context, workflow: null, startedAt: c.createdAt ?? null }
+				: { check: c.context, source: 'status', createdOrder: Date.parse(c.createdAt) || 0 }
 	);
 	const checks = latestChecks
 		.map((c: Node) => ({

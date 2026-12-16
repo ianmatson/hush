@@ -68,7 +68,6 @@
 	let {
 		repo,
 		number,
-		contentRef,
 		file,
 		folded,
 		foldReason,
@@ -88,7 +87,6 @@
 	}: {
 		repo: string;
 		number: number;
-		contentRef: string | null;
 		file: PullFile;
 		folded: boolean;
 		foldReason: FoldReason;
@@ -191,10 +189,12 @@
 	});
 
 	type ExpandFrom = 'top' | 'bottom' | 'all';
-	const expandable = $derived(!!contentRef && !!file.patch && file.status !== 'removed');
-	const revealKey = $derived(`${contentRef}\n${file.filename}`);
+	const expandable = $derived(!!file.sha && !!file.patch && file.status !== 'removed');
+	const revealKey = $derived(
+		`${file.sha}\n${hunks.map((hunk) => `${hunk.oldStart},${hunk.newStart}`).join(' ')}`
+	);
 	const reveals = $derived(revealsByFile.get(revealKey) ?? NO_REVEALS);
-	const linesQuery = $derived(fileLinesQuery(repo, number, contentRef ?? '', file.filename));
+	const linesQuery = $derived(fileLinesQuery(repo, number, file.sha ?? ''));
 	const linesQ = createQuery(() => ({ ...linesQuery, enabled: expandable && reveals.length > 0 }));
 	const fileLines = $derived(linesQ.data ?? null);
 	const gaps = $derived(hunkGaps(hunks, fileLines ? fileLines.length : null));
@@ -208,18 +208,21 @@
 
 	async function expand(g: number, from: ExpandFrom) {
 		expanding = expandKey(g, from);
+		const key = revealKey;
+		const patchHunks = hunks;
 		try {
 			const lines = await queryClient.fetchQuery(linesQuery);
-			const count = hunkGaps(hunks, lines.length)[g].count ?? 0;
-			const now = reveals[g] ?? { fromTop: 0, fromBottom: 0 };
-			const next = [...reveals];
+			const count = hunkGaps(patchHunks, lines.length)[g].count ?? 0;
+			const shown = revealsByFile.get(key) ?? NO_REVEALS;
+			const now = shown[g] ?? { fromTop: 0, fromBottom: 0 };
+			const next = [...shown];
 			next[g] =
 				from === 'all'
 					? { fromTop: count, fromBottom: 0 }
 					: from === 'top'
 						? { ...now, fromTop: now.fromTop + EXPAND_STEP }
 						: { ...now, fromBottom: now.fromBottom + EXPAND_STEP };
-			revealsByFile.set(revealKey, next);
+			revealsByFile.set(key, next);
 		} catch (err) {
 			toast.error((err as Error).message, { description: file.filename });
 		} finally {

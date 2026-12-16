@@ -22,18 +22,17 @@ export const ciFinished = (state: CiState | null | undefined) =>
 
 export interface CheckRunIdentity {
 	check: string;
-	workflow: string | null;
-	startedAt: string | null;
+	source: string;
+	createdOrder: number;
 }
 
 export function latestRunOfEachCheck<T>(runs: T[], identityOf: (run: T) => CheckRunIdentity): T[] {
-	const latest = new Map<string, { run: T; startedAt: string }>();
+	const latest = new Map<string, { run: T; createdOrder: number }>();
 	for (const run of runs) {
-		const { check, workflow, startedAt } = identityOf(run);
-		const key = `${workflow ?? ''}\n${check}`;
+		const { check, source, createdOrder } = identityOf(run);
+		const key = `${source}\n${check}`;
 		const known = latest.get(key);
-		if (!known || (startedAt ?? '') >= known.startedAt)
-			latest.set(key, { run, startedAt: startedAt ?? '' });
+		if (!known || createdOrder >= known.createdOrder) latest.set(key, { run, createdOrder });
 	}
 	return [...latest.values()].map((entry) => entry.run);
 }

@@ -22,15 +22,10 @@ describe('CI states', () => {
 });
 
 describe('latestRunOfEachCheck', () => {
-	const run = (
-		check: string,
-		workflow: string | null,
-		startedAt: string | null,
-		result: string
-	) => ({
+	const run = (check: string, source: string, createdOrder: number, result: string) => ({
 		check,
-		workflow,
-		startedAt,
+		source,
+		createdOrder,
 		result
 	});
 	const results = (runs: ReturnType<typeof run>[]) =>
@@ -39,26 +34,22 @@ describe('latestRunOfEachCheck', () => {
 	it('keeps only the newest run when a check ran more than once', () => {
 		expect(
 			results([
-				run('auto-label', 'Auto Label PRs', '2026-12-16T21:51:02Z', 'cancelled'),
-				run('build', 'Deploy', '2026-12-16T21:50:56Z', 'running'),
-				run('auto-label', 'Auto Label PRs', '2026-12-16T21:51:48Z', 'success')
+				run('auto-label', 'workflow 1', 100, 'cancelled'),
+				run('build', 'workflow 2', 90, 'running'),
+				run('auto-label', 'workflow 1', 120, 'success')
 			])
 		).toEqual(['auto-label: success', 'build: running']);
 	});
 
 	it('keeps the newest run when GitHub lists it first', () => {
 		expect(
-			results([
-				run('semgrep', 'Semgrep', '2026-12-16T21:52:11Z', 'new'),
-				run('semgrep', 'Semgrep', '2026-12-16T21:51:18Z', 'old')
-			])
+			results([run('semgrep', 'workflow 3', 200, 'new'), run('semgrep', 'workflow 3', 150, 'old')])
 		).toEqual(['semgrep: new']);
 	});
 
-	it('keeps checks with the same name from different workflows', () => {
-		expect(results([run('check', 'SEO', null, 'a'), run('check', 'Security', null, 'b')])).toEqual([
-			'check: a',
-			'check: b'
-		]);
+	it('keeps checks with the same name from different sources', () => {
+		expect(
+			results([run('check', 'workflow 4', 1, 'a'), run('check', 'workflow 5', 2, 'b')])
+		).toEqual(['check: a', 'check: b']);
 	});
 });

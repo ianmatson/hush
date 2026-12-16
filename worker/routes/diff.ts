@@ -42,7 +42,6 @@ const GITHUB_JSON = { 'Content-Type': 'application/json; charset=utf-8', ...NO_S
 const NO_PULL_REQUEST = 'GitHub found no pull request.';
 const RAW_FILE = 'application/vnd.github.raw+json';
 const TOO_LARGE_TO_EXPAND = 'The file is too large to show more lines.';
-const contentsPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 const VIEWED_FILES_QUERY = `query($o: String!, $r: String!, $n: Int!, $after: String) {
   repository(owner: $o, name: $r) { pullRequest(number: $n) {
@@ -392,15 +391,14 @@ const app = routes()
 			return c.json({ error: 'Not a commit.' }, 400);
 		return proxyGitHubJson(c, `/repos/${owner}/${repo}/commits/${sha}`, 'give the commit', '{}');
 	})
-	.get('/api/diff/:owner/:repo/:number/file', query<{ path: string; ref: string }>(), async (c) => {
+	.get('/api/diff/:owner/:repo/:number/file', query<{ blob: string }>(), async (c) => {
 		const { owner, repo, number } = c.req.param();
-		const path = c.req.query('path');
-		const ref = c.req.query('ref');
-		if (!validPull(owner, repo, number) || !isFilePath(path) || !isCommitOid(ref))
-			return c.json({ error: 'Not a file at a commit.' }, 400);
+		const blob = c.req.query('blob');
+		if (!validPull(owner, repo, number) || !isCommitOid(blob))
+			return c.json({ error: 'Not a file.' }, 400);
 		const res = await gh(
 			await userToken(c.env, c.get('user')),
-			`/repos/${owner}/${repo}/contents/${contentsPath(path)}?ref=${ref}`,
+			`/repos/${owner}/${repo}/git/blobs/${blob}`,
 			{ headers: { Accept: RAW_FILE } }
 		);
 		if (!res.ok) {

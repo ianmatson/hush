@@ -967,7 +967,6 @@
 						<DiffFile
 							{repo}
 							{number}
-							contentRef={showingCommit ? (pickedCommit?.oid ?? null) : head || null}
 							{file}
 							folded={isFolded(file)}
 							foldReason={foldReason(file)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { keysOf } from '$lib/keys.svelte';
 	import {
 		STACK_ROWS_BEFORE_COLLAPSE,
@@ -29,6 +30,12 @@
 	const positionOf = (m: StackMember) => stack.membersBottomFirst.indexOf(m) + 1;
 
 	let showAll = $state(false);
+	let toggle = $state<HTMLButtonElement>();
+	async function showHiddenRows() {
+		showAll = true;
+		await tick();
+		toggle?.focus();
+	}
 	const collapsible = $derived(size > STACK_ROWS_BEFORE_COLLAPSE);
 	const shownRange = $derived(
 		collapsible && !showAll
@@ -54,6 +61,7 @@
 		<span class="font-medium">Stack of {size}</span>
 		{#if collapsible}
 			<button
+				bind:this={toggle}
 				type="button"
 				class="underline underline-offset-2 hover:text-foreground"
 				aria-expanded={showAll}
@@ -70,7 +78,7 @@
 			<button
 				type="button"
 				class="w-full rounded-lg px-2 py-0.5 pl-9 text-left text-xs text-muted-foreground/80 hover:bg-muted/60 hover:text-foreground"
-				onclick={() => (showAll = true)}>{count} more {where}</button
+				onclick={showHiddenRows}>{count} more {where}</button
 			>
 		{/if}
 	{/snippet}

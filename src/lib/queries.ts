@@ -92,7 +92,7 @@ export const keys = {
 	pullCommits: (repo: string, number: number, head: string) =>
 		['pull-commits', repo, number, head] as const,
 	commitDiff: (repo: string, sha: string) => ['commit-diff', repo, sha] as const,
-	fileLines: (repo: string, ref: string, path: string) => ['file-lines', repo, ref, path] as const,
+	fileLines: (repo: string, blob: string) => ['file-lines', repo, blob] as const,
 	reviewThreads: (repo: string, number: number) => ['review-threads', repo, number] as const,
 	projects: (repo: string, number: number) => ['projects', repo, number] as const,
 	fieldOptions: (field: ItemField, repo: string, q: string) =>
@@ -310,10 +310,10 @@ export const commitDiffQuery = (repo: string, number: number, sha: string) =>
 		refetchOnWindowFocus: false
 	});
 
-export const fileLinesQuery = (repo: string, number: number, ref: string, path: string) =>
+export const fileLinesQuery = (repo: string, number: number, blob: string) =>
 	queryOptions({
-		queryKey: keys.fileLines(repo, ref, path),
-		queryFn: async () => fileLinesOf((await api.fileText(repo, number, ref, path)).text),
+		queryKey: keys.fileLines(repo, blob),
+		queryFn: async () => fileLinesOf((await api.fileText(repo, number, blob)).text),
 		staleTime: Infinity,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false
