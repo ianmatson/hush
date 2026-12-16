@@ -69,8 +69,8 @@
 			>
 		{/if}
 		<span class="ml-auto shrink-0"
-			><kbd class="font-sans">{keysOf('dash.stackDown')[0] ?? ''}</kbd>
-			<kbd class="font-sans">{keysOf('dash.stackUp')[0] ?? ''}</kbd> to move</span
+			><kbd class="font-sans">{keysOf('dash.stackUp')[0] ?? ''}</kbd>
+			<kbd class="font-sans">{keysOf('dash.stackDown')[0] ?? ''}</kbd> to move</span
 		>
 	</div>
 	{#snippet hiddenRows(count: number, where: string)}

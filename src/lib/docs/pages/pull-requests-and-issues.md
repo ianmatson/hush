@@ -146,7 +146,7 @@ An item that has waited on you or on others for more than 3 days is **stale**: i
 A pull request is on top of another one when its base branch is the head branch of the other one. Hush shows a stack as one row, in the place of its most urgent pull request. Stacks from `gh stack`, Graphite, and branches that you made yourself are all the same to Hush.
 
 - The row is in the section of the stack's most urgent pull request, and shows that pull request first. “2 of 4” is its place in the stack, from the base branch up. Click the row to peek it.
-- The [peek](/docs/peek) lists the whole stack at the top. {{key:dash.stackDown}} and {{key:dash.stackUp}} move down and up the stack, and the row in the list turns to show the same pull request as the peek.
+- The [peek](/docs/peek) lists the whole stack at the top. {{key:dash.stackUp}} and {{key:dash.stackDown}} move up and down the stack, and the row in the list turns to show the same pull request as the peek.
 - The [full page](/docs/peek#full-page) lists the stack at the top too, with the same keys.
 - A pull request that is in the stack but not in this view shows as “Not in this list”. You can peek it, but it has no actions in the list.
 
