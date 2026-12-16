@@ -22,10 +22,10 @@ describe('CI states', () => {
 });
 
 describe('latestRunOfEachCheck', () => {
-	const run = (check: string, source: string, createdOrder: number, result: string) => ({
+	const run = (check: string, source: string, attempt: number, result: string) => ({
 		check,
 		source,
-		createdOrder,
+		attempt,
 		result
 	});
 	const results = (runs: ReturnType<typeof run>[]) =>
@@ -45,6 +45,16 @@ describe('latestRunOfEachCheck', () => {
 		expect(
 			results([run('semgrep', 'workflow 3', 200, 'new'), run('semgrep', 'workflow 3', 150, 'old')])
 		).toEqual(['semgrep: new']);
+	});
+
+	it('keeps jobs with the same name from one workflow run', () => {
+		expect(
+			results([
+				run('test', 'workflow 6', 10, 'old'),
+				run('test', 'workflow 6', 20, 'failure'),
+				run('test', 'workflow 6', 20, 'success')
+			])
+		).toEqual(['test: failure', 'test: success']);
 	});
 
 	it('keeps checks with the same name from different sources', () => {

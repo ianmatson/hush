@@ -1132,9 +1132,9 @@ export async function fetchPeek(
 				? {
 						check: c.name,
 						source: `run ${c.checkSuite?.app?.databaseId} ${c.checkSuite?.workflowRun?.workflow?.databaseId}`,
-						createdOrder: c.databaseId ?? 0
+						attempt: c.checkSuite?.workflowRun?.databaseId ?? c.databaseId ?? 0
 					}
-				: { check: c.context, source: 'status', createdOrder: Date.parse(c.createdAt) || 0 }
+				: { check: c.context, source: 'status', attempt: Date.parse(c.createdAt) || 0 }
 	);
 	const checks = latestChecks
 		.map((c: Node) => ({

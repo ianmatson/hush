@@ -190,9 +190,7 @@
 
 	type ExpandFrom = 'top' | 'bottom' | 'all';
 	const expandable = $derived(!!file.sha && !!file.patch && file.status !== 'removed');
-	const revealKey = $derived(
-		`${file.sha}\n${hunks.map((hunk) => `${hunk.oldStart},${hunk.newStart}`).join(' ')}`
-	);
+	const revealKey = $derived(`${file.sha}\n${file.patch}`);
 	const reveals = $derived(revealsByFile.get(revealKey) ?? NO_REVEALS);
 	const linesQuery = $derived(fileLinesQuery(repo, number, file.sha ?? ''));
 	const linesQ = createQuery(() => ({ ...linesQuery, enabled: expandable && reveals.length > 0 }));
