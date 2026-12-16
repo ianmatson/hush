@@ -113,3 +113,13 @@ export function unitsOf(
 export function stackByMember(stacks: Stack[]): Map<string, Stack> {
 	return new Map(stacks.flatMap((s) => s.membersBottomFirst.map((m) => [m.key, s] as const)));
 }
+
+export const STACK_ROWS_BEFORE_COLLAPSE = 5;
+const COLLAPSED_STACK_ROWS = 3;
+
+export function collapsedStackWindow(size: number, currentIndex: number) {
+	const centered = Math.max(currentIndex, 0) - Math.floor(COLLAPSED_STACK_ROWS / 2);
+	const start = Math.max(0, Math.min(centered, size - COLLAPSED_STACK_ROWS));
+	const end = Math.min(size, start + COLLAPSED_STACK_ROWS);
+	return { start, end, hiddenAbove: start, hiddenBelow: size - end };
+}

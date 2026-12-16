@@ -30,6 +30,7 @@ const pr = (over: Partial<PeekDTO> = {}, can: Partial<PeekDTO['can']['pr']> = {}
 				mergeState: 'CLEAN',
 				methods: ['SQUASH'],
 				mergeAsAdmin: false,
+				updateBranch: false,
 				headBranchDeletable: false,
 				autoMerge: { on: false, method: null, canEnable: false, canDisable: false },
 				failedRuns: [],
@@ -70,6 +71,32 @@ describe('actions on GitHub', () => {
 		expect(ids(pr({}, { autoMerge: { ...auto, on: true, canDisable: true } }))).toContain(
 			'auto_merge_off'
 		);
+	});
+
+	it('blocks auto-merge for a pull request in a GitHub stack', () => {
+		const auto = { on: false, method: null, canEnable: true, canDisable: false };
+		const stacked = pr({}, { autoMerge: auto, stack: { ...NO_STACK, numberOnGitHub: 3 } });
+		expect(blocked(stacked, 'auto_merge')).toMatch(/stacked/);
+		expect(blocked(pr({}, { autoMerge: auto }), 'auto_merge')).toBeUndefined();
+	});
+
+	it('offers both branch updates only when the branch is behind and you can update it', () => {
+		expect(ids(pr())).not.toContain('update_branch');
+		expect(ids(pr({}, { updateBranch: true }))).toEqual([
+			'approve',
+			'request_changes',
+			'merge',
+			'update_branch',
+			'update_branch_rebase',
+			'comment',
+			'close'
+		]);
+	});
+
+	it('blocks a branch update when the branch has merge conflicts', () => {
+		const conflicted = pr({}, { updateBranch: true, mergeState: 'DIRTY' });
+		expect(blocked(conflicted, 'update_branch')).toMatch(/conflicts/);
+		expect(blocked(conflicted, 'update_branch_rebase')).toMatch(/conflicts/);
 	});
 
 	it('offers ready for review on a draft and convert to draft otherwise, when you can edit it', () => {

@@ -95,6 +95,8 @@ describe('pull request node actions under the write gate', () => {
 	const nodeActions = [
 		{ action: 'auto_merge', method: 'SQUASH' },
 		{ action: 'auto_merge_off' },
+		{ action: 'update_branch' },
+		{ action: 'update_branch_rebase' },
 		{ action: 'ready' },
 		{ action: 'draft' }
 	];

@@ -10,7 +10,7 @@ import { browser } from '$app/environment';
 import { live } from '$lib/live-state.svelte';
 import { DRAFTS_KEY } from '$lib/drafts';
 import { MINUTE_MS } from '$lib/shared/durations';
-import { pullFilePageCount } from '$lib/shared/diff';
+import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
 import { withUnsavedSettings } from '$lib/unsaved-settings';
@@ -45,6 +45,7 @@ const MEMORY_ONLY_KEYS = new Set([
 	'pull-viewed',
 	'pull-commits',
 	'commit-diff',
+	'file-lines',
 	'review-threads',
 	'suggest',
 	'search-count'
@@ -91,6 +92,7 @@ export const keys = {
 	pullCommits: (repo: string, number: number, head: string) =>
 		['pull-commits', repo, number, head] as const,
 	commitDiff: (repo: string, sha: string) => ['commit-diff', repo, sha] as const,
+	fileLines: (repo: string, ref: string, path: string) => ['file-lines', repo, ref, path] as const,
 	reviewThreads: (repo: string, number: number) => ['review-threads', repo, number] as const,
 	projects: (repo: string, number: number) => ['projects', repo, number] as const,
 	fieldOptions: (field: ItemField, repo: string, q: string) =>
@@ -303,6 +305,15 @@ export const commitDiffQuery = (repo: string, number: number, sha: string) =>
 	queryOptions({
 		queryKey: keys.commitDiff(repo, sha),
 		queryFn: () => api.commitDiff(repo, number, sha),
+		staleTime: Infinity,
+		gcTime: 10 * MINUTE_MS,
+		refetchOnWindowFocus: false
+	});
+
+export const fileLinesQuery = (repo: string, number: number, ref: string, path: string) =>
+	queryOptions({
+		queryKey: keys.fileLines(repo, ref, path),
+		queryFn: async () => fileLinesOf((await api.fileText(repo, number, ref, path)).text),
 		staleTime: Infinity,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false

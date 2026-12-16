@@ -1,4 +1,5 @@
 import {
+	EXPANDABLE_FILE_BYTES,
 	PULL_FILES_MAX_PAGES,
 	PULL_FILES_PER_PAGE,
 	isCommitOid,
@@ -39,6 +40,9 @@ const COMMENTS_PER_THREAD = 50;
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const GITHUB_JSON = { 'Content-Type': 'application/json; charset=utf-8', ...NO_STORE };
 const NO_PULL_REQUEST = 'GitHub found no pull request.';
+const RAW_FILE = 'application/vnd.github.raw+json';
+const TOO_LARGE_TO_EXPAND = 'The file is too large to show more lines.';
+const contentsPath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 const VIEWED_FILES_QUERY = `query($o: String!, $r: String!, $n: Int!, $after: String) {
   repository(owner: $o, name: $r) { pullRequest(number: $n) {
@@ -387,6 +391,26 @@ const app = routes()
 		if (!validPull(owner, repo, number) || !isCommitOid(sha))
 			return c.json({ error: 'Not a commit.' }, 400);
 		return proxyGitHubJson(c, `/repos/${owner}/${repo}/commits/${sha}`, 'give the commit', '{}');
+	})
+	.get('/api/diff/:owner/:repo/:number/file', query<{ path: string; ref: string }>(), async (c) => {
+		const { owner, repo, number } = c.req.param();
+		const path = c.req.query('path');
+		const ref = c.req.query('ref');
+		if (!validPull(owner, repo, number) || !isFilePath(path) || !isCommitOid(ref))
+			return c.json({ error: 'Not a file at a commit.' }, 400);
+		const res = await gh(
+			await userToken(c.env, c.get('user')),
+			`/repos/${owner}/${repo}/contents/${contentsPath(path)}?ref=${ref}`,
+			{ headers: { Accept: RAW_FILE } }
+		);
+		if (!res.ok) {
+			const failure = githubDidNot('give the file', res.status);
+			return c.json({ error: failure.error }, failure.status);
+		}
+		const bytes = await res.arrayBuffer();
+		if (bytes.byteLength > EXPANDABLE_FILE_BYTES)
+			return c.json({ error: TOO_LARGE_TO_EXPAND }, 413);
+		return c.json({ text: new TextDecoder().decode(bytes) }, 200, NO_STORE);
 	})
 	.get('/api/diff/:owner/:repo/:number/threads', async (c) => {
 		const { owner, repo, number } = c.req.param();

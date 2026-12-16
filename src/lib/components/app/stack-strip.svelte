@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { keysOf } from '$lib/keys.svelte';
-	import type { Stack, StackMember } from '$lib/shared/stacks';
+	import {
+		STACK_ROWS_BEFORE_COLLAPSE,
+		collapsedStackWindow,
+		type Stack,
+		type StackMember
+	} from '$lib/shared/stacks';
 	import type { Turn } from '$lib/shared/types';
 	import { cn } from '$lib/utils';
 	import { ciBadge } from '$lib/ci-badge';
@@ -23,6 +28,18 @@
 	const size = $derived(stack.membersBottomFirst.length);
 	const positionOf = (m: StackMember) => stack.membersBottomFirst.indexOf(m) + 1;
 
+	let showAll = $state(false);
+	const collapsible = $derived(size > STACK_ROWS_BEFORE_COLLAPSE);
+	const shownRange = $derived(
+		collapsible && !showAll
+			? collapsedStackWindow(
+					size,
+					membersTopFirst.findIndex((m) => m.key === currentKey)
+				)
+			: { start: 0, end: size, hiddenAbove: 0, hiddenBelow: 0 }
+	);
+	const shownMembers = $derived(membersTopFirst.slice(shownRange.start, shownRange.end));
+
 	const turnDot: Record<Turn, string> = {
 		you: 'bg-primary',
 		team: 'bg-signal-review',
@@ -35,13 +52,31 @@
 	<div class="flex items-center gap-1.5 px-2 pt-0.5 pb-1 text-xs text-muted-foreground">
 		<Layers class="size-3.5" />
 		<span class="font-medium">Stack of {size}</span>
+		{#if collapsible}
+			<button
+				type="button"
+				class="underline underline-offset-2 hover:text-foreground"
+				aria-expanded={showAll}
+				onclick={() => (showAll = !showAll)}>{showAll ? 'Show fewer' : 'Show all'}</button
+			>
+		{/if}
 		<span class="ml-auto shrink-0"
 			><kbd class="font-sans">{keysOf('dash.stackDown')[0] ?? ''}</kbd>
 			<kbd class="font-sans">{keysOf('dash.stackUp')[0] ?? ''}</kbd> to move</span
 		>
 	</div>
+	{#snippet hiddenRows(count: number, where: string)}
+		{#if count}
+			<button
+				type="button"
+				class="w-full rounded-lg px-2 py-0.5 pl-9 text-left text-xs text-muted-foreground/80 hover:bg-muted/60 hover:text-foreground"
+				onclick={() => (showAll = true)}>{count} more {where}</button
+			>
+		{/if}
+	{/snippet}
+	{@render hiddenRows(shownRange.hiddenAbove, 'above')}
 	<ol class="grid grid-cols-1">
-		{#each membersTopFirst as m (m.key)}
+		{#each shownMembers as m (m.key)}
 			{@const current = m.key === currentKey}
 			{@const ci = ciBadge(m.itemInList?.ci)}
 			{@const itemInList = m.itemInList}
@@ -77,4 +112,5 @@
 			</li>
 		{/each}
 	</ol>
+	{@render hiddenRows(shownRange.hiddenBelow, 'below')}
 </section>

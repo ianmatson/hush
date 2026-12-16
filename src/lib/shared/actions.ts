@@ -12,6 +12,8 @@ export type GhActionId =
 	| 'merge'
 	| 'auto_merge'
 	| 'auto_merge_off'
+	| 'update_branch'
+	| 'update_branch_rebase'
 	| 'ready'
 	| 'draft'
 	| 'close'
@@ -80,6 +82,16 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		done: 'Auto-merge is off',
 		undo: 'auto_merge'
 	},
+	update_branch: {
+		label: 'Update branch',
+		pending: 'Updating the branch…',
+		done: 'Branch updated with a merge commit'
+	},
+	update_branch_rebase: {
+		label: 'Update branch with a rebase',
+		pending: 'Rebasing the branch…',
+		done: 'Branch rebased on its base'
+	},
 	ready: {
 		label: 'Ready for review',
 		pending: 'Marking ready for review…',
@@ -125,6 +137,9 @@ export interface GhActionState {
 
 export const MAX_COMMENT_LENGTH = 65_536;
 
+const NO_AUTO_MERGE_IN_STACK =
+	'The GitHub API refuses auto-merge for a stacked pull request. Turn it on at GitHub.';
+
 const WRITE_PERMISSIONS = new Set(['ADMIN', 'MAINTAIN', 'WRITE']);
 
 export const hasWritePermission = (permission: string | null | undefined): boolean =>
@@ -166,7 +181,18 @@ export function ghActions(p: PeekDTO): GhActionState[] {
 		out.push({ id: 'merge', blocked: mergeBlocker(p) ?? undefined });
 		if (pr.autoMerge.on) {
 			if (pr.autoMerge.canDisable) out.push({ id: 'auto_merge_off' });
-		} else if (pr.autoMerge.canEnable) out.push({ id: 'auto_merge' });
+		} else if (pr.autoMerge.canEnable)
+			out.push({
+				id: 'auto_merge',
+				blocked: pr.stack.numberOnGitHub === null ? undefined : NO_AUTO_MERGE_IN_STACK
+			});
+		if (pr.updateBranch) {
+			const conflicts = pr.mergeState === 'DIRTY' ? 'It has merge conflicts.' : undefined;
+			out.push(
+				{ id: 'update_branch', blocked: conflicts },
+				{ id: 'update_branch_rebase', blocked: conflicts }
+			);
+		}
 		if (p.can.update) out.push({ id: p.draft ? 'ready' : 'draft' });
 	}
 	if (p.can.comment) out.push({ id: 'comment' });

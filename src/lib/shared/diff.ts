@@ -83,6 +83,72 @@ export function parsePatch(patch: string): DiffHunk[] {
 	return hunks;
 }
 
+export const EXPAND_STEP = 20;
+export const EXPANDABLE_FILE_BYTES = 1_000_000;
+
+export interface HunkGap {
+	newStart: number;
+	oldStart: number;
+	count: number | null;
+}
+
+export interface GapReveal {
+	fromTop: number;
+	fromBottom: number;
+}
+
+const lineAfter = (start: number, count: number) => (count === 0 ? start + 1 : start + count);
+
+export function hunkGaps(hunks: DiffHunk[], newLineCount: number | null): HunkGap[] {
+	const gaps: HunkGap[] = [];
+	let newStart = 1;
+	let oldStart = 1;
+	for (const hunk of hunks) {
+		const firstNewLine = hunk.newLines === 0 ? hunk.newStart + 1 : hunk.newStart;
+		gaps.push({ newStart, oldStart, count: Math.max(0, firstNewLine - newStart) });
+		newStart = lineAfter(hunk.newStart, hunk.newLines);
+		oldStart = lineAfter(hunk.oldStart, hunk.oldLines);
+	}
+	gaps.push({
+		newStart,
+		oldStart,
+		count: newLineCount === null ? null : Math.max(0, newLineCount - newStart + 1)
+	});
+	return gaps;
+}
+
+export function hiddenInGap(gap: HunkGap, reveal: GapReveal | undefined): number | null {
+	if (gap.count === null) return null;
+	return Math.max(0, gap.count - (reveal?.fromTop ?? 0) - (reveal?.fromBottom ?? 0));
+}
+
+export function revealedGapLines(
+	gap: HunkGap,
+	reveal: GapReveal | undefined,
+	fileLines: string[]
+): { top: DiffLine[]; bottom: DiffLine[] } {
+	if (!reveal || gap.count === null) return { top: [], bottom: [] };
+	const contextLine = (offset: number): DiffLine => ({
+		kind: 'context',
+		text: fileLines[gap.newStart + offset - 1] ?? '',
+		oldLine: gap.oldStart + offset,
+		newLine: gap.newStart + offset
+	});
+	const count = gap.count;
+	const topCount = Math.min(reveal.fromTop, count);
+	const bottomCount = Math.min(reveal.fromBottom, count - topCount);
+	return {
+		top: Array.from({ length: topCount }, (_, i) => contextLine(i)),
+		bottom: Array.from({ length: bottomCount }, (_, i) => contextLine(count - bottomCount + i))
+	};
+}
+
+export function fileLinesOf(text: string): string[] {
+	const lines = text.split('\n');
+	if (lines.at(-1) === '') lines.pop();
+	return lines.map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
+}
+
 const GENERATED_FILE_NAMES = new Set([
 	'pnpm-lock.yaml',
 	'package-lock.json',

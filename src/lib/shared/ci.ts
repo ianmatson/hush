@@ -19,3 +19,21 @@ export const ciRunning = (state: CiState | null | undefined) => ciWord(state) ==
 
 export const ciFinished = (state: CiState | null | undefined) =>
 	ciPassing(state) || ciFailing(state);
+
+export interface CheckRunIdentity {
+	check: string;
+	workflow: string | null;
+	startedAt: string | null;
+}
+
+export function latestRunOfEachCheck<T>(runs: T[], identityOf: (run: T) => CheckRunIdentity): T[] {
+	const latest = new Map<string, { run: T; startedAt: string }>();
+	for (const run of runs) {
+		const { check, workflow, startedAt } = identityOf(run);
+		const key = `${workflow ?? ''}\n${check}`;
+		const known = latest.get(key);
+		if (!known || (startedAt ?? '') >= known.startedAt)
+			latest.set(key, { run, startedAt: startedAt ?? '' });
+	}
+	return [...latest.values()].map((entry) => entry.run);
+}

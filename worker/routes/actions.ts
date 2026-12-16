@@ -1,4 +1,5 @@
 import { GH_ACTIONS, MAX_COMMENT_LENGTH, type GhActionId } from '../../src/lib/shared/actions';
+import { isCommitOid } from '../../src/lib/shared/diff';
 import { isNodeId, parseRepoFullName } from '../../src/lib/shared/item-page';
 import type { MergeMethod, PeekEntry } from '../../src/lib/shared/types';
 import { userToken } from '../db';
@@ -27,19 +28,40 @@ const FULL_MEDIA = 'application/vnd.github.full+json';
 
 type PullRequestNodeAction = Extract<
 	GhActionId,
-	'auto_merge' | 'auto_merge_off' | 'ready' | 'draft'
+	'auto_merge' | 'auto_merge_off' | 'update_branch' | 'update_branch_rebase' | 'ready' | 'draft'
 >;
+
+const UPDATE_BRANCH =
+	'mutation($id: ID!, $sha: GitObjectID, $m: PullRequestBranchUpdateMethod!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $sha, updateMethod: $m }) { clientMutationId } }';
 
 const PULL_REQUEST_NODE_MUTATIONS: Record<PullRequestNodeAction, string> = {
 	auto_merge:
 		'mutation($id: ID!, $m: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $m }) { clientMutationId } }',
 	auto_merge_off:
 		'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }',
+	update_branch: UPDATE_BRANCH,
+	update_branch_rebase: UPDATE_BRANCH,
 	ready:
 		'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }',
 	draft:
 		'mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { clientMutationId } }'
 };
+
+function pullRequestNodeVariables(action: PullRequestNodeAction, b: Partial<ActionBody>) {
+	switch (action) {
+		case 'auto_merge':
+			return { id: b.id, m: b.method };
+		case 'update_branch':
+		case 'update_branch_rebase':
+			return {
+				id: b.id,
+				sha: isCommitOid(b.sha) ? b.sha : null,
+				m: action === 'update_branch' ? 'MERGE' : 'REBASE'
+			};
+		default:
+			return { id: b.id };
+	}
+}
 
 const EDITABLE_COMMENT_QUERY = `query($id: ID!) { node(id: $id) {
   __typename
@@ -187,6 +209,8 @@ const app = routes()
 			}
 			case 'auto_merge':
 			case 'auto_merge_off':
+			case 'update_branch':
+			case 'update_branch_rebase':
 			case 'ready':
 			case 'draft': {
 				if (!isNodeId(b.id)) return c.json({ error: 'Not a pull request.' }, 400);
@@ -194,7 +218,7 @@ const app = routes()
 					return c.json({ error: 'Choose a merge method.' }, 400);
 				const nodeBlocked = await writeBlockForNode(c.env, token, b.id);
 				if (nodeBlocked) return c.json({ error: nodeBlocked }, 403);
-				const variables = action === 'auto_merge' ? { id: b.id, m: b.method } : { id: b.id };
+				const variables = pullRequestNodeVariables(action, b);
 				failure = graphqlWriteFailure(
 					await graphql(token, PULL_REQUEST_NODE_MUTATIONS[action], variables).catch(() => null)
 				);
