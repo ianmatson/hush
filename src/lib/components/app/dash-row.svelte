@@ -265,7 +265,7 @@
 						{/snippet}
 					</Tooltip.Trigger>
 					<Tooltip.Content
-						>Stack: move down or up with
+						>Stack: move up or down with
 						<kbd class="opacity-60">{keysOf('dash.stackUp')[0] ?? ''}</kbd>
 						<kbd class="opacity-60">{keysOf('dash.stackDown')[0] ?? ''}</kbd></Tooltip.Content
 					>
