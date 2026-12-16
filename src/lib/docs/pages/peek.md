@@ -11,13 +11,13 @@ The peek shows one pull request or issue next to your list. Click a row, or pres
 - The peek stays open when you go to another view, and shows the same item until you move the cursor there. Settings does not show the peek.
 - The alert history (the bell) opens in the same place; the one that you opened last stays.
 - The peek is only on the lists. It does not change the address: a link to a pull request or issue in Hush opens its full page.
-- For a pull request in a [stack](/docs/pull-requests-and-issues#stacked-pull-requests), the peek lists the stack at the top. {{key:dash.stackDown}} and {{key:dash.stackUp}} move down and up the stack.
+- For a pull request in a [stack](/docs/pull-requests-and-issues#stacked-pull-requests), the peek lists the stack at the top. {{key:dash.stackUp}} and {{key:dash.stackDown}} move up and down the stack.
 
 ### Full page
 
 The full page shows the same pull request or issue as the peek, in a wider column, with the actions on GitHub in a bar at the bottom. For an item in your views, the bar also has **Snooze**.
 
-- At the top, as in the peek: the stack of a pull request in a stack, and, for an item in your views, why it is there and what changed since you last looked. {{key:dash.stackDown}} and {{key:dash.stackUp}} move down and up the stack, and a click on a pull request in the stack opens it.
+- At the top, as in the peek: the stack of a pull request in a stack, and, for an item in your views, why it is there and what changed since you last looked. {{key:dash.stackUp}} and {{key:dash.stackDown}} move up and down the stack, and a click on a pull request in the stack opens it.
 
 - Press {{key:list.fullPage}} on a row, choose the expand button at the top of the peek, or choose **Open full page** in the right-click menu or the palette. An alert about a pull request or issue in the [alert history](/docs/notifications#alert-history) also opens its full page.
 - With **Click opens** set to **Full page** (in **Settings → General → Row layout**), a click on a row and Enter in {{key:palette}} open the full page. {{key:list.peek}} still opens the peek.
