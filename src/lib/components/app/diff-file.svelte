@@ -1,5 +1,11 @@
 <script lang="ts" module>
+	import { SvelteMap } from 'svelte/reactivity';
 	import type { HighlightedToken } from '$lib/highlight';
+	import type { GapReveal } from '$lib/shared/diff';
+
+	const revealsByFile = new SvelteMap<string, (GapReveal | undefined)[]>();
+	const NO_REVEALS: (GapReveal | undefined)[] = [];
+	const HIGHLIGHTED_FILE_LINES_LIMIT = 5000;
 
 	const HIGHLIGHT_CACHE_LIMIT = 300;
 	const highlightCache = new Map<string, HighlightedToken[][][] | null>();
@@ -14,7 +20,11 @@
 
 <script lang="ts">
 	import {
+		EXPAND_STEP,
 		fileAnchor,
+		hiddenInGap,
+		hunkGaps,
+		revealedGapLines,
 		languageForPath,
 		lineElementId,
 		lineAnchors,
@@ -37,17 +47,27 @@
 	import { slide } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
 	import { cn } from '$lib/utils';
+	import { fileLinesQuery, queryClient } from '$lib/queries';
 	import { highlightHunks } from '$lib/highlight';
 	import { DIFF_LINE_PREFIX, DIFF_NUMBER_TONE, DIFF_ROW_TONE } from '$lib/diff-tones';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
+	import ChevronsUp from '@lucide/svelte/icons/chevrons-up';
+	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+	import Copy from '@lucide/svelte/icons/copy';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import ReviewThread from './review-thread.svelte';
 	import Tip from './tip.svelte';
 
 	let {
+		repo,
+		number,
 		file,
 		folded,
 		foldReason,
@@ -65,6 +85,8 @@
 		onselect,
 		composer
 	}: {
+		repo: string;
+		number: number;
 		file: PullFile;
 		folded: boolean;
 		foldReason: FoldReason;
@@ -166,6 +188,77 @@
 		};
 	});
 
+	type ExpandFrom = 'top' | 'bottom' | 'all';
+	const expandable = $derived(!!file.sha && !!file.patch && file.status !== 'removed');
+	const revealKey = $derived(`${file.sha}\n${file.patch}`);
+	const reveals = $derived(revealsByFile.get(revealKey) ?? NO_REVEALS);
+	const linesQuery = $derived(fileLinesQuery(repo, number, file.sha ?? ''));
+	const linesQ = createQuery(() => ({ ...linesQuery, enabled: expandable && reveals.length > 0 }));
+	const fileLines = $derived(linesQ.data ?? null);
+	const gaps = $derived(hunkGaps(hunks, fileLines ? fileLines.length : null));
+	const shownGapLines = $derived(
+		gaps.map((gap, g) => revealedGapLines(gap, reveals[g], fileLines ?? []))
+	);
+	const hiddenBefore = (g: number) => (expandable ? hiddenInGap(gaps[g], reveals[g]) : 0);
+	const fullyRevealed = (g: number) => !!gaps[g].count && hiddenBefore(g) === 0;
+	let expanding = $state<string | null>(null);
+	const expandKey = (g: number, from: ExpandFrom) => `${g}:${from}`;
+
+	async function expand(g: number, from: ExpandFrom) {
+		expanding = expandKey(g, from);
+		const key = revealKey;
+		const patchHunks = hunks;
+		try {
+			const lines = await queryClient.fetchQuery(linesQuery);
+			const count = hunkGaps(patchHunks, lines.length)[g].count ?? 0;
+			const shown = revealsByFile.get(key) ?? NO_REVEALS;
+			const now = shown[g] ?? { fromTop: 0, fromBottom: 0 };
+			const next = [...shown];
+			next[g] =
+				from === 'all'
+					? { fromTop: count, fromBottom: 0 }
+					: from === 'top'
+						? { ...now, fromTop: now.fromTop + EXPAND_STEP }
+						: { ...now, fromBottom: now.fromBottom + EXPAND_STEP };
+			revealsByFile.set(key, next);
+		} catch (err) {
+			toast.error((err as Error).message, { description: file.filename });
+		} finally {
+			expanding = null;
+		}
+	}
+
+	let highlightedFile = $state.raw<{ lines: string[]; tokens: HighlightedToken[][] } | null>(null);
+	const fileTokens = $derived(highlightedFile?.lines === fileLines ? highlightedFile.tokens : null);
+	$effect(() => {
+		const lines = fileLines;
+		const forLanguage = language;
+		if (!lines || !forLanguage || lines.length > HIGHLIGHTED_FILE_LINES_LIMIT) return;
+		if (untrack(() => highlightedFile?.lines === lines)) return;
+		let current = true;
+		const wholeFile = {
+			lines: lines.map((text): DiffLine => ({
+				kind: 'context',
+				text,
+				oldLine: null,
+				newLine: null
+			}))
+		};
+		void highlightHunks([wholeFile], forLanguage)
+			.then((result) => {
+				if (current && result?.[0]) highlightedFile = { lines, tokens: result[0] };
+			})
+			.catch(() => {});
+		return () => {
+			current = false;
+		};
+	});
+
+	async function copyPath() {
+		await navigator.clipboard.writeText(file.filename);
+		toast.success('Path copied', { description: file.filename });
+	}
+
 	const STATUS_LABEL: Partial<Record<PullFileStatus, { label: string; tone: string }>> = {
 		added: { label: 'Added', tone: 'text-signal-merge' },
 		removed: { label: 'Deleted', tone: 'text-signal-fail' },
@@ -183,11 +276,129 @@
 		`@@ −${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.section}`;
 </script>
 
-{#snippet code(line: DiffLine, h: number, l: number)}{@const lineTokens =
-		tokens?.[h]?.[l]}{#if lineTokens?.length}{#each lineTokens as token, k (k)}<span
+{#snippet tokensOrText(
+	lineTokens: HighlightedToken[] | undefined,
+	text: string
+)}{#if lineTokens?.length}{#each lineTokens as token, k (k)}<span
 				style:color={token.color}
 				class={token.italic ? 'italic' : undefined}>{token.content}</span
-			>{/each}{:else}{line.text}{/if}{/snippet}
+			>{/each}{:else}{text}{/if}{/snippet}
+
+{#snippet code(line: DiffLine, h: number, l: number)}{@render tokensOrText(
+		tokens?.[h]?.[l],
+		line.text
+	)}{/snippet}
+
+{#snippet revealedCode(line: DiffLine)}{@render tokensOrText(
+		fileTokens?.[(line.newLine ?? 0) - 1],
+		line.text
+	)}{/snippet}
+
+{#snippet expandButton(g: number, from: ExpandFrom, label: string)}
+	<Tip text={label}>
+		{#snippet children(props)}
+			<button
+				{...props}
+				type="button"
+				class="flex h-5 w-full items-center justify-center text-muted-foreground hover:bg-signal-reply/20 hover:text-foreground disabled:opacity-60"
+				aria-label={label}
+				disabled={!!expanding}
+				onclick={() => expand(g, from)}
+			>
+				{#if expanding === expandKey(g, from)}
+					<LoaderCircle class="size-3.5 animate-spin" />
+				{:else if from === 'top'}
+					<ChevronsDown class="size-3.5" />
+				{:else if from === 'bottom'}
+					<ChevronsUp class="size-3.5" />
+				{:else}
+					<ChevronsUpDown class="size-3.5" />
+				{/if}
+			</button>
+		{/snippet}
+	</Tip>
+{/snippet}
+
+{#snippet expandButtons(g: number)}
+	{@const hidden = hiddenBefore(g)}
+	{@const first = g === 0}
+	{@const last = g === hunks.length}
+	{#if hidden !== 0}
+		{#if hidden !== null && hidden <= EXPAND_STEP}
+			{@render expandButton(g, 'all', `Show ${hidden} hidden ${hidden === 1 ? 'line' : 'lines'}`)}
+		{:else}
+			{#if !first}{@render expandButton(g, 'top', `Show ${EXPAND_STEP} more lines below`)}{/if}
+			{#if !last}{@render expandButton(g, 'bottom', `Show ${EXPAND_STEP} more lines above`)}{/if}
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet revealedRows(lines: DiffLine[])}
+	{#each lines as line (line.newLine)}
+		{#if split}
+			<tr>
+				<td
+					id={numberCellId(line.oldLine, 'L')}
+					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
+					>{line.oldLine}</td
+				>
+				<td class="pr-3 align-top break-all whitespace-pre-wrap">{@render revealedCode(line)}</td>
+				<td
+					id={numberCellId(line.newLine, 'R')}
+					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
+					>{line.newLine}</td
+				>
+				<td class="pr-3 align-top break-all whitespace-pre-wrap">{@render revealedCode(line)}</td>
+			</tr>
+		{:else}
+			<tr>
+				<td
+					id={numberCellId(line.oldLine, 'L')}
+					class="w-px px-2 text-right text-muted-foreground tabular-nums select-none"
+					>{line.oldLine}</td
+				>
+				<td
+					id={numberCellId(line.newLine, 'R')}
+					class="w-px px-2 text-right text-muted-foreground tabular-nums select-none"
+					>{line.newLine}</td
+				>
+				<td class="pr-4 whitespace-pre"
+					><span class="inline-block w-4 text-center select-none"> </span>{@render revealedCode(
+						line
+					)}</td
+				>
+			</tr>
+		{/if}
+	{/each}
+{/snippet}
+
+{#snippet hunkStart(hunk: DiffHunk, g: number)}
+	{@render revealedRows(shownGapLines[g].top)}
+	{#if !fullyRevealed(g)}
+		<tr class="bg-signal-reply/8 text-muted-foreground">
+			<td colspan={split ? 1 : 2} class="p-0 align-top">{@render expandButtons(g)}</td>
+			<td colspan={split ? 3 : 1} class={cn('px-2 py-0.5 whitespace-pre', split && 'truncate')}
+				>{hunkHeader(hunk)}</td
+			>
+		</tr>
+	{/if}
+	{@render revealedRows(shownGapLines[g].bottom)}
+{/snippet}
+
+{#snippet fileEnd()}
+	{@const g = hunks.length}
+	{#if expandable && hunks.length}
+		<tbody>
+			{@render revealedRows(shownGapLines[g].top)}
+			{#if hiddenBefore(g) !== 0}
+				<tr class="bg-signal-reply/8 text-muted-foreground">
+					<td colspan={split ? 1 : 2} class="p-0 align-top">{@render expandButtons(g)}</td>
+					<td colspan={split ? 3 : 1}></td>
+				</tr>
+			{/if}
+		</tbody>
+	{/if}
+{/snippet}
 
 {#snippet threadRow(lineThreads: ReviewThreadData[], columns: number)}
 	{#if lineThreads.length}
@@ -298,6 +509,17 @@
 				{/snippet}
 			</Tip>
 		</button>
+		<Tip text="Copy the path">
+			{#snippet children(props)}
+				<button
+					{...props}
+					type="button"
+					class="shrink-0 text-muted-foreground hover:text-foreground"
+					aria-label="Copy the path of {file.filename}"
+					onclick={copyPath}><Copy class="size-3.5" /></button
+				>
+			{/snippet}
+		</Tip>
 		{#if threads.length}
 			<Tip focusable={false} text="{openThreadCount} open of {threads.length} review threads">
 				{#snippet children(props)}
@@ -383,10 +605,7 @@
 						</colgroup>
 						{#each hunks as hunk, h (h)}
 							<tbody>
-								<tr class="bg-signal-reply/8 text-muted-foreground">
-									<td colspan="4" class="truncate px-2 py-0.5 whitespace-pre">{hunkHeader(hunk)}</td
-									>
-								</tr>
+								{@render hunkStart(hunk, h)}
 								{#each splitRows(hunk) as row, r (r)}
 									<tr>
 										{@render splitHalf(row.left, h, 'old')}
@@ -399,15 +618,14 @@
 								{/each}
 							</tbody>
 						{/each}
+						{@render fileEnd()}
 					</table>
 				{:else}
 					<div class="overflow-x-auto" bind:clientWidth={visibleWidth}>
 						<table class="w-full border-collapse font-mono text-xs leading-5">
 							{#each hunks as hunk, h (h)}
 								<tbody>
-									<tr class="bg-signal-reply/8 text-muted-foreground">
-										<td colspan="3" class="px-2 py-0.5 whitespace-pre">{hunkHeader(hunk)}</td>
-									</tr>
+									{@render hunkStart(hunk, h)}
 									{#each hunk.lines as line, l (l)}
 										{@const marked =
 											isSelected(h, l) ||
@@ -448,6 +666,7 @@
 									{/each}
 								</tbody>
 							{/each}
+							{@render fileEnd()}
 						</table>
 					</div>
 				{/if}

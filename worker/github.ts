@@ -14,7 +14,7 @@ import type {
 } from '../src/lib/shared/types';
 import { newestFirst, SOURCE_RESULTS_MAX } from '../src/lib/shared/item-views';
 import { isBot } from '../src/lib/shared/bots';
-import { ciRunning, ciWord } from '../src/lib/shared/ci';
+import { ciRunning, ciWord, latestRunOfEachCheck } from '../src/lib/shared/ci';
 import { bodyExcerpt } from '../src/lib/shared/decisions';
 import { requestedByName, sameLogin } from '../src/lib/shared/logins';
 import { REACTION_FIELDS, reactionsOf } from '../src/lib/shared/reactions';
@@ -894,7 +894,7 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
       id number title url state isDraft merged createdAt body bodyHTML additions deletions changedFiles
       baseRefName headRefName headRefOid headRepository { nameWithOwner } reviewDecision mergeable mergeStateStatus locked
       ${REACTION_FIELDS}
-      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate viewerCanMergeAsAdmin
+      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate viewerCanMergeAsAdmin viewerCanUpdateBranch
       viewerCanEnableAutoMerge viewerCanDisableAutoMerge autoMergeRequest { mergeMethod }
       repository { nameWithOwner viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge }
       author { ${PERSON} }
@@ -909,8 +909,8 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
         totalCount
         nodes {
           __typename
-          ... on CheckRun { name status conclusion detailsUrl checkSuite { workflowRun { databaseId } } }
-          ... on StatusContext { context state targetUrl }
+          ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
+          ... on StatusContext { context state targetUrl createdAt }
         }
       } } } } }
       ${peekTimeline(PR_TIMELINE)}
@@ -1023,6 +1023,12 @@ function checkState(n: Node): CheckState {
 	}
 }
 
+function stateOfChecks(checks: { state: CheckState }[]): CiState {
+	if (checks.some((c) => c.state === 'failure')) return 'FAILURE';
+	if (checks.some((c) => c.state === 'pending')) return 'PENDING';
+	return 'SUCCESS';
+}
+
 const CHECK_ORDER: Record<CheckState, number> = { failure: 0, pending: 1, neutral: 2, success: 3 };
 
 function peekTimelinePage(timeline: Node | null | undefined): PeekTimelinePage {
@@ -1119,8 +1125,18 @@ export async function fetchPeek(
 	if (!pr) return { peek: base, subject };
 
 	const rollup = n.commits?.nodes?.[0]?.commit?.statusCheckRollup;
-	const checks = (rollup?.contexts?.nodes ?? [])
-		.filter((c: Node) => c?.__typename)
+	const latestChecks: Node[] = latestRunOfEachCheck<Node>(
+		(rollup?.contexts?.nodes ?? []).filter((c: Node) => c?.__typename),
+		(c) =>
+			c.__typename === 'CheckRun'
+				? {
+						check: c.name,
+						source: `run ${c.checkSuite?.app?.databaseId} ${c.checkSuite?.workflowRun?.workflow?.databaseId}`,
+						attempt: c.checkSuite?.workflowRun?.databaseId ?? c.databaseId ?? 0
+					}
+				: { check: c.context, source: 'status', attempt: Date.parse(c.createdAt) || 0 }
+	);
+	const checks = latestChecks
 		.map((c: Node) => ({
 			name: c.__typename === 'CheckRun' ? c.name : c.context,
 			state: checkState(c),
@@ -1130,11 +1146,15 @@ export async function fetchPeek(
 			(a: { state: CheckState }, b: { state: CheckState }) =>
 				CHECK_ORDER[a.state] - CHECK_ORDER[b.state]
 		);
+	const rollupState = (rollup?.state as CiState | undefined) ?? null;
+	const listedTotal: number = rollup?.contexts?.totalCount ?? checks.length;
+	const everyCheckListed =
+		checks.length > 0 && listedTotal <= (rollup?.contexts?.nodes?.length ?? 0);
 	const r = n.repository ?? {};
 	const failedRuns = [
 		...new Set<number>(
-			(rollup?.contexts?.nodes ?? [])
-				.filter((c: Node) => c?.__typename === 'CheckRun' && checkState(c) === 'failure')
+			latestChecks
+				.filter((c: Node) => c.__typename === 'CheckRun' && checkState(c) === 'failure')
 				.map((c: Node) => c.checkSuite?.workflowRun?.databaseId)
 				.filter((id: unknown): id is number => typeof id === 'number')
 		)
@@ -1157,6 +1177,7 @@ export async function fetchPeek(
 			...(r.rebaseMergeAllowed ? ['REBASE' as const] : [])
 		],
 		mergeAsAdmin: !!n.viewerCanMergeAsAdmin,
+		updateBranch: !!n.viewerCanUpdateBranch,
 		headBranchDeletable:
 			stack !== null &&
 			hushCanDeleteHeadBranch({
@@ -1200,9 +1221,9 @@ export async function fetchPeek(
 					slug: r.combinedSlug ?? null,
 					avatar: r.avatarUrl ?? null
 				})),
-			ci: (rollup?.state as CiState | undefined) ?? null,
+			ci: everyCheckListed ? stateOfChecks(checks) : rollupState,
 			checks,
-			checksTotal: rollup?.contexts?.totalCount ?? checks.length,
+			checksTotal: everyCheckListed ? checks.length : listedTotal,
 			lastReview: n.viewerLatestReview?.commit?.oid
 				? { oid: n.viewerLatestReview.commit.oid, at: n.viewerLatestReview.submittedAt }
 				: null

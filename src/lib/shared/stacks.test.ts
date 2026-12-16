@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findStacks, rotateToFront, stackByMember, unitsOf } from './stacks';
+import { collapsedStackWindow, findStacks, rotateToFront, stackByMember, unitsOf } from './stacks';
 import type { DashItem, StackLink } from './types';
 
 const link = (number: number): StackLink => ({
@@ -93,5 +93,25 @@ describe('unitsOf', () => {
 		const units = unitsOf(items, index);
 		expect(units.map((u) => u.key)).toEqual(['o/r#9', 'stack:o/r#1', 'o/r#8']);
 		expect(units[1].item.number).toBe(2);
+	});
+});
+
+describe('collapsedStackWindow', () => {
+	it('shows the current pull request with one neighbor on each side', () => {
+		expect(collapsedStackWindow(10, 4)).toEqual({
+			start: 3,
+			end: 6,
+			hiddenAbove: 3,
+			hiddenBelow: 4
+		});
+	});
+
+	it('keeps three rows at the ends of the stack', () => {
+		expect(collapsedStackWindow(10, 0)).toMatchObject({ start: 0, end: 3, hiddenAbove: 0 });
+		expect(collapsedStackWindow(10, 9)).toMatchObject({ start: 7, end: 10, hiddenBelow: 0 });
+	});
+
+	it('starts at the top when the current pull request is not in the stack', () => {
+		expect(collapsedStackWindow(10, -1)).toMatchObject({ start: 0, end: 3 });
 	});
 });

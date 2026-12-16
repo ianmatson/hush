@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildFileTree,
+	fileLinesOf,
+	hiddenInGap,
+	hunkGaps,
+	revealedGapLines,
 	commentTarget,
 	fileAnchor,
 	hunkSides,
@@ -398,5 +402,62 @@ describe('suggestions', () => {
 		expect(suggestionIn(body)).toBe('B\nc');
 		expect(suggestionIn('No block')).toBe(null);
 		expect(suggestionIn(suggestionBlock(''))).toBe('');
+	});
+});
+
+describe('hidden lines around hunks', () => {
+	const hunks = parsePatch(
+		['@@ -10,3 +10,4 @@', ' a', '+b', ' c', ' d', '@@ -40,2 +41,1 @@', '-e', ' f'].join('\n')
+	);
+
+	it('finds the unchanged lines before, between, and after the hunks', () => {
+		expect(hunkGaps(hunks, 50)).toEqual([
+			{ newStart: 1, oldStart: 1, count: 9 },
+			{ newStart: 14, oldStart: 13, count: 27 },
+			{ newStart: 42, oldStart: 42, count: 9 }
+		]);
+	});
+
+	it('does not know the lines after the last hunk until the file length is known', () => {
+		expect(hunkGaps(hunks, null).at(-1)?.count).toBeNull();
+		expect(hiddenInGap(hunkGaps(hunks, null)[2], undefined)).toBeNull();
+	});
+
+	it('has no hidden lines around a hunk that adds a whole file', () => {
+		const added = parsePatch(['@@ -0,0 +1,2 @@', '+a', '+b'].join('\n'));
+		expect(hunkGaps(added, 2).map((gap) => gap.count)).toEqual([0, 0]);
+	});
+
+	it('counts from the line after an insertion point for a hunk with no lines on one side', () => {
+		const onlyDeleted = parsePatch(['@@ -5,2 +4,0 @@', '-a', '-b'].join('\n'));
+		expect(hunkGaps(onlyDeleted, 10)).toEqual([
+			{ newStart: 1, oldStart: 1, count: 4 },
+			{ newStart: 5, oldStart: 7, count: 6 }
+		]);
+	});
+
+	it('reveals lines from both ends of a gap with their numbers on both sides', () => {
+		const fileLines = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`);
+		const gap = hunkGaps(hunks, 50)[1];
+		const { top, bottom } = revealedGapLines(gap, { fromTop: 2, fromBottom: 1 }, fileLines);
+		expect(top).toEqual([
+			{ kind: 'context', text: 'line 14', oldLine: 13, newLine: 14 },
+			{ kind: 'context', text: 'line 15', oldLine: 14, newLine: 15 }
+		]);
+		expect(bottom).toEqual([{ kind: 'context', text: 'line 40', oldLine: 39, newLine: 40 }]);
+		expect(hiddenInGap(gap, { fromTop: 2, fromBottom: 1 })).toBe(24);
+	});
+
+	it('never shows a line twice when both ends reveal more than the gap holds', () => {
+		const fileLines = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`);
+		const gap = hunkGaps(hunks, 50)[0];
+		const { top, bottom } = revealedGapLines(gap, { fromTop: 20, fromBottom: 20 }, fileLines);
+		expect([...top, ...bottom].map((line) => line.newLine)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+		expect(hiddenInGap(gap, { fromTop: 20, fromBottom: 20 })).toBe(0);
+	});
+
+	it('splits file text into lines without a last empty line or carriage returns', () => {
+		expect(fileLinesOf('a\r\nb\n')).toEqual(['a', 'b']);
+		expect(fileLinesOf('a\n\nb')).toEqual(['a', '', 'b']);
 	});
 });

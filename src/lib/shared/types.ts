@@ -559,6 +559,7 @@ export interface PeekCan {
 		mergeState: string;
 		methods: MergeMethod[];
 		mergeAsAdmin: boolean;
+		updateBranch: boolean;
 		headBranchDeletable: boolean;
 		autoMerge: { on: boolean; method: MergeMethod | null; canEnable: boolean; canDisable: boolean };
 		/** Workflow runs with a failed job, for "Re-run failed jobs". */

@@ -965,6 +965,8 @@
 				<div data-filename={file.filename} {@attach watchFile}>
 					{#if mountedFiles.has(file.filename)}
 						<DiffFile
+							{repo}
+							{number}
 							{file}
 							folded={isFolded(file)}
 							foldReason={foldReason(file)}

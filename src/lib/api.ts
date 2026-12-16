@@ -190,6 +190,13 @@ export const api = {
 		);
 		return result as CommitDiff;
 	},
+	fileText: (repo: string, number: number, blob: string) =>
+		ok(
+			client.api.diff[':owner'][':repo'][':number'].file.$get({
+				param: itemParam(repo, number),
+				query: { blob }
+			})
+		),
 	viewedFiles: (repo: string, number: number) =>
 		ok(
 			client.api.diff[':owner'][':repo'][':number'].viewed.$get({
