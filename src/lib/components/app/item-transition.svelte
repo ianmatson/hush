@@ -40,7 +40,8 @@
 	const panelDocks = new MediaQuery(DOCKED_PANEL_QUERY);
 
 	const isItemRoute = (id: string | null | undefined) => !!id?.includes(ITEM_ROUTE_MARK);
-	const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+	const SETTLE_POLL_MS = 16;
+	const pollPause = () => new Promise<void>((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
 
 	function boxOf(selector: string): Box | null {
 		const rect = document.querySelector(selector)?.getBoundingClientRect();
@@ -104,7 +105,7 @@
 			? () => !!document.querySelector(itemPageReadySelector(itemKey))
 			: () => !peek.target || !!document.querySelector(`${PANEL} [${READY_ATTR}]`);
 		const start = performance.now();
-		while (!ready() && performance.now() - start < SETTLE_LIMIT_MS) await frame();
+		while (!ready() && performance.now() - start < SETTLE_LIMIT_MS) await pollPause();
 		finishSurfaceAnimations();
 	}
 

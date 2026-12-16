@@ -259,7 +259,7 @@
 	bind:this={pageContent}
 	data-item-page
 	data-wide-page={onFilesTab ? '' : undefined}
-	data-item-ready={onFilesTab && pr ? itemKey : undefined}
+	data-item-ready={onFilesTab ? itemKey : undefined}
 	class={cn('mx-auto min-h-dvh bg-background pb-24', onFilesTab && 'max-w-[100rem]')}
 >
 	{#if onFilesTab && pr}
