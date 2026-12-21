@@ -1076,7 +1076,7 @@ export async function runsAwaitingApproval(
 		token,
 		`/repos/${repo}/actions/runs?head_sha=${headOid}&status=action_required&per_page=100`
 	);
-	if (!res.ok) return [];
+	if (!res.ok) throw new GitHubError(res.status, githubStatusMessage(res.status));
 	const answer = (await res.json()) as { workflow_runs?: { id: number }[] };
 	return (answer.workflow_runs ?? []).map((run) => run.id);
 }

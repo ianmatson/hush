@@ -74,3 +74,9 @@ it('tells you when no run waits', async () => {
 	expect((await response).status).toBe(400);
 	expect(writes()).toEqual([]);
 });
+
+it('reports a failed lookup and approves nothing', async () => {
+	const { response, writes } = approveRuns(() => new Response(null, { status: 500 }));
+	expect((await response).status).toBe(502);
+	expect(writes()).toEqual([]);
+});

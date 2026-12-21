@@ -10,7 +10,6 @@
 	import { cn } from '$lib/utils';
 	import type { CheckState, PeekDTO } from '$lib/shared/types';
 	import { ciWord } from '$lib/shared/ci';
-	import { GH_ACTIONS } from '$lib/shared/actions';
 	import { acting, sendAction } from '$lib/gh-act.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import PeekFiles from './peek-files.svelte';
@@ -188,7 +187,6 @@
 		size="sm"
 		variant="outline"
 		disabled={!!acting.id}
-		aria-label={GH_ACTIONS.approve_runs.label}
 		onclick={() => sendAction(p, 'approve_runs')}
 	>
 		{#if acting.id === 'approve_runs'}<LoaderCircle class="animate-spin" />{/if}

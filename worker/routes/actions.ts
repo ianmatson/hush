@@ -175,7 +175,8 @@ const app = routes()
 			}
 			case 'approve_runs': {
 				if (!isCommitOid(b.sha)) return c.json({ error: 'Not a pull request.' }, 400);
-				const runs = await runsAwaitingApproval(token, repo, b.sha).catch(() => []);
+				const runs = await runsAwaitingApproval(token, repo, b.sha).catch(() => null);
+				if (!runs) return c.json({ error: 'GitHub could not list the workflow runs.' }, 502);
 				if (!runs.length) return c.json({ error: 'No workflow waits for approval.' }, 400);
 				const approveOrRunAgain = async (run: number) => {
 					const approved = await call(`/repos/${repo}/actions/runs/${run}/approve`, 'POST');
