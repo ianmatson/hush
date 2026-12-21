@@ -156,10 +156,7 @@
 		{:else}
 			<div class="flex items-center gap-2.5 px-3 py-2.5">
 				<Icon class={cn('size-4 shrink-0', status.tone)} />
-				<span class="grid min-w-0 flex-1">
-					<span class="font-medium">{status.title}</span>
-					{#if detail}<span class="text-xs text-muted-foreground">{detail}</span>{/if}
-				</span>
+				<span class="min-w-0 flex-1 font-medium">{status.title}</span>
 				{#if action}
 					<div class="shrink-0">{@render action()}</div>
 				{/if}
