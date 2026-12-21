@@ -34,6 +34,7 @@ const pr = (over: Partial<PeekDTO> = {}, can: Partial<PeekDTO['can']['pr']> = {}
 				headBranchDeletable: false,
 				autoMerge: { on: false, method: null, canEnable: false, canDisable: false },
 				failedRuns: [],
+				runsAwaitingApproval: 0,
 				stack: NO_STACK,
 				...can
 			}
@@ -66,6 +67,8 @@ describe('actions on GitHub', () => {
 
 	it('offers re-run and auto-merge only when they apply', () => {
 		expect(ids(pr({}, { failedRuns: [7] }))).toContain('rerun');
+		expect(ids(pr())).not.toContain('approve_runs');
+		expect(ids(pr({}, { runsAwaitingApproval: 2 }))).toContain('approve_runs');
 		const auto = { on: false, method: null, canEnable: true, canDisable: false };
 		expect(ids(pr({}, { autoMerge: auto }))).toContain('auto_merge');
 		expect(ids(pr({}, { autoMerge: { ...auto, on: true, canDisable: true } }))).toContain(

@@ -1067,6 +1067,20 @@ function peekTimelinePage(timeline: Node | null | undefined): PeekTimelinePage {
 	return { items, before: pageInfo?.hasPreviousPage ? (pageInfo.startCursor ?? null) : null };
 }
 
+export async function runsAwaitingApproval(
+	token: string,
+	repo: string,
+	headOid: string
+): Promise<number[]> {
+	const res = await gh(
+		token,
+		`/repos/${repo}/actions/runs?head_sha=${headOid}&status=action_required&per_page=100`
+	);
+	if (!res.ok) throw new GitHubError(res.status, githubStatusMessage(res.status));
+	const answer = (await res.json()) as { workflow_runs?: { id: number }[] };
+	return (answer.workflow_runs ?? []).map((run) => run.id);
+}
+
 /**
  * Fetch one PR or issue for the peek panel, with its facts for the store. Returns null when it
  * does not exist or is hidden.
@@ -1159,15 +1173,20 @@ export async function fetchPeek(
 				.filter((id: unknown): id is number => typeof id === 'number')
 		)
 	];
-	const stack =
-		n.state === 'OPEN'
-			? await readStack(token, `${owner}/${repo}`, {
+	const isOpen = n.state === 'OPEN';
+	const [stack, waitingRuns] = await Promise.all([
+		isOpen
+			? readStack(token, `${owner}/${repo}`, {
 					number: n.number,
 					head: n.headRefName,
 					base: n.baseRefName,
 					defaultBranch: r.defaultBranchRef?.name ?? ''
 				}).catch(() => null)
-			: NO_STACK;
+			: NO_STACK,
+		isOpen && hasWritePermission(r.viewerPermission)
+			? runsAwaitingApproval(token, `${owner}/${repo}`, n.headRefOid).catch(() => [])
+			: []
+	]);
 	base.can.pr = {
 		headOid: n.headRefOid,
 		mergeState: n.mergeStateStatus ?? 'UNKNOWN',
@@ -1194,6 +1213,7 @@ export async function fetchPeek(
 			canDisable: !!n.viewerCanDisableAutoMerge
 		},
 		failedRuns,
+		runsAwaitingApproval: waitingRuns.length,
 		stack: stack ?? NO_STACK
 	};
 	const peek: PeekDTO = {

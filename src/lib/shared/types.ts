@@ -564,6 +564,7 @@ export interface PeekCan {
 		autoMerge: { on: boolean; method: MergeMethod | null; canEnable: boolean; canDisable: boolean };
 		/** Workflow runs with a failed job, for "Re-run failed jobs". */
 		failedRuns: number[];
+		runsAwaitingApproval: number;
 		stack: PeekStack;
 	};
 }

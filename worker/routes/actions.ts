@@ -10,6 +10,7 @@ import {
 	graphqlWriteFailure,
 	peekEntryFromRest,
 	restWriteFailure,
+	runsAwaitingApproval,
 	type RestFullMediaTimelineEntry,
 	type WriteFailure
 } from '../github';
@@ -25,6 +26,7 @@ import { writeBlockForEveryRepo, writeBlockForNode, writeBlockForRepo } from '..
 
 const METHODS = new Set<MergeMethod>(['MERGE', 'SQUASH', 'REBASE']);
 const FULL_MEDIA = 'application/vnd.github.full+json';
+const APPROVALS_AT_ONCE = 5;
 
 type PullRequestNodeAction = Extract<
 	GhActionId,
@@ -168,6 +170,24 @@ const app = routes()
 				for (const run of runs.slice(0, 10)) {
 					const res = await call(`/repos/${repo}/actions/runs/${run}/rerun-failed-jobs`, 'POST');
 					if (!res?.ok) failure ??= await restWriteFailure(res);
+				}
+				break;
+			}
+			case 'approve_runs': {
+				if (!isCommitOid(b.sha)) return c.json({ error: 'Not a pull request.' }, 400);
+				const runs = await runsAwaitingApproval(token, repo, b.sha).catch(() => null);
+				if (!runs) return c.json({ error: 'GitHub could not list the workflow runs.' }, 502);
+				if (!runs.length) return c.json({ error: 'No workflow waits for approval.' }, 400);
+				const approveOrRunAgain = async (run: number) => {
+					const approved = await call(`/repos/${repo}/actions/runs/${run}/approve`, 'POST');
+					return approved?.status === 403
+						? call(`/repos/${repo}/actions/runs/${run}/rerun`, 'POST')
+						: approved;
+				};
+				for (let first = 0; first < runs.length; first += APPROVALS_AT_ONCE) {
+					const batch = runs.slice(first, first + APPROVALS_AT_ONCE);
+					for (const res of await Promise.all(batch.map(approveOrRunAgain)))
+						if (!res?.ok) failure ??= await restWriteFailure(res);
 				}
 				break;
 			}

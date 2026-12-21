@@ -10,6 +10,8 @@
 	import { cn } from '$lib/utils';
 	import type { CheckState, PeekDTO } from '$lib/shared/types';
 	import { ciWord } from '$lib/shared/ci';
+	import { acting, sendAction } from '$lib/gh-act.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import PeekFiles from './peek-files.svelte';
 	import ItemFieldPicker from './item-field-picker.svelte';
 	import { FIELD_BADGE } from './field-badge';
@@ -24,6 +26,8 @@
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Clock from '@lucide/svelte/icons/clock';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 
 	type Status = { icon: Component; tone: string; title: string };
 
@@ -58,6 +62,7 @@
 	let allChecks = $state(false);
 
 	const isOpen = $derived(p.state === 'open');
+	const waitingRuns = $derived(isOpen ? (p.can.pr?.runsAwaitingApproval ?? 0) : 0);
 	const reviewerEditor = itemFieldEditor(() => p, 'reviewers');
 	const canRequest = $derived(isOpen && canEditFields(p));
 	const requested = $derived(shownFields(p).pr?.requested ?? []);
@@ -150,7 +155,10 @@
 		{:else}
 			<div class="flex items-center gap-2.5 px-3 py-2.5">
 				<Icon class={cn('size-4 shrink-0', status.tone)} />
-				<span class="font-medium">{status.title}</span>
+				<span class="min-w-0 flex-1 font-medium">{status.title}</span>
+				{#if action}
+					<div class="shrink-0">{@render action()}</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -172,6 +180,18 @@
 	>
 		{#snippet trigger()}<UserPlus class="size-3.5" />Request{/snippet}
 	</ItemFieldPicker>
+{/snippet}
+
+{#snippet approveRuns()}
+	<Button
+		size="sm"
+		variant="outline"
+		disabled={!!acting.id}
+		onclick={() => sendAction(p, 'approve_runs')}
+	>
+		{#if acting.id === 'approve_runs'}<LoaderCircle class="animate-spin" />{/if}
+		Approve and run
+	</Button>
 {/snippet}
 
 {#snippet reviewList()}
@@ -254,6 +274,19 @@
 			checkCounts.map(({ s, n }) => `${n} ${CHECK[s].label}`).join(', '),
 			'checks',
 			checkList
+		)}
+	{/if}
+	{#if waitingRuns}
+		{@render row(
+			{
+				icon: Clock,
+				tone: 'text-signal-warn',
+				title: `${waitingRuns} ${waitingRuns === 1 ? 'workflow waits' : 'workflows wait'} for approval`
+			},
+			'',
+			undefined,
+			undefined,
+			approveRuns
 		)}
 	{/if}
 	{#if isOpen && pr.mergeable === 'CONFLICTING'}
