@@ -191,10 +191,11 @@
 		size="sm"
 		variant="outline"
 		disabled={!!acting.id}
+		aria-label={GH_ACTIONS.approve_runs.label}
 		onclick={() => sendAction(p, 'approve_runs')}
 	>
 		{#if acting.id === 'approve_runs'}<LoaderCircle class="animate-spin" />{/if}
-		{GH_ACTIONS.approve_runs.label}
+		Approve and run
 	</Button>
 {/snippet}
 
@@ -287,7 +288,7 @@
 				tone: 'text-signal-warn',
 				title: `${waitingRuns} ${waitingRuns === 1 ? 'workflow waits' : 'workflows wait'} for approval`
 			},
-			'A maintainer must approve workflows from this contributor.',
+			'',
 			undefined,
 			undefined,
 			approveRuns
