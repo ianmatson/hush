@@ -10,6 +10,7 @@ import {
 	graphqlWriteFailure,
 	peekEntryFromRest,
 	restWriteFailure,
+	runsAwaitingApproval,
 	type RestFullMediaTimelineEntry,
 	type WriteFailure
 } from '../github';
@@ -167,6 +168,20 @@ const app = routes()
 				if (!runs.length) return c.json({ error: 'No failed run to re-run.' }, 400);
 				for (const run of runs.slice(0, 10)) {
 					const res = await call(`/repos/${repo}/actions/runs/${run}/rerun-failed-jobs`, 'POST');
+					if (!res?.ok) failure ??= await restWriteFailure(res);
+				}
+				break;
+			}
+			case 'approve_runs': {
+				if (!isCommitOid(b.sha)) return c.json({ error: 'Not a pull request.' }, 400);
+				const runs = await runsAwaitingApproval(token, repo, b.sha).catch(() => []);
+				if (!runs.length) return c.json({ error: 'No workflow waits for approval.' }, 400);
+				for (const run of runs) {
+					const approved = await call(`/repos/${repo}/actions/runs/${run}/approve`, 'POST');
+					const res =
+						approved?.status === 403
+							? await call(`/repos/${repo}/actions/runs/${run}/rerun`, 'POST')
+							: approved;
 					if (!res?.ok) failure ??= await restWriteFailure(res);
 				}
 				break;

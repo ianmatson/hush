@@ -9,6 +9,7 @@ export type GhActionId =
 	| 'request_changes'
 	| 'comment'
 	| 'rerun'
+	| 'approve_runs'
 	| 'merge'
 	| 'auto_merge'
 	| 'auto_merge_off'
@@ -61,6 +62,11 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		pending: 'Re-running failed jobs…',
 		done: 'Failed jobs are running again',
 		command: 'peek.rerun'
+	},
+	approve_runs: {
+		label: 'Approve workflows to run',
+		pending: 'Approving workflows…',
+		done: 'Workflows approved to run'
 	},
 	merge: {
 		label: 'Merge',
@@ -178,6 +184,7 @@ export function ghActions(p: PeekDTO): GhActionState[] {
 		const own = p.can.author ? 'GitHub does not let you review your own pull request.' : undefined;
 		out.push({ id: 'approve', blocked: own }, { id: 'request_changes', blocked: own });
 		if (pr.failedRuns.length) out.push({ id: 'rerun' });
+		if (pr.runsAwaitingApproval) out.push({ id: 'approve_runs' });
 		out.push({ id: 'merge', blocked: mergeBlocker(p) ?? undefined });
 		if (pr.autoMerge.on) {
 			if (pr.autoMerge.canDisable) out.push({ id: 'auto_merge_off' });
