@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
+	import { MENU_SEPARATOR } from '$lib/components/ui/menu-styles.js';
 	import { cn } from '$lib/utils.js';
 
 	let {
@@ -12,6 +13,6 @@
 <DropdownMenuPrimitive.Separator
 	bind:ref
 	data-slot="dropdown-menu-separator"
-	class={cn('-mx-1 my-1 h-px bg-border', className)}
+	class={cn(MENU_SEPARATOR, className)}
 	{...restProps}
 />

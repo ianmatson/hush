@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
+	import { MENU_LABEL } from '$lib/components/ui/menu-styles.js';
 	import { cn } from '$lib/utils.js';
 	import type { ComponentProps } from 'svelte';
 
@@ -17,6 +18,6 @@
 	bind:ref
 	data-slot="dropdown-menu-group-heading"
 	data-inset={inset}
-	class={cn('px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7', className)}
+	class={cn(MENU_LABEL, 'data-inset:pl-8', className)}
 	{...restProps}
 />
