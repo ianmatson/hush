@@ -5,6 +5,7 @@
 	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
 	import * as Dialog from './index.js';
 	import DialogPortal from './dialog-portal.svelte';
+	import { keepOpenForLayersAbove } from './layers-above.js';
 	import type { Snippet } from 'svelte';
 	import type { ComponentProps } from 'svelte';
 
@@ -29,6 +30,7 @@
 	<DialogPrimitive.Content
 		bind:ref
 		data-slot="dialog-content"
+		onInteractOutside={keepOpenForLayersAbove}
 		class={cn(
 			'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%_-_2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-5 text-sm text-popover-foreground shadow-modal outline-none sm:max-w-sm',
 			!instant && 'motion-dialog',

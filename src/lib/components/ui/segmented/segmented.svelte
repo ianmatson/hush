@@ -24,6 +24,7 @@
 	} = $props();
 
 	let group = $state<HTMLElement | null>(null);
+	const focusable = $derived((options.find((o) => o.value === value) ?? options[0])?.value);
 
 	const STEP: Record<string, number> = {
 		ArrowRight: 1,
@@ -67,10 +68,10 @@
 			role="radio"
 			aria-checked={on}
 			aria-label={iconOnly ? option.label : undefined}
-			tabindex={on ? 0 : -1}
+			tabindex={option.value === focusable ? 0 : -1}
 			class={cn(
 				'flex min-w-0 items-center justify-center gap-1.5 rounded-md font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
-				size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-2.5 text-ui',
+				size === 'sm' ? 'h-control-sm px-2 text-xs' : 'h-control px-2.5 text-ui',
 				iconOnly && (size === 'sm' ? 'w-7 px-0' : 'w-8 px-0'),
 				grow && 'flex-auto',
 				on && 'text-foreground'

@@ -23,7 +23,7 @@
 >
 	{#if heading}
 		<CommandPrimitive.GroupHeading
-			class="px-2 pt-2 pb-1 text-2xs font-medium text-muted-foreground"
+			class="truncate px-2 pt-2 pb-1 text-2xs font-medium text-muted-foreground"
 		>
 			{heading}
 		</CommandPrimitive.GroupHeading>

@@ -10,9 +10,9 @@
 	let { ...restProps }: SonnerProps = $props();
 
 	const TOAST =
-		'gap-2.5! rounded-xl! border-0! px-3.5! py-3! font-sans! text-ui! shadow-float! [&_[data-icon]]:m-0!';
+		'pointer-events-auto gap-2.5! rounded-xl! border-0! px-3.5! py-3! font-sans! text-ui! shadow-float! [&_[data-icon]]:m-0!';
 	const BUTTON =
-		'h-7! rounded-md! px-2.5! text-xs! font-medium! transition-[background-color,scale]! active:scale-97';
+		'h-control! rounded-md! px-2.5! text-xs! font-medium! transition-[background-color,scale]! active:scale-97';
 </script>
 
 <Sonner

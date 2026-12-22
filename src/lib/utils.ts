@@ -5,7 +5,8 @@ export const cn = createCn({
 		theme: {
 			text: ['ui'],
 			shadow: ['raised', 'float', 'modal', 'panel'],
-			ease: ['drawer']
+			ease: ['drawer'],
+			spacing: ['control-sm', 'control', 'control-lg', 'controls', 'line']
 		}
 	}
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Dialog } from 'bits-ui';
+	import { keepOpenForLayersAbove } from '$lib/components/ui/dialog/layers-above.js';
 	import { cn } from '$lib/utils.js';
 	import { dragToClose } from './drag-to-close.js';
 
@@ -10,8 +11,7 @@
 		class: className,
 		children,
 		onclose,
-		onclosecomplete,
-		onInteractOutside
+		onclosecomplete
 	}: {
 		open: boolean;
 		title: string;
@@ -19,7 +19,6 @@
 		children: Snippet;
 		onclose: () => void;
 		onclosecomplete?: () => void;
-		onInteractOutside?: (e: PointerEvent) => void;
 	} = $props();
 
 	let sheet = $state<HTMLElement | null>(null);
@@ -49,7 +48,7 @@
 			bind:ref={sheet}
 			tabindex={-1}
 			onOpenAutoFocus={focusSheet}
-			{onInteractOutside}
+			onInteractOutside={keepOpenForLayersAbove}
 			class={cn(
 				'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-w-2xl motion-sheet flex-col rounded-t-2xl bg-surface text-popover-foreground shadow-modal outline-none [--surface:var(--popover)] after:absolute after:inset-x-0 after:top-full after:h-24 after:bg-inherit',
 				className

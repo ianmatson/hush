@@ -14,7 +14,7 @@
 	--signal-fail: oklch(0.58 0.22 25);
 	--signal-merge: oklch(0.56 0.15 150);
 	--signal-reply: oklch(0.55 0.2 295);
-	--signal-warn: oklch(0.68 0.16 70);
+	--signal-warn: oklch(0.57 0.14 62);
 	--background: oklch(1 0 0);
 	--foreground: oklch(0.145 0 0);
 	--card: oklch(1 0 0);
@@ -40,6 +40,7 @@
 	--chart-5: oklch(0.269 0 0);
 	--radius: 0.625rem;
 	--header-h: 3rem;
+	--touch-room: 0px;
 	--row-hover: 2.5%;
 	--row-selected: 4.5%;
 	--hairline: color-mix(in oklab, var(--foreground) 9%, transparent);
@@ -63,6 +64,12 @@
 	--sidebar-accent-foreground: oklch(0.205 0 0);
 	--sidebar-border: oklch(0.922 0 0);
 	--sidebar-ring: oklch(0.708 0 0);
+}
+
+@media (pointer: coarse) {
+	:root {
+		--touch-room: 0.5rem;
+	}
 }
 
 .dark {
@@ -136,6 +143,11 @@
 	--color-mark-violet: var(--mark-violet);
 	--color-mark-pink: var(--mark-pink);
 	--font-sans: 'Geist Variable', sans-serif;
+	--spacing-control-sm: calc(1.5rem + var(--touch-room));
+	--spacing-control: calc(1.75rem + var(--touch-room));
+	--spacing-control-lg: calc(2rem + var(--touch-room));
+	--spacing-controls: calc(0.25rem + var(--touch-room) / 2);
+	--spacing-line: calc(1.75rem + var(--touch-room) * 2);
 	--color-hairline: var(--hairline);
 	--color-surface: var(--surface);
 	--color-panel: var(--panel);
@@ -447,6 +459,10 @@
 	::selection {
 		background: color-mix(in oklab, var(--signal-review) 24%, transparent);
 	}
+	input,
+	textarea {
+		font-variant-ligatures: none;
+	}
 	input[type='number'] {
 		appearance: textfield;
 	}
@@ -505,6 +521,9 @@ html:has([data-page-width='files']) {
 	}
 	html.peek-docked [data-dock] {
 		padding-right: calc(var(--peek-w) + 1rem);
+	}
+	html.peek-docked [data-sonner-toaster] {
+		left: calc(50% - var(--peek-w) / 2);
 	}
 }
 
