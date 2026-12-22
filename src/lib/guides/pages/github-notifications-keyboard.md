@@ -61,7 +61,7 @@ Search finds a pull request or issue by words from its title, its repository, or
 
 ### Change any key
 
-Every key can change, in **Settings → Keyboard shortcuts** or in [settings.json](/docs/settings#keys). For example, `d` for Snooze and no key for Mute:
+Every key can change, in **Settings → Shortcuts → Keyboard** or in [settings.json](/docs/settings#keys). For example, `d` for Snooze and no key for Mute:
 
 ```json settings
 { "keys": { "dash.snooze": ["d"], "dash.mute": [] } }

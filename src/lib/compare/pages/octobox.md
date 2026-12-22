@@ -44,7 +44,7 @@ Hush reads your notifications only to learn quickly that an item changed. It nev
 
 **Octobox** does not document push or desktop alerts. Its "live updates" setting refreshes the rows on screen. For a desktop app, the README suggests wrapping the site with Nativefier, or a community browser extension.
 
-**Hush** pushes the [facts that you choose](/docs/notifications#what-gets-pushed), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack. Hush has [quiet hours, digests, a limit, and one alert per pull request](/docs/notifications#how-often), and private [Atom feeds](/docs/feeds).
+**Hush** pushes the [facts that you choose](/docs/notifications#what-alerts-you), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack. Hush has [quiet hours, digests, a limit, and one alert per pull request](/docs/notifications#when-they-come), and private [Atom feeds](/docs/feeds).
 
 ## Hosting and privacy
 

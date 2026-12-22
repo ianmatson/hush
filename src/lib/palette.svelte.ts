@@ -1,5 +1,6 @@
 import { untrack } from 'svelte';
 import type { MenuAction } from '$lib/menu';
+import { groupedBy } from '$lib/shared/grouped-by';
 import type { DashKind } from '$lib/shared/types';
 import type { Tone } from '$lib/tones';
 
@@ -47,7 +48,7 @@ class Palette {
 
 	/** Read inside a reactive context: sources read page state when called. */
 	get pageGroups(): PaletteGroup[] {
-		const byHeading = Map.groupBy(
+		const byHeading = groupedBy(
 			this.#sources.flatMap((source) => source()),
 			(group) => group.heading
 		);

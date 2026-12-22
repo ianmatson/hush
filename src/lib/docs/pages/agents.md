@@ -18,7 +18,7 @@ The reference tables (settings, keys, query words, menu items) are made from Hus
 Hush has no public API. Its API accepts only a signed-in browser session, and it may change at any time. So an agent sets Hush up **through the user**:
 
 1. Write the user's settings as JSON (see below).
-2. Give it to the user, who pastes it into **Settings → General → Edit settings.json** and chooses **Save**, or imports it as a file in **Settings → General → Settings file**.
+2. Give it to the user, who pastes it into [settings.json](https://app.hush-gh.com/settings/json) and chooses **Save**, or imports it as a file in **Settings → Account → Your data**.
 
 Hush checks the JSON and shows an error if something is wrong; nothing is saved then. Everything about views, pushes, categories, menus, and keys is in settings.json. The things that are not (appearance, push devices, feeds, a custom token) are listed in [settings.json](/docs/settings#what-is-not-in-settings-json).
 

@@ -2,6 +2,7 @@ import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
 import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import { pinsAfter, type CategoryPin } from '$lib/shared/categories';
+import { groupedBy } from '$lib/shared/grouped-by';
 import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
 import { lowerFirstWord } from '$lib/shared/text';
 import type { CategoryGroup, DashItem } from '$lib/shared/types';
@@ -114,9 +115,7 @@ function move(items: DashItem[], place: Place, done: string) {
 		send: () => sendTo(place, items),
 		done,
 		undo: () =>
-			Promise.all(
-				[...Map.groupBy(items, samePlace).values()].map((group) => sendTo(group[0], group))
-			)
+			Promise.all([...groupedBy(items, samePlace).values()].map((group) => sendTo(group[0], group)))
 	});
 }
 
@@ -182,7 +181,7 @@ export function pinItems(ids: string[], pin: CategoryPin, groups: CategoryGroup[
 		done: chosen ? `${group.name}: ${chosen.name}` : 'Hush chooses the category again',
 		undo: () =>
 			Promise.all(
-				[...Map.groupBy(items, pinnedHere)].map(([category, same]) => sendPin(category, same))
+				[...groupedBy(items, pinnedHere)].map(([category, same]) => sendPin(category, same))
 			)
 	});
 }

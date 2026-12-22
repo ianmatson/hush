@@ -11,7 +11,7 @@ Hush works from the keyboard. Press {{key:help}} on any page to see every shortc
 
 - **Pull requests and issues** of your views, by title, repository, number, label, or author. Enter peeks at the item, and `Mod`+Enter opens it on GitHub.
 - **Actions** on the item under the cursor or the selection, or on the item of a full page. All the choices of its menus are here, so you can type “snooze monday”, “effort low”, or “merge”.
-- **This view**: sync with GitHub, mark all as read, or change **Group by** and **Sort by**.
+- **This view**: sync with GitHub, mark all as read, edit the view, or change **Group by** and **Sort by**.
 - **Views** and **Settings**: every view, and each settings page.
 - **Turn on or off**: type a word from a setting, for example “bots”, “drafts”, or “push”. Enter turns it on or off.
 - **Hush**: undo the last action, switch to dark (or light) mode, choose a theme, or sign out.
@@ -20,12 +20,12 @@ Paste the link of a pull request or issue on GitHub to open it in Hush. Search f
 
 ## Change a key
 
-Go to **Settings → Keyboard shortcuts**. It lists every command by where it works.
+**Settings → Shortcuts → Keyboard** lists every command by where it works. It shows only on a device with a keyboard.
 
-- Choose **+** next to a command and press the new key. Esc cancels.
-- The × on a key removes it. A command can have up to 4 keys, or none.
-- If the key already does something where the command works, Hush says so. **Use it for …** moves the key to this command.
-- The reset button next to a changed command puts back its default keys; **Reset all** resets every command.
+- Choose a key, then press another one in its place. {{key:list.escape}} cancels, and Backspace removes the key.
+- **+** next to a command adds a key. A command can have up to 4 keys, or none.
+- If the key already does something where the command works, Hush says so. **Use it here** moves the key to this command.
+- The round arrow next to a changed command puts back its default keys. **Reset** at the top puts back all of them.
 - The search box finds a command by its name, or by a key: type a key to see what it does.
 
 Your keys are saved at once, and follow you to every device. In settings.json they are the [`keys`](/docs/settings#keys) setting:

@@ -35,8 +35,8 @@ Hush sends standard Web Push to browsers and installed web apps. It pushes the f
 
 1. Open [app.hush-gh.com](https://app.hush-gh.com) and sign in with GitHub.
 2. Go to **Settings → Notifications**.
-3. Under **Devices**, choose **Turn on**, and allow notifications when the browser asks.
-4. Choose **Send test**.
+3. Turn on **Push**, and allow notifications when the browser asks.
+4. Choose **Send a test**.
 
 A push opens its pull request or issue on GitHub.
 
@@ -47,8 +47,8 @@ On iOS and iPadOS, web push works only in a web app on the Home Screen (iOS 16.4
 1. Open [app.hush-gh.com](https://app.hush-gh.com) in Safari, and sign in.
 2. Tap **Share**, then **Add to Home Screen**.
 3. Open Hush from the **Home Screen** icon, not from Safari.
-4. Go to **Settings → Notifications** and choose **Turn on**. iOS asks for permission.
-5. Choose **Send test**.
+4. Go to **Settings → Notifications**, and turn on **Push**. iOS asks for permission.
+5. Choose **Send a test**.
 
 Do the steps on each device that should get pushes. Up to 10 devices can get push. See [Notifications](/docs/notifications).
 
@@ -68,12 +68,12 @@ Busy pull requests change many times a day. By default, Hush keeps **one alert f
 - [`quietHours`](/docs/settings#quiethours) holds pushes from 22:00 to 07:00 and on weekends. When quiet hours end, one push lists what waited.
 - [`pushLimit`](/docs/settings#pushlimit) sends at most 6 pushes in 30 minutes. The rest wait and go as one push.
 
-To choose what pushes, turn facts on or off in **Settings → Notifications → What to push** ([`pushFacts`](/docs/settings#pushfacts)): a review request, a mention, a reply, an approval, CI that fails on your pull request, and more. To push less, turn off facts, and choose **Mute** on items that you do not want to hear about.
+To choose what pushes, turn facts on or off in **Settings → Notifications → What alerts you** ([`pushFacts`](/docs/settings#pushfacts)): a review request, a mention, a reply, an approval, CI that fails on your pull request, and more. To push less, turn off facts, and choose **Mute** on items that you do not want to hear about.
 
 ## Which one to choose
 
 - **GitHub Mobile** is native, free, and fast. It also lets you read the diff and review on your phone. It pushes events, by type.
-- **Hush** checks GitHub every 5 minutes, so a push can come a few minutes late. It pushes the facts that you choose: a review request, CI that fails on your pull request, an approval, a reply to you. Each view can also push its new items. It has no native app and no diff view.
+- **Hush** checks GitHub every 5 minutes, so a push can come a few minutes late. It pushes the facts that you choose: a review request, CI that fails on your pull request, an approval, a reply to you. Each view can also push its new items. It has no native app.
 
 You can use both. See [Hush vs. GitHub notifications](/compare/github-notifications). For alerts on a desktop only, see [Gitify](/compare/gitify) and [Neat](/compare/neat).
 

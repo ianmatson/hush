@@ -131,42 +131,42 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	{
 		key: 'pushFacts',
 		page: 'notifications',
-		description: `What pushes: a list of facts. ${PUSH_FACTS.map((f) => `"${f.id}" (${f.label.toLowerCase()})`).join(', ')}.`
+		description: `What alerts you: a list of facts. ${PUSH_FACTS.map((f) => `"${f.id}" (${f.label.toLowerCase()})`).join(', ')}.`
 	},
 	{
 		key: 'quietHours',
 		page: 'notifications',
 		description:
-			'No pushes at these times: { "from": minutes after midnight, "to": minutes, "weekends": true or false, "timeZone": "Europe/London" }, or null for off.'
+			'No alerts at these times: { "from": minutes after midnight, "to": minutes, "weekends": true or false, "timeZone": "Europe/London" }, or null for off.'
 	},
 	{
 		key: 'pushRepeat',
 		page: 'notifications',
 		description:
-			'When one PR or issue can push again. "once": not until you open Hush (or read it on GitHub). "reason": also when the reason changes, such as review requested → changes requested. "every": each update.'
+			'When one PR or issue can alert you again. "once": not until you open Hush (or read it on GitHub). "reason": also when the reason changes, such as review requested → changes requested. "every": each update.'
 	},
 	{
 		key: 'pushDigestMinutes',
 		page: 'notifications',
-		description: `Send pushes together, as one digest every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}), or null to send each one at once.`
+		description: `Send alerts together, as one digest every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}), or null to send each one at once.`
 	},
 	{
 		key: 'pushLimit',
 		page: 'notifications',
 		description:
-			'After { "count" } pushes in { "minutes" }, the rest wait and go as one digest when the time is over. null: no limit.'
+			'After { "count" } alerts in { "minutes" }, the rest wait and go as one digest when the time is over. null: no limit.'
 	},
 	{
 		key: 'pushWhileOpen',
 		page: 'notifications',
 		description:
-			'Push also while Hush is open and in use on a device. Off: what happens then shows only in Hush.'
+			'Send alerts also while Hush is open and in use on a device. Off: what happens then shows only in Hush.'
 	},
 	{
 		key: 'pushUrgentNow',
 		page: 'notifications',
 		description:
-			'With smart decisions on: send a push at once, also during a digest or over the push limit, when the item’s text says it blocks something or is an incident. Quiet hours still hold it.'
+			'With smart decisions on: send an alert at once, also during a digest or over the limit, when the item’s text says it blocks something or is an incident. Quiet hours still hold it.'
 	},
 	{
 		key: 'alertChannels.push',
@@ -192,7 +192,7 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	{
 		key: 'views',
 		page: 'views',
-		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to push new items, "keepClosed": optional, false to take merged and closed items out at once (else they stay ${KEEP_CLOSED_HOURS} hours at the end) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
+		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to get alerts about new items, "keepClosed": optional, false to take merged and closed items out at once (else they stay ${KEEP_CLOSED_HOURS} hours at the end) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
 	},
 	{
 		key: 'categoryGroups',

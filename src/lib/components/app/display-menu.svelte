@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Segmented } from '$lib/components/ui/segmented';
@@ -21,8 +20,7 @@
 		setGroupBy,
 		sort,
 		setSort,
-		editSectionsPath,
-		hasSections,
+		editPath,
 		noProjectAccess,
 		keepClosed,
 		setKeepClosed,
@@ -34,8 +32,7 @@
 		setGroupBy: (by: GroupBy) => void;
 		sort: ViewSort;
 		setSort: (s: ViewSort) => void;
-		editSectionsPath: string;
-		hasSections: boolean;
+		editPath: string;
 		noProjectAccess: boolean;
 		keepClosed: boolean;
 		setKeepClosed: (on: boolean) => void;
@@ -148,10 +145,9 @@
 			<Button
 				variant="ghost"
 				class="w-full justify-start gap-2 px-2.5 text-ui font-normal"
-				onclick={() => goto(editSectionsPath)}
+				href={editPath}
 			>
-				<Pencil class="text-muted-foreground" />
-				{hasSections ? 'Edit custom sections…' : 'Make custom sections…'}
+				<Pencil class="text-muted-foreground" />Edit this view
 			</Button>
 		</div>
 	</Popover.Content>

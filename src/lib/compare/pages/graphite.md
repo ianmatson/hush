@@ -36,7 +36,7 @@ description: Graphite is a code review platform for teams. Hush is a web app for
 
 **Graphite** has in-app notifications on every plan. From the Starter plan, it sends Slack alerts for review requests, comments, mentions, and status changes, and you can review pull requests of up to 25 lines from Slack. Browser push and a mobile app are not documented.
 
-**Hush** pushes the [facts that you choose](/docs/notifications#what-gets-pushed), such as a review request, a mention, a reply, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack as direct messages, with [quiet hours, digests, and limits](/docs/notifications#how-often). You cannot review from Slack. Hush also has [Atom feeds](/docs/feeds) for each view.
+**Hush** pushes the [facts that you choose](/docs/notifications#what-alerts-you), such as a review request, a mention, a reply, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack as direct messages, with [quiet hours, digests, and limits](/docs/notifications#when-they-come). You cannot review from Slack. Hush also has [Atom feeds](/docs/feeds) for each view.
 
 ## Company, hosting, and privacy
 

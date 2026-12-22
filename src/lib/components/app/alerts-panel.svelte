@@ -84,7 +84,7 @@
 		</EmptyState>
 	{:else}
 		<EmptyState icon={Bell} title="No alerts yet">
-			Hush keeps each push alert here for 30 days.
+			Hush keeps each alert here for 30 days.
 			{#if devices.data?.length === 0}
 				<Button
 					variant="outline"

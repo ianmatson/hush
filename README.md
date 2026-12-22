@@ -44,7 +44,7 @@ Static assets  → the SPA (build/)
 - **Views** (`/v/<id>`): each view is up to 5 GitHub searches; its page shows its pull requests, its issues, or both, in sections chosen by its Group by (`shared/grouping.ts`). `@me` is you; `@team` runs a search once per tracked team. Each search's Hush words filter only that search's results (`src/lib/model/compile.ts`). Snooze takes an item out of a view until new activity, a time, or an event; Mute until you unmute it. An item is unread until you look at it, and again when it changes.
 - **Categories** (`shared/categories.ts`, `src/lib/model/eligibility.ts`): category groups place each PR or issue by a pin, a rule, or Jev. An answer that Jev has not given yet is unknown, not false.
 - **Data fetching**: one TanStack query (`/api/items`) has every row with the views it is in, with the cache persisted to `localStorage` (cleared on sign-out). The live socket says when it changed.
-- **Sign-in**: Sign in with GitHub (an OAuth app, scopes `notifications repo read:org project`; the Notifications API accepts only classic and OAuth tokens). The token is stored encrypted. In Settings → General, a user can add their own token for the same account (for example `gh auth token`), for orgs that have not approved the app; signing in again keeps it.
+- **Sign-in**: Sign in with GitHub (an OAuth app, scopes `notifications repo read:org project`; the Notifications API accepts only classic and OAuth tokens). The token is stored encrypted. In Settings → Account, a user can add their own token for the same account (for example `gh auth token`), for orgs that have not approved the app; signing in again keeps it.
 - **Limits**: Workers rate-limit bindings (approximate, per location): sign-in 10/min per IP, feeds 30/min per IP, API 300/min per user. Each Workspace run makes at most 40 GitHub requests and stops at a rate limit. Max 10 push devices per user. The Workspace pauses accounts with no visits for 14 days (90 with push devices); opening Hush resumes it.
 - **Live updates**: each open tab holds one WebSocket to its user's Durable Object (`/api/live`), which says what changed, so tabs do not poll.
 - **Storage**: each user's Workspace has five SQLite tables (`worker/workspace/store.ts`): items, sources, view state, state (config, schedule, push devices), and alerts. D1 has only global data: users (identity and encrypted token), sessions, and feeds. The old `Poller` Durable Object only gives its saved settings to a new Workspace once.
@@ -59,7 +59,7 @@ The user docs are at [hush-gh.com/docs](https://hush-gh.com/docs): one Markdown 
 
 The [authenticated remote MCP server](docs/assistant-access.md) provides passive
 cached reads of explicitly approved saved views at `${APP_URL}/mcp`. Connect and
-revoke apps in Settings → Authorized apps. The code includes OAuth discovery,
+revoke apps in Settings → Account → Connected apps. The code includes OAuth discovery,
 S256 PKCE consent, expiry, and per-user/per-view grants. Deployment and live
 authorization require a separate approved operation.
 

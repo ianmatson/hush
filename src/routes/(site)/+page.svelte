@@ -117,7 +117,7 @@
 							</li>
 						{/each}
 					</ul>
-					<ArrowLink href="/docs/notifications#what-gets-pushed">What gets pushed</ArrowLink>
+					<ArrowLink href="/docs/notifications#what-alerts-you">What alerts you</ArrowLink>
 				</div>
 			</div>
 		</div>

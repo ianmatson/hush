@@ -77,7 +77,7 @@ GitHub sorts notifications by time, and gives each one a reason that does not ch
 - When you approve, push a fix, or reply, the item stops being your turn by itself. If it needs you again, it is your turn again.
 - A pull request that a bot opened is not your turn, unless it asks for your review by name. A review request to one of your teams shows as your team's turn, not yours.
 - **Snooze** hides an item until something new happens on it, or until a time. **Mute** hides it until you unmute it. See [Snooze](/docs/pull-requests-and-issues#snooze).
-- Hush pushes only the facts that you choose, such as a review request or failed CI on your pull request. See [What gets pushed](/docs/notifications#what-gets-pushed).
+- Hush pushes only the facts that you choose, such as a review request or failed CI on your pull request. See [What alerts you](/docs/notifications#what-alerts-you).
 
 To push less, choose fewer facts. To see less, leave big teams out of `@team` searches, and keep bots and others' drafts out of your [views](/docs/views):
 

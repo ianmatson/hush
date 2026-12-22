@@ -18,6 +18,7 @@ import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import CheckCheck from '@lucide/svelte/icons/check-check';
 import Mail from '@lucide/svelte/icons/mail';
+import Pencil from '@lucide/svelte/icons/pencil';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Rows3 from '@lucide/svelte/icons/rows-3';
 import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -43,6 +44,7 @@ export interface ListContext extends ItemContext {
 	readonly unreadCount: number;
 	readonly groupBy: GroupBy;
 	readonly hasSections: boolean;
+	readonly editPath: string;
 	setGroupBy(by: GroupBy): void;
 	readonly sort: ViewSort;
 	setSort(sort: ViewSort): void;
@@ -215,6 +217,13 @@ const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 				}
 			]
 		: []),
+	{
+		key: 'edit-view',
+		label: 'Edit this view',
+		icon: Pencil,
+		keywords: ['searches', 'sections', 'name', 'settings'],
+		run: () => goto(ctx.editPath)
+	},
 	...groupByOptions(ctx.categoryGroups, ctx.projects, ctx.hasSections)
 		.filter((option) => option.id !== ctx.groupBy)
 		.map((option) => ({

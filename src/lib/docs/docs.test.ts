@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { parseExpr, queryError } from '$lib/shared/query';
 import { DEFAULT_SETTINGS } from '$lib/shared/settings';
-import { SETTINGS_DOCS, mergeSettings, validateSettings } from '$lib/shared/settings-schema';
+import {
+	SETTINGS_DOCS,
+	SETTINGS_PAGES,
+	mergeSettings,
+	validateSettings
+} from '$lib/shared/settings-schema';
 import type { Settings } from '$lib/shared/types';
-import { brokenLinksOf } from '$lib/site-links';
-import { pagesOf } from '$lib/site-pages';
+import { brokenLinks, brokenLinksOf } from '$lib/site-links';
+import { SITE_PAGES, pagesOf } from '$lib/site-pages';
 import { DOCS } from '.';
 import { SETTING_DETAILS } from './reference';
 
@@ -18,6 +23,31 @@ const blocks = (tag: string) =>
 			text: m[1]
 		}))
 	);
+
+const COMPONENTS = import.meta.glob<string>('../components/app/**/*.svelte', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
+const SETTINGS_ROUTES = import.meta.glob<string>('../../routes/*/settings/*/+page.svelte', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+});
+const GITHUB_SETTINGS = ['Applications', 'Accessibility', 'Code review'];
+
+const partsOf = (source: string): string[] =>
+	[...source.matchAll(/\/([\w-]+\.svelte)'/g)]
+		.map(([, name]) => COMPONENTS[`../components/app/settings/${name}`])
+		.filter(Boolean)
+		.flatMap((part) => [part, ...partsOf(part)]);
+
+function isInSettings([label, ...names]: string[]): boolean {
+	const page = Object.values(SETTINGS_PAGES).find((p) => p.label === label);
+	if (!page) return GITHUB_SETTINGS.includes(label);
+	const route = SETTINGS_ROUTES[`../../routes/(app)${page.href}/+page.svelte`];
+	return !names.length || partsOf(route).some((part) => names.every((name) => part.includes(name)));
+}
 
 describe('docs', () => {
 	it('describe every setting, and only real ones', () => {
@@ -82,5 +112,27 @@ describe('docs', () => {
 	it('link only to pages and sections that exist', () => {
 		for (const page of [...pagesOf('docs'), ...pagesOf('about')])
 			expect(brokenLinksOf(page), page.path).toEqual([]);
+	});
+
+	it('have every page and section that the app links to', () => {
+		const links = Object.values(COMPONENTS).flatMap((source) => [
+			...source.matchAll(/<DocsLink\s+page="([^"]+)"/g)
+		]);
+		expect(links.length).toBeGreaterThan(3);
+		const html = links.map(([, page]) => `<a href="/docs/${page}">`).join('');
+		expect(brokenLinks('/docs', html)).toEqual([]);
+	});
+
+	it('name only places that are in the settings', () => {
+		const places = SITE_PAGES.flatMap(({ path, markdown }) =>
+			[...markdown.matchAll(/\bSettings → ([^*\n]+?)(?=\s*(?:\*\*|[),.;:|]|$))/gm)].map(
+				([, place]) => ({
+					path,
+					place
+				})
+			)
+		);
+		expect(places.length).toBeGreaterThan(20);
+		expect(places.filter(({ place }) => !isInSettings(place.split(' → ')))).toEqual([]);
 	});
 });

@@ -45,7 +45,7 @@ Hush reads your GitHub notifications only to learn quickly that an item changed.
 
 **gh-dash** does not document desktop or push alerts. You see new items when you open or refresh it.
 
-**Hush** keeps checking GitHub on its servers. It pushes the [facts that you choose](/docs/notifications#what-gets-pushed), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack, with [quiet hours, digests, and limits](/docs/notifications#how-often).
+**Hush** keeps checking GitHub on its servers. It pushes the [facts that you choose](/docs/notifications#what-alerts-you), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop and phone browsers, and to Slack, with [quiet hours, digests, and limits](/docs/notifications#when-they-come).
 
 ## Where gh-dash is better
 

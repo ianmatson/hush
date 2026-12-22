@@ -7,15 +7,13 @@ Each [view](/docs/views) can be an Atom feed, and so can each [category](/docs/c
 
 ## Make a feed
 
-1. Go to **Settings → Views** for a view, or **Settings → Categories** for a category.
-2. Choose the feed button (the RSS icon) next to it. Hush makes the feed and copies its address.
-3. Paste the address in your feed reader.
+1. Go to **Settings → Views** for a view, or **Settings → Categories** for a category, and open it.
+2. Next to **Feed**, choose **Make a feed**.
+3. Copy the address, and paste it in your feed reader.
 
-Hush shows the address **only this once**: it keeps only a hash of it. Copy it from the message if the copy did not work. If you lose it, make a new one.
+Hush shows the address **only this once**: it keeps only a hash of it. If you lose it, make a new one.
 
-The feed button of a view or category with a feed has a menu: **New feed URL** and **Turn off feed**.
-
-**Keep the address secret.** Anyone who has it can read the feed, with no sign-in. If it leaks, choose **New feed URL** or **Turn off feed**: the old address stops working at once.
+**Keep the address secret.** Anyone who has it can read the feed, with no sign-in. If it leaks, choose **New address** or **Turn off**: the old address stops working at once.
 
 ## What is in a feed
 

@@ -98,14 +98,14 @@ const placeInApp = (page: SettingsPageId) =>
 export const SETTING_DETAILS: Record<string, { type: string; body: string }> = {
 	pushFacts: {
 		type: 'list of strings',
-		body: `The facts that push. Each time Hush reads a pull request or issue from GitHub, it compares it with the last read, and pushes when one of these facts became true:
+		body: `The facts that alert you. Each time Hush reads a pull request or issue from GitHub, it compares it with the last read, and alerts you when one of these facts became true:
 
 ${table(
-	['Fact', 'Pushes when'],
+	['Fact', 'Alerts you when'],
 	PUSH_FACTS.map((f) => [code(f.id), f.note ? `${f.label}. ${f.note}` : `${f.label}.`])
 )}
 
-The default: ${code(json(DEFAULT_PUSH_FACTS))}. An empty list pushes nothing (except the new items of views with \`pushNew\`). See [What gets pushed](/docs/notifications#what-gets-pushed).
+The default: ${code(json(DEFAULT_PUSH_FACTS))}. An empty list turns them all off (except the new items of views with \`pushNew\`). See [What alerts you](/docs/notifications#what-alerts-you).
 
 \`\`\`json settings
 { "pushFacts": ["review-requested", "mentioned", "ci-failed"] }
@@ -113,7 +113,7 @@ The default: ${code(json(DEFAULT_PUSH_FACTS))}. An empty list pushes nothing (ex
 	},
 	quietHours: {
 		type: 'object or null',
-		body: `No pushes at these times. The alerts still go in the alert history (the bell). When quiet hours end, one push lists what waited.
+		body: `No alerts at these times. They still go in the alert history (the bell). When quiet hours end, one alert lists what waited.
 
 - \`from\` and \`to\`: minutes after midnight, 0 to 1439. \`from\` later than \`to\` crosses midnight (22:00 to 07:00 is \`1320\` to \`420\`). They must differ.
 - \`weekends\`: \`true\` also makes all of Saturday and Sunday quiet.
@@ -125,13 +125,13 @@ The default: ${code(json(DEFAULT_PUSH_FACTS))}. An empty list pushes nothing (ex
 	},
 	pushRepeat: {
 		type: '"once", "reason", or "every"',
-		body: `When one PR or issue can push again. Hush keeps one notification for each PR or issue, and a later push replaces it.
+		body: `When one PR or issue can alert you again. Hush keeps one notification for each PR or issue, and a later alert replaces it.
 
-- \`"once"\` (default): one push, then nothing more for that item until you open it in Hush.
-- \`"reason"\`: the same, but a new reason pushes again, for example when "Review requested" becomes "Changes requested".
-- \`"every"\`: each update pushes.
+- \`"once"\` (default): one alert, then nothing more for that item until you open Hush, read it on GitHub, or act on it.
+- \`"reason"\`: the same, but a new reason alerts you again, for example when "Review requested" becomes "Changes requested".
+- \`"every"\`: each update alerts you.
 
-A snooze that ends always pushes.
+A snooze that ends always alerts you.
 
 \`\`\`json settings
 { "pushRepeat": "reason" }
@@ -139,7 +139,7 @@ A snooze that ends always pushes.
 	},
 	pushDigestMinutes: {
 		type: 'number or null',
-		body: `Send pushes together: what comes in waits, and one push lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${NOTIFICATIONS_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each push goes at once.
+		body: `Send alerts together: what comes in waits, and one alert lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${NOTIFICATIONS_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each alert goes at once.
 
 \`\`\`json settings
 { "pushDigestMinutes": 60 }
@@ -147,7 +147,7 @@ A snooze that ends always pushes.
 	},
 	pushLimit: {
 		type: 'object or null',
-		body: `A limit for busy days: after \`count\` pushes in \`minutes\`, the rest wait, and one push lists them when there is room again. \`count\` is ${LIMIT_COUNT.min} to ${LIMIT_COUNT.max}; \`minutes\` is ${LIMIT_MINUTES.min} to ${LIMIT_MINUTES.max}. \`null\` (default): no limit.
+		body: `A limit for busy days: after \`count\` alerts in \`minutes\`, the rest wait, and one alert lists them when there is room again. \`count\` is ${LIMIT_COUNT.min} to ${LIMIT_COUNT.max}; \`minutes\` is ${LIMIT_MINUTES.min} to ${LIMIT_MINUTES.max}. \`null\` (default): no limit.
 
 \`\`\`json settings
 { "pushLimit": { "count": 6, "minutes": 30 } }
@@ -155,7 +155,7 @@ A snooze that ends always pushes.
 	},
 	pushWhileOpen: {
 		type: 'boolean',
-		body: `Off (default): while you use Hush on any device, new items show in Hush and do not push. Hush counts as in use when its tab or app has focus and you used it in the last ${APP_FOCUS_LASTS_MS / MINUTE_MS} minutes. On: pushes go at all times.`
+		body: `Off (default): while you use Hush on any device, what is new shows only in Hush. Hush counts as in use when its tab or app has focus and you used it in the last ${APP_FOCUS_LASTS_MS / MINUTE_MS} minutes. On: alerts go at all times.`
 	},
 	'alertChannels.push': {
 		type: 'boolean',
@@ -167,7 +167,7 @@ A snooze that ends always pushes.
 	},
 	'alertChannels.slack': {
 		type: 'boolean',
-		body: `On (default): when Slack is connected (**Settings → Notifications → Slack**), each alert also goes as a direct message from the Hush app. A digest is one message with a list. Quiet hours, digests, and the limit apply to Slack as they do to push.`
+		body: `On (default): when Slack is connected (**Settings → Notifications → Where alerts go**), each alert also goes as a direct message from the Hush app. A digest is one message with a list. Quiet hours, digests, and the limit apply to Slack as they do to push.`
 	},
 	clearNotifications: {
 		type: '"open", "item", or "never"',
@@ -192,7 +192,7 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 	},
 	pushUrgentNow: {
 		type: 'boolean',
-		body: `Needs **smartDecisions**. On, a push about an item whose text says it blocks something or is about an incident goes at once, also during a digest (**pushDigestMinutes**) or over the push limit (**pushLimit**). Quiet hours still hold it. Off by default.`
+		body: `Needs **smartDecisions**. On, an alert about an item whose text says it blocks something or is about an incident goes at once, also during a digest (**pushDigestMinutes**) or over the limit (**pushLimit**). Quiet hours still hold it. Off by default.`
 	},
 	views: {
 		type: 'array of views',
@@ -201,7 +201,7 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 - \`id\`: 1 to 40 lower-case letters, digits, or dashes. Unique. The view's page (\`/v/<id>\`) and feed use it.
 - \`name\`: up to ${MAX_NAME_CHARS} characters. The tab label.
 - \`searches\`: up to ${MAX_VIEW_SEARCHES} searches in the [query language](/docs/query-language#in-a-views-search), 1 to ${MAX_SEARCH_CHARS} characters each. Hush sends the GitHub words to GitHub and checks the Hush words on the results. \`@me\` is you. \`@team\` runs the search once for each team you track. A search with \`is:pr\` (or a PR-only word such as \`review-requested:\`) finds pull requests; with \`is:issue\`, issues; with neither, both. Hush adds \`archived:false\` unless the search says \`archived:\`.
-- \`pushNew\` (optional, \`false\` when left out): push when a pull request or issue shows up in the view for the first time. Items that you opened do not push.
+- \`pushNew\` (optional, \`false\` when left out): alert you when a pull request or issue comes in. Items that you opened do not.
 - \`keepClosed\` (optional, \`true\` when left out): an item that is merged or closed stays in the view for ${KEEP_CLOSED_HOURS} hours, in a **Merged and closed** section at the end. \`false\` takes it out at once. See [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). The **Display** button on the view changes it.
 - \`groupBy\`: how the view puts its list into sections: \`"none"\`, \`"role"\` (your role), \`"status"\`, \`"repo"\`, \`"author"\`, \`"label"\`, \`"assignee"\`, \`"custom"\` (the view's own \`sections\`), \`"category:<group id>"\`, or \`"project:<owner>/<number>"\` (the Status of a GitHub project, such as \`"project:acme/7"\`). See [Group by](/docs/pull-requests-and-issues#group-by). The **Display** button on the view changes it.
 - \`sort\` (optional, whose turn when left out): how the view orders the items in each section, \`{ "by", "dir", "turnFirst" }\`. \`by\` is ${SORT_BY_ORDER.map((by) => `\`"${by}"\` (${SORT_BY[by].label.toLowerCase()})`).join(', ')}. \`dir\` is \`"asc"\` or \`"desc"\`. \`turnFirst\`: \`true\` keeps your turn, then your team's, then theirs, and sorts each part. See [Sort](/docs/pull-requests-and-issues#sort). The **Display** button on the view changes it.
@@ -259,7 +259,7 @@ Each category has:
 
 An item gets one category from each group, in this order: a category you chose for it; the first category whose rule matches, top to bottom; Jev's choice among the categories with a description. When no rule matches and Jev is off or cannot answer, the item is **Not sorted** in that group: it has no category from the group.
 
-Jev reads each item once, and again when its title, description, or labels change, or when you change the descriptions of a group. **Re-evaluate items** asks again about every category for your open items.
+Jev reads each item once, and again when its title, description, or labels change, or when you change the descriptions of a group. **Ask again**, in **Settings → Categories → Smart decisions**, asks about every category for your open items.
 
 A change to \`categoryGroups\` replaces the whole list. See [Categories](/docs/categories).
 

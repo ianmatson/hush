@@ -267,7 +267,7 @@
 	const noProjectAccess = $derived(!!me.data && projectAccessOf(me.data.scopes ?? []) === 'none');
 	const hasSections = $derived(!!view.sections?.length);
 	const groupByChoices = $derived(groupByOptions(categoryGroups, projects, hasSections));
-	const editSectionsPath = $derived(`/settings/views#view-${view.id}`);
+	const editPath = $derived(`/settings/views#view-${view.id}`);
 	const groupByName = $derived(groupByLabel(groupBy, categoryGroups, data?.projects ?? []));
 	const sections = $derived(
 		savedViewSections(
@@ -768,6 +768,9 @@
 		get hasSections() {
 			return hasSections;
 		},
+		get editPath() {
+			return editPath;
+		},
 		setGroupBy,
 		get sort() {
 			return viewSort;
@@ -843,8 +846,7 @@
 				{setGroupBy}
 				sort={viewSort}
 				{setSort}
-				{editSectionsPath}
-				{hasSections}
+				{editPath}
 				{noProjectAccess}
 				{keepClosed}
 				{setKeepClosed}
@@ -912,7 +914,7 @@
 		{:else if everyKindAnswered}
 			<EmptyState icon={Check} title="All quiet" drawn>
 				No open {noun} in {view.name}.
-				<a class="text-link" href="/settings/views#view-{view.id}">Edit its searches</a>
+				<a class="text-link" href={editPath}>Edit its searches</a>
 			</EmptyState>
 		{/if}
 	{:else}

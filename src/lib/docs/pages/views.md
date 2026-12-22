@@ -19,10 +19,12 @@ A view never mixes with another view: it shows only what its own searches find. 
 
 ## Make a view
 
-1. Choose **+** at the end of the top bar, or choose **Add view** in **Settings → Views**.
+1. Choose **+** at the end of the top bar, or **Add a view** in **Settings → Views → Your views**.
 2. Give the view a name. It is the label of its tab.
-3. Write one or more searches, as text or picked one by one. **Try on GitHub** opens the GitHub part of the search on GitHub, and Hush says how many results GitHub finds.
-4. Choose **Save**.
+3. Write a search, or build it from chips. Both show the same search: when you change one, the other follows. Below it, Hush says how many results GitHub finds, and links to them on GitHub.
+4. Choose how the view [groups](/docs/pull-requests-and-issues#group-by) its items, and choose **Save**.
+
+To build a search from chips, choose **Condition**, then pick what to look at (the author, a label, the size…) and a value. Choose a chip to change it, or to turn it into “is not”.
 
 ## Searches
 
@@ -50,13 +52,13 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 
 ### Teams
 
-**Settings → Views → Teams** lists your teams. Turn off big teams (such as “everyone”) to cut noise. **Look up teams again** finds new teams at once; otherwise Hush looks every 6 hours.
+**Settings → Views → Teams** shows what `@team` stands for: one chip for each of your teams. Choose a chip to leave a big team out (such as “everyone”). **Look again** finds new teams at once; otherwise Hush looks every 6 hours.
 
 ## In a view
 
 - At the top, when a view finds both types, a menu has **Pull requests** and **Issues**, with a count each: check one or both. A new view shows both. {{key:dash.kind}} changes it. This browser remembers the choice for each view.
 - The list puts the items into sections, by the view's Group by. See [Pull requests and issues](/docs/pull-requests-and-issues#group-by).
-- The pencil button next to the switch opens the view in **Settings → Views**.
+- **Edit this view**, at the end of the **Display** menu, opens the view in **Settings → Views**.
 - A view has no filter box. To find an item, press {{key:palette}} to search.
 - The number on a tab counts the unread items in the view that are not snoozed, muted, or in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). See [Unread](/docs/pull-requests-and-issues#unread).
 - {{key:dash.view.1}} to {{key:dash.view.9}} open your first nine views.
@@ -64,7 +66,7 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 
 ## Your start view
 
-Hush opens your start view when you open the app (`app.hush-gh.com` or `/v`). By default, this is your first view. To change it, go to **Settings → General → Appearance → Start page**, and choose a view. This browser remembers the choice.
+Hush opens your start view when you open the app (`app.hush-gh.com` or `/v`). By default, this is your first view. To change it, choose a view in **Settings → Views → All views → Start with**. This browser remembers the choice.
 
 ## Views and GitHub notifications
 
@@ -80,17 +82,17 @@ Hush never changes your notifications on GitHub: it does not mark them as read o
 
 ## Change or delete a view
 
-In **Settings → Views**:
+In **Settings → Views → Your views**:
 
-- Change a view's name and searches.
-- Turn on **Push new items** to get a push when a pull request or issue comes into the view, also when it comes back after it left. See [What gets pushed](/docs/notifications#what-gets-pushed).
-- Move a view up or down. The top bar shows the views in this order.
-- Delete a view with the trash button. You keep at least one view.
-- **Defaults** puts back the Mine view and removes the others. Nothing changes until you choose **Save**.
+- Choose a view to open it. Then change its name, its searches, and its Group by, make an [Atom feed](/docs/feeds) of it, or delete it with the trash button. You keep at least one view.
+- Drag a view to move it. The top bar shows the views in this order.
+- **Reset** puts back the Mine view and removes the others.
 
-**Filters** in **Settings → Views** hide drafts that others opened ([`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts)) and PRs and issues that bots opened ([`dash.hideBots`](/docs/settings#dash-hidebots)), such as dependabot or a GitHub App. Both are on by default.
+Nothing changes until you choose **Save**. You can have up to {{value:max-views}} views.
 
-You can have up to 12 views. Each view can have an [Atom feed](/docs/feeds).
+**Settings → Views → All views** hides what bots open, such as dependabot or a GitHub App ([`dash.hideBots`](/docs/settings#dash-hidebots)), and the drafts of others ([`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts)). Both are on by default.
+
+A view can also alert you about each item that comes in. See [What alerts you](/docs/notifications#what-alerts-you).
 
 ## In settings.json
 
