@@ -1,139 +1,68 @@
 <script lang="ts">
-	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
-	import MockAvatar from './mock-avatar.svelte';
-	import { DEMO_GH } from './demo-data';
+	import DashRow from '$lib/components/app/dash-row.svelte';
+	import { DEFAULT_SWIPE } from '$lib/shared/swipe';
+	import { swipeSide } from '$lib/swipe-sides';
+	import { demoSubject } from './demo-data';
+	import { demoKey } from './demo-keys';
+	import { itemOf } from './demo-subject';
+	import { playOnce } from './scene';
 
 	const KEYS = [
-		{ cap: 'J', does: 'Next' },
-		{ cap: 'K', does: 'Previous' },
-		{ cap: 'Space', does: 'Peek', wide: true },
-		{ cap: 'S', does: 'Snooze' },
-		{ cap: 'M', does: 'Mute' },
-		{ cap: 'U', does: 'Unread' },
-		{ cap: '⌘K', does: 'Search', wide: true }
+		{ command: 'list.next', does: 'Next' },
+		{ command: 'list.prev', does: 'Previous' },
+		{ command: 'list.peek', does: 'Peek' },
+		{ command: 'dash.snooze', does: 'Snooze' },
+		{ command: 'dash.mute', does: 'Mute' },
+		{ command: 'dash.read', does: 'Unread' },
+		{ command: 'palette', does: 'Search' }
 	];
+	const SWIPED_NUMBER = 20700;
+	const SWIPE_AFTER_MS = 500;
+
+	const item = itemOf(demoSubject(SWIPED_NUMBER));
+	const nothing = () => {};
+	const side = swipeSide(DEFAULT_SWIPE.dash.right, item, {
+		snooze: nothing,
+		unsnooze: nothing,
+		toggleMute: nothing,
+		setRead: nothing,
+		copyLinks: nothing
+	});
+
+	let swiped = $state(false);
 </script>
 
-<div class="keys-swipe" aria-hidden="true">
-	<div class="caps">
-		{#each KEYS as key (key.cap)}
-			<span class="key" class:wide={key.wide}>
-				<kbd>{key.cap}</kbd>
-				<span>{key.does}</span>
+<div
+	class="grid grid-cols-1 gap-6"
+	inert
+	{@attach playOnce([[SWIPE_AFTER_MS, () => (swiped = true)]])}
+>
+	<div class="flex flex-wrap gap-2">
+		{#each KEYS as { command, does } (command)}
+			<span class="grid justify-items-center gap-1.5 text-2xs text-muted-foreground">
+				<kbd
+					class="grid h-9 min-w-9 place-items-center rounded-lg bg-surface px-2 font-sans text-sm font-medium text-foreground shadow-[0_0_0_1px_var(--hairline),0_2.5px_0_0_var(--hairline)] sm:h-11 sm:min-w-11 sm:rounded-xl sm:px-3"
+					>{demoKey(command)}</kbd
+				>
+				{does}
 			</span>
 		{/each}
 	</div>
-	<div class="swipe">
-		<span class="under"><AlarmClock size={15} /> Snooze</span>
-		<span class="row">
-			<MockAvatar person={DEMO_GH.ivanagas} size={1.375} />
-			<span class="line">
-				<span class="t">Add filters to customer stories</span>
-				<span class="r">posthog.com#20700 · @ivanagas replied</span>
-			</span>
-		</span>
-	</div>
+	{#if side}
+		<div class="relative overflow-hidden rounded-xl shadow-float">
+			<div class={['absolute inset-0 flex items-center text-sm font-medium', side.tone]}>
+				<span class="flex w-28 items-center justify-center gap-2">
+					<side.icon class="size-5" />{side.label}
+				</span>
+			</div>
+			<div
+				class={[
+					'relative rounded-xl bg-surface transition-[translate] duration-700 ease-in-out',
+					swiped && 'translate-x-28'
+				]}
+			>
+				<DashRow {item} />
+			</div>
+		</div>
+	{/if}
 </div>
-
-<style>
-	.keys-swipe {
-		display: grid;
-		gap: 1.25rem;
-		font-size: 0.8125rem;
-		text-align: left;
-	}
-	.caps {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-	.key {
-		display: grid;
-		justify-items: center;
-		gap: 0.35rem;
-		font-size: 0.6875rem;
-		color: var(--muted-foreground);
-	}
-	kbd {
-		display: grid;
-		place-items: center;
-		min-width: 2.75rem;
-		height: 2.75rem;
-		padding: 0 0.6rem;
-		border-radius: 0.6rem;
-		border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
-		border-bottom-width: 3px;
-		background: var(--background);
-		font: inherit;
-		font-size: 0.9375rem;
-		font-weight: 500;
-		color: var(--foreground);
-	}
-	.key.wide kbd {
-		min-width: 4.5rem;
-	}
-	.swipe {
-		position: relative;
-		overflow: hidden;
-		border-radius: 0.875rem;
-		background: var(--signal-warn);
-	}
-	.under {
-		position: absolute;
-		inset: 0 auto 0 1rem;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-weight: 600;
-		color: oklch(0.99 0 0);
-	}
-	:global(.dark) .under {
-		color: oklch(0.18 0 0);
-	}
-	.row {
-		position: relative;
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
-		align-items: center;
-		gap: 0.625rem;
-		padding: 0.7rem 0.875rem;
-		border: 1px solid var(--border);
-		border-radius: 0.875rem;
-		background: var(--background);
-		animation: swipe 6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-	}
-	.line {
-		display: grid;
-		min-width: 0;
-	}
-	.t {
-		overflow: hidden;
-		font-weight: 500;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.r {
-		font-size: 0.6875rem;
-		color: var(--muted-foreground);
-	}
-	@keyframes swipe {
-		0%,
-		20% {
-			translate: 0 0;
-		}
-		38%,
-		62% {
-			translate: 6rem 0;
-		}
-		80%,
-		100% {
-			translate: 0 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.row {
-			animation: none;
-			translate: 6rem 0;
-		}
-	}
-</style>

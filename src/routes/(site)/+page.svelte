@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { GITHUB_MARK } from '$lib/components/site/github-mark';
 	import '@fontsource-variable/newsreader/opsz-italic.css';
-	import Check from '@lucide/svelte/icons/check';
 	import SiteMeta from '$lib/components/site/site-meta.svelte';
 	import HeroDemo from '$lib/components/site/landing/hero-demo.svelte';
 	import QueryStage from '$lib/components/site/landing/query-stage.svelte';
@@ -9,17 +8,31 @@
 	import QuietPhone from '$lib/components/site/landing/quiet-phone.svelte';
 	import RuleStage from '$lib/components/site/landing/rule-stage.svelte';
 	import KeysSwipe from '$lib/components/site/landing/keys-swipe.svelte';
+	import SettingsFile from '$lib/components/site/landing/settings-file.svelte';
 	import PeekActions from '$lib/components/site/landing/peek-actions.svelte';
 	import ArrowLink from '$lib/components/site/landing/arrow-link.svelte';
 	import { demoKey } from '$lib/components/site/landing/demo-keys';
-	import { CALM, FACTS, FAQ } from '$lib/components/site/landing/landing-content';
+	import {
+		ALERT_CAUSES,
+		CALM,
+		FAQ,
+		type AlertCause
+	} from '$lib/components/site/landing/landing-content';
+	import ChipSet from '$lib/components/app/settings/chip-set.svelte';
+	import { DEFAULT_PUSH_FACTS } from '$lib/shared/push-fact-list';
 	import { PRICING_NOTE } from '$lib/pricing';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { APP_URL, REPO_URL } from '$lib/site';
 	import { faqData, softwareData, websiteData } from '$lib/structured-data';
 
 	const SIGN_IN_URL = `${APP_URL}/login`;
 	const DESCRIPTION =
 		'An open-source web app for your GitHub pull requests and issues: live searches as views, grouped your way, with pushes for the facts that you choose.';
+
+	let causes = $state.raw<AlertCause[]>(DEFAULT_PUSH_FACTS);
+	const waited = $derived(
+		ALERT_CAUSES.filter(({ id }) => causes.includes(id)).map(({ alert }) => alert)
+	);
 </script>
 
 <SiteMeta
@@ -29,206 +42,203 @@
 	structuredData={[websiteData(), softwareData(), faqData(FAQ)]}
 />
 
-<div class="page">
-	<section class="hero" aria-labelledby="hero-title">
-		<div class="wrap hero-copy">
-			<h1 id="hero-title">Your GitHub work, <em>in views you define.</em></h1>
-			<p class="lede">
-				Hush keeps your GitHub searches live as views. It groups them by your role, status, project,
-				or your own sections, and pushes only the facts that you choose: a review request, failing
-				CI, a reply.
-			</p>
-			<div class="ctas">
-				<a class="button" href={SIGN_IN_URL}>
-					<svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB_MARK} /></svg>
-					Sign in with GitHub
-				</a>
-				<ArrowLink href="/docs">Read the docs</ArrowLink>
-			</div>
-			<p class="fine">
-				Free while in beta · <a href={REPO_URL} rel="noreferrer">Open source, AGPL‑3.0</a>
-			</p>
-		</div>
-		<div class="wrap hero-stage">
-			<HeroDemo />
-		</div>
-	</section>
-
-	<section class="band tint" aria-labelledby="query-title">
-		<div class="wrap split">
-			<div class="intro">
-				<h2 id="query-title">A view is a search <em>that stays live.</em></h2>
-				<p>
-					Write a search with GitHub’s words, such as <code>review-requested:@me</code>, and add
-					Hush’s own: <code>size:&lt;100</code>, <code>-author:bots</code>, or a category. GitHub
-					runs its part, and Hush checks the rest.
+<Tooltip.Provider delayDuration={300}>
+	<div class="page">
+		<section class="hero" aria-labelledby="hero-title">
+			<div class="wrap hero-copy">
+				<h1 id="hero-title">Your GitHub work, <em>in views you define.</em></h1>
+				<p class="lede">
+					Hush keeps your GitHub searches live as views. It groups them by your role, status,
+					project, or your own sections, and pushes only the facts that you choose: a review
+					request, failing CI, a reply.
 				</p>
-				<p>
-					The view stays current. When GitHub sends a notification about an item, Hush reads it
-					again. Write <code>@today-14d</code> and the date moves with you.
-				</p>
-				<ArrowLink href="/docs/query-language">The query language</ArrowLink>
-			</div>
-			<QueryStage />
-		</div>
-	</section>
-
-	<section class="band" aria-labelledby="group-title">
-		<div class="wrap">
-			<div class="intro center">
-				<h2 id="group-title">Group it <em>your way.</em></h2>
-				<p>
-					Each view puts its list into sections: by your role, by where the review stands, by the
-					columns of a project board, by a category, or by sections that you write yourself. Each
-					row says whose turn it is, and work that waits too long turns amber.
-				</p>
-				<ArrowLink href="/docs/pull-requests-and-issues#group-by">How Group by works</ArrowLink>
-			</div>
-			<GroupGallery />
-		</div>
-	</section>
-
-	<section class="band tint" aria-labelledby="calm-title">
-		<div class="wrap">
-			<div class="calm">
-				<div class="calm-phone">
-					<QuietPhone />
+				<div class="ctas">
+					<a class="button" href={SIGN_IN_URL}>
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB_MARK} /></svg>
+						Sign in with GitHub
+					</a>
+					<ArrowLink href="/docs">Read the docs</ArrowLink>
 				</div>
-				<div class="calm-copy">
-					<h3 id="calm-title">A push for the facts <em>that you choose.</em></h3>
-					<p class="sub">
-						Turn on the facts that matter to you. A view can push its new items too. Everything else
-						stays quiet.
-					</p>
-					<ul class="facts" aria-label="Facts that can push">
-						{#each FACTS as fact (fact.name)}
-							<li class:on={fact.on}>
-								{#if fact.on}<Check size={12} aria-hidden="true" />{/if}
-								{fact.name}
-								<span class="sr-only">{fact.on ? '(on)' : '(off)'}</span>
-							</li>
-						{/each}
-					</ul>
-					<ul class="calm-list">
-						{#each CALM as item (item.title)}
-							<li>
-								<item.icon size={18} aria-hidden="true" />
-								<span><b>{item.title}.</b> {item.text}</span>
-							</li>
-						{/each}
-					</ul>
-					<ArrowLink href="/docs/notifications#what-alerts-you">What alerts you</ArrowLink>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<section class="band" aria-labelledby="act-title">
-		<div class="wrap split reverse">
-			<PeekActions />
-			<div class="intro">
-				<h2 id="act-title">Approve, reply, merge. <em>Without leaving.</em></h2>
-				<p>
-					Press <kbd>{demoKey('list.peek')}</kbd> to peek at a pull request or issue: the checks, the
-					reviews, the files, and the conversation. Approve, request changes, comment with @mentions,
-					# links, and :emoji, or merge. Your draft waits if you close it.
+				<p class="fine">
+					Free while in beta · <a href={REPO_URL} rel="noreferrer">Open source, AGPL‑3.0</a>
 				</p>
-				<p>
-					Not now? <kbd>{demoKey('dash.snooze')}</kbd> snoozes until there is new activity,
-					<kbd>{demoKey('dash.snoozeTomorrow')}</kbd> until tomorrow,
-					<kbd>{demoKey('dash.mute')}</kbd>
-					mutes, and <kbd>{demoKey('dash.read')}</kbd> marks it unread. They stay in Hush.
-				</p>
-				<p class="note">Hush writes to GitHub only when you do.</p>
-				<ArrowLink href="/docs/peek">The peek, step by step</ArrowLink>
 			</div>
-		</div>
-	</section>
+			<div class="wrap hero-stage">
+				<HeroDemo />
+			</div>
+		</section>
 
-	<section class="config tint" aria-labelledby="config-title">
-		<div class="wrap">
-			<div class="split">
+		<section class="band tint" aria-labelledby="query-title">
+			<div class="wrap split">
 				<div class="intro">
-					<h2 id="config-title">Categories, <em>by rule or by Jev.</em></h2>
+					<h2 id="query-title">A view is a search <em>that stays live.</em></h2>
 					<p>
-						Give each item an effort and an impact, or any group of categories that you make. A
-						category takes a one-line rule, such as <code>author:dependabot*</code>, or a few words
-						that Jev, a decision model, reads to place your PRs and issues. Group a view by a
-						category, or use <code>category:</code> in a search.
+						Write a search with GitHub’s words, such as <code>review-requested:@me</code>, and add
+						Hush’s own: <code>size:&lt;100</code>, <code>-author:bots</code>, or a category. GitHub
+						runs its part, and Hush checks the rest.
 					</p>
-					<ArrowLink href="/docs/categories">How categories work</ArrowLink>
+					<p>
+						The view stays current. When GitHub sends a notification about an item, Hush reads it
+						again. Write <code>@today-14d</code> and the date moves with you.
+					</p>
+					<ArrowLink href="/docs/query-language">The query language</ArrowLink>
 				</div>
-				<RuleStage />
+				<QueryStage />
 			</div>
+		</section>
 
-			<div class="duo">
+		<section class="band" aria-labelledby="group-title">
+			<div class="wrap">
+				<div class="intro center">
+					<h2 id="group-title">Group it <em>your way.</em></h2>
+					<p>
+						Each view puts its list into sections: by your role, by where the review stands, by the
+						columns of a project board, by a category, or by sections that you write yourself. Each
+						row says whose turn it is, and work that waits too long turns amber.
+					</p>
+					<ArrowLink href="/docs/pull-requests-and-issues#group-by">How Group by works</ArrowLink>
+				</div>
+				<GroupGallery />
+			</div>
+		</section>
+
+		<section class="band tint" aria-labelledby="calm-title">
+			<div class="wrap">
+				<div class="calm">
+					<div class="calm-phone">
+						<QuietPhone {waited} />
+					</div>
+					<div class="calm-copy">
+						<h2 id="calm-title">A push for the facts <em>that you choose.</em></h2>
+						<p class="sub">
+							Turn on the facts that matter to you. A view can push its new items too. Everything
+							else stays quiet.
+						</p>
+						<ChipSet
+							label="What alerts the phone"
+							options={ALERT_CAUSES}
+							chosen={causes}
+							onchange={(next) => (causes = next)}
+						/>
+						<ul class="calm-list">
+							{#each CALM as item (item.title)}
+								<li>
+									<item.icon size={18} aria-hidden="true" />
+									<span><b>{item.title}.</b> {item.text}</span>
+								</li>
+							{/each}
+						</ul>
+						<ArrowLink href="/docs/notifications#what-alerts-you">What alerts you</ArrowLink>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section class="band" aria-labelledby="act-title">
+			<div class="wrap split reverse">
+				<PeekActions />
 				<div class="intro">
-					<h3>Shape every part.</h3>
+					<h2 id="act-title">Approve, reply, merge. <em>Without leaving.</em></h2>
 					<p>
-						Every command has a key that you can change, and every menu and swipe is yours to order.
-						Views, categories, keys, and pushes all live in one <code>settings.json</code> that you can
-						edit, export, or hand to an agent.
+						Press <kbd>{demoKey('list.peek')}</kbd> to peek at a pull request or issue: the checks, the
+						reviews, the files, and the conversation. Approve, request changes, comment with @mentions,
+						# links, and :emoji, or merge. Your draft waits if you close it.
 					</p>
-					<ArrowLink href="/docs/settings">settings.json</ArrowLink>
+					<p>
+						Not now? <kbd>{demoKey('dash.snooze')}</kbd> snoozes until there is new activity,
+						<kbd>{demoKey('dash.snoozeTomorrow')}</kbd> until tomorrow,
+						<kbd>{demoKey('dash.mute')}</kbd>
+						mutes, and <kbd>{demoKey('dash.read')}</kbd> marks it unread. They stay in Hush.
+					</p>
+					<p class="note">Hush writes to GitHub only when you do.</p>
+					<ArrowLink href="/docs/peek">The peek, step by step</ArrowLink>
 				</div>
-				<figure>
-					<KeysSwipe />
-					<figcaption>
-						<b>Your keys, your swipes.</b> On a phone, swipe a row to snooze it.
-					</figcaption>
-				</figure>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<section class="open" aria-labelledby="open-title">
-		<div class="wrap open-grid">
-			<h2 id="open-title">Open source. <em>Free while in beta.</em></h2>
-			<div class="open-copy">
-				<p>
-					The app, the server, and this site are on GitHub under AGPL‑3.0. Read what Hush does with
-					your token, or run your own copy on your own Cloudflare account. Hush has no analytics.
-					Apart from the services it runs on, only TypeSafe's Jev model reads your PRs and issues,
-					for smart decisions, and you can turn those off.
-				</p>
-				<p class="muted">{PRICING_NOTE}</p>
-				<p class="links">
-					<ArrowLink href={REPO_URL} rel="noreferrer">Read the source</ArrowLink>
-					<ArrowLink href="/privacy">Privacy</ArrowLink>
-					<ArrowLink href="/security">Security</ArrowLink>
-					<ArrowLink href="/pricing">Pricing</ArrowLink>
-				</p>
-			</div>
-		</div>
-	</section>
+		<section class="config tint" aria-labelledby="config-title">
+			<div class="wrap">
+				<div class="split">
+					<div class="intro">
+						<h2 id="config-title">Categories, <em>by rule or by Jev.</em></h2>
+						<p>
+							Give each item an effort and an impact, or any group of categories that you make. A
+							category takes a one-line rule, such as <code>author:dependabot*</code>, or a few
+							words that Jev, a decision model, reads to place your PRs and issues. Group a view by
+							a category, or use <code>category:</code> in a search.
+						</p>
+						<ArrowLink href="/docs/categories">How categories work</ArrowLink>
+					</div>
+					<RuleStage />
+				</div>
 
-	<section class="faq tint" aria-labelledby="faq-title">
-		<div class="wrap faq-grid">
-			<h2 id="faq-title">Questions</h2>
-			<div class="qs">
-				{#each FAQ as item (item.question)}
-					<details>
-						<summary>{item.question}</summary>
-						<p>{@html item.answerHtml}</p>
-					</details>
-				{/each}
+				<div class="duo">
+					<div class="shape">
+						<div class="intro">
+							<h3>Shape every part.</h3>
+							<p>
+								Every command has a key that you can change, and every menu and swipe is yours to
+								order. Views, categories, keys, and pushes all live in one <code>settings.json</code
+								> that you can edit, export, or hand to an agent.
+							</p>
+							<ArrowLink href="/docs/settings">settings.json</ArrowLink>
+						</div>
+						<KeysSwipe />
+					</div>
+					<SettingsFile />
+				</div>
 			</div>
-		</div>
-	</section>
+		</section>
 
-	<section class="final" aria-labelledby="final-title">
-		<div class="wrap center">
-			<h2 id="final-title">Start with one view. <em>Make it yours.</em></h2>
-			<div class="ctas">
-				<a class="button" href={SIGN_IN_URL}>
-					<svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB_MARK} /></svg>
-					Sign in with GitHub
-				</a>
-				<ArrowLink href="/docs/getting-started">Getting started</ArrowLink>
+		<section class="open" aria-labelledby="open-title">
+			<div class="wrap open-grid">
+				<h2 id="open-title">Open source. <em>Free while in beta.</em></h2>
+				<div class="open-copy">
+					<p>
+						The app, the server, and this site are on GitHub under AGPL‑3.0. Read what Hush does
+						with your token, or run your own copy on your own Cloudflare account. Hush has no
+						analytics. Apart from the services it runs on, only TypeSafe's Jev model reads your PRs
+						and issues, for smart decisions, and you can turn those off.
+					</p>
+					<p class="muted">{PRICING_NOTE}</p>
+					<p class="links">
+						<ArrowLink href={REPO_URL} rel="noreferrer">Read the source</ArrowLink>
+						<ArrowLink href="/privacy">Privacy</ArrowLink>
+						<ArrowLink href="/security">Security</ArrowLink>
+						<ArrowLink href="/pricing">Pricing</ArrowLink>
+					</p>
+				</div>
 			</div>
-		</div>
-	</section>
-</div>
+		</section>
+
+		<section class="faq tint" aria-labelledby="faq-title">
+			<div class="wrap faq-grid">
+				<h2 id="faq-title">Questions</h2>
+				<div class="qs">
+					{#each FAQ as item (item.question)}
+						<details>
+							<summary>{item.question}</summary>
+							<p>{@html item.answerHtml}</p>
+						</details>
+					{/each}
+				</div>
+			</div>
+		</section>
+
+		<section class="final" aria-labelledby="final-title">
+			<div class="wrap center">
+				<h2 id="final-title">Start with one view. <em>Make it yours.</em></h2>
+				<div class="ctas">
+					<a class="button" href={SIGN_IN_URL}>
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d={GITHUB_MARK} /></svg>
+						Sign in with GitHub
+					</a>
+					<ArrowLink href="/docs/getting-started">Getting started</ArrowLink>
+				</div>
+			</div>
+		</section>
+	</div>
+</Tooltip.Provider>
 
 <style>
 	.page {
@@ -263,15 +273,31 @@
 		letter-spacing: -0.04em;
 		text-wrap: balance;
 	}
-	code,
-	kbd,
 	code {
+		padding: 0.1em 0.35em;
+		border-radius: 0.3rem;
+		background: color-mix(in oklab, var(--foreground) 6%, transparent);
+		font-size: 0.85em;
+		color: var(--foreground);
 		white-space: nowrap;
 	}
 	kbd {
-		border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
-		border-bottom-width: 2px;
+		display: inline-grid;
+		place-items: center;
+		min-width: 1.5rem;
+		height: 1.5rem;
+		padding: 0 0.4rem;
+		border-radius: 0.4rem;
 		background: var(--background);
+		box-shadow:
+			inset 0 0 0 1px var(--hairline),
+			inset 0 -1px 0 0 var(--hairline);
+		font-family: inherit;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		line-height: 1;
+		color: var(--foreground);
+		vertical-align: 0.05em;
 	}
 	a:focus-visible,
 	summary:focus-visible {
@@ -444,42 +470,6 @@
 		color: var(--foreground);
 	}
 
-	.facts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.25rem;
-	}
-	.facts li {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		padding: 0.3rem 0.65rem;
-		border-radius: 999px;
-		border: 1px dashed color-mix(in oklab, var(--foreground) 18%, transparent);
-		font-size: 0.8125rem;
-		color: var(--muted-foreground);
-	}
-	.facts li.on {
-		border-style: solid;
-		border-color: color-mix(in oklab, var(--signal-review) 35%, transparent);
-		background: color-mix(in oklab, var(--signal-review) 10%, transparent);
-		color: var(--foreground);
-	}
-	.facts li.on :global(svg) {
-		color: var(--signal-review);
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	.calm h3 em {
-		font-size: 1.06em;
-	}
 	.config {
 		padding: clamp(5.5rem, 11vw, 9rem) 0 clamp(4rem, 8vw, 6rem);
 	}
@@ -489,7 +479,8 @@
 		align-items: center;
 		gap: clamp(2.5rem, 6vw, 5rem);
 	}
-	.split h2 {
+	.split h2,
+	.calm h2 {
 		font-size: clamp(2rem, 4vw, 3rem);
 	}
 	.split.reverse {
@@ -502,20 +493,9 @@
 		gap: clamp(2rem, 5vw, 4rem);
 		margin-top: clamp(4rem, 8vw, 6rem);
 	}
-	figure {
+	.shape {
 		display: grid;
-		gap: 1.25rem;
-	}
-	figcaption {
-		max-width: 30rem;
-		font-size: 0.9375rem;
-		line-height: 1.55;
-		color: var(--muted-foreground);
-		text-wrap: pretty;
-	}
-	figcaption b {
-		font-weight: 550;
-		color: var(--foreground);
+		gap: 2rem;
 	}
 
 	.tint {

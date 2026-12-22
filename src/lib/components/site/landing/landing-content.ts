@@ -3,35 +3,33 @@ import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import Timer from '@lucide/svelte/icons/timer';
 import Moon from '@lucide/svelte/icons/moon';
 import { PRICING_NOTE } from '$lib/pricing';
-import { DEFAULT_PUSH_FACTS, PUSH_FACTS, type PushFact } from '$lib/shared/push-fact-list';
+import type { PushFact } from '$lib/shared/push-fact-list';
 import { DIGEST_MINUTES } from '$lib/shared/push-policy';
 import { REPO_URL } from '$lib/site';
 import type { FaqItem } from '$lib/structured-data';
 
-const FACT_CHIP: Record<PushFact, string> = {
-	'review-requested': 'Review requested',
-	'team-review-requested': 'Team review requested',
-	mentioned: 'Mentioned',
-	replied: 'Replied',
-	approved: 'Approved',
-	'changes-requested': 'Changes requested',
-	'ci-failed': 'CI failed',
-	'ci-passed': 'CI passed',
-	assigned: 'Assigned',
-	'snooze-over': 'A snooze ends'
-};
+export type AlertCause = PushFact | 'new-item';
 
-const NEW_IN_A_VIEW = { name: 'New in a view', on: false };
-
-const pushFactChips = PUSH_FACTS.map((f) => ({
-	name: FACT_CHIP[f.id],
-	on: DEFAULT_PUSH_FACTS.includes(f.id)
-}));
-
-export const FACTS = [
-	...pushFactChips.filter((f) => f.on),
-	...pushFactChips.filter((f) => !f.on),
-	NEW_IN_A_VIEW
+export const ALERT_CAUSES: { id: AlertCause; label: string; alert: string }[] = [
+	{ id: 'mentioned', label: 'Mentioned', alert: 'You were mentioned' },
+	{ id: 'assigned', label: 'Assigned', alert: 'Assigned to you' },
+	{ id: 'snooze-over', label: 'A snooze ends', alert: 'Snooze over' },
+	{
+		id: 'changes-requested',
+		label: 'Changes requested',
+		alert: 'charlescook-ph requested changes'
+	},
+	{ id: 'review-requested', label: 'Review requested', alert: 'Review requested' },
+	{ id: 'replied', label: 'Replied', alert: 'ivanagas replied' },
+	{ id: 'approved', label: 'Approved', alert: 'Approved by natalia-amorim' },
+	{ id: 'ci-failed', label: 'CI failed', alert: 'CI failed' },
+	{ id: 'ci-passed', label: 'CI passed', alert: 'CI passed' },
+	{
+		id: 'team-review-requested',
+		label: 'Team review requested',
+		alert: 'Review requested from team-website'
+	},
+	{ id: 'new-item', label: 'New in a view', alert: 'New in Website' }
 ];
 
 export const CALM = [
