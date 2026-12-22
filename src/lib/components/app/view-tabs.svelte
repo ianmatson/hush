@@ -123,7 +123,11 @@
 					role={tab.href ? 'link' : 'button'}
 					aria-label={nameOf(tab)}
 					aria-current={tab.id === current ? 'page' : undefined}
-					class={cn(TAB_CLASS, 'max-w-48 gap-1.5', tab.id === current && 'text-foreground')}
+					class={cn(
+						TAB_CLASS,
+						'max-w-48 gap-1.5',
+						tab.id === current && 'min-w-0 shrink text-foreground'
+					)}
 					onclick={() => tab.href || onpick(tab.id)}>{@render face(tab)}</svelte:element
 				>
 			{/if}

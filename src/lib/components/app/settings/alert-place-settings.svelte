@@ -39,6 +39,9 @@
 	const channels = $derived(me.data?.settings.alertChannels);
 	const pushes = $derived(!!channels?.push && !!devices.data?.length);
 	const messages = $derived(!!channels?.slack && !!slack.data?.connection);
+	const missingHere = $derived(
+		canPushHere && !devices.data?.some(({ endpoint }) => endpoint === here?.endpoint)
+	);
 
 	const setChannel = (channel: keyof AlertChannels, on: boolean) =>
 		saveSettings({ alertChannels: { [channel]: on } });
@@ -115,7 +118,7 @@
 			)}
 		{/each}
 	</ul>
-	{#if canPushHere && !here}
+	{#if pushes && missingHere}
 		<Button variant="outline" size="sm" class="mt-2" onclick={() => changeDevices(enablePush)}
 			>Add this device</Button
 		>
@@ -138,7 +141,8 @@
 					description={PUSH[support]}
 					checked={pushes}
 					disabled={!canPushHere && !all.length}
-					children={pushes ? yourDevices : undefined}
+					open={all.length > 0}
+					children={yourDevices}
 					onsave={setPush}
 				/>
 			{/snippet}
@@ -150,6 +154,7 @@
 						label="Slack"
 						description="Direct messages from the Hush app."
 						checked={channels.slack}
+						open
 						onsave={(on) => setChannel('slack', on)}
 					>
 						<ul>

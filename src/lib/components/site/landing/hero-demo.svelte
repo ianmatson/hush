@@ -3,17 +3,16 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
-	import { commandFor, ignoreKey, keyActivatesFocusedControl } from '$lib/keys.svelte';
+	import { ghActionKeys } from '$lib/gh-action-menu';
+	import { itemKeys } from '$lib/item-keys';
+	import { ignoreKey, keyActivatesFocusedControl, runCommand } from '$lib/keys.svelte';
 	import { SLOW_MS, easeOut, rise, unlessCalm } from '$lib/motion';
-	import { GH_ACTIONS } from '$lib/shared/actions';
 	import { closedSectionLabel, keepsClosed } from '$lib/shared/closed-items';
 	import { groupByLabel, groupByOptions } from '$lib/shared/grouping';
-	import { UNTIL_NEW_ACTIVITY } from '$lib/shared/item-snooze';
 	import { VIEW_SCOPES, type KeyScope } from '$lib/shared/keymap';
 	import { sortOfView } from '$lib/shared/sorting';
 	import { DEFAULT_SWIPE } from '$lib/shared/swipe';
 	import type { DashItem, DashKind, GroupBy } from '$lib/shared/types';
-	import { untilTomorrow } from '$lib/snooze-menu';
 	import { swipeSide } from '$lib/swipe-sides';
 	import { undo } from '$lib/undo.svelte';
 	import { cn } from '$lib/utils';
@@ -130,8 +129,7 @@
 		alerting = false;
 		demo.open('mine');
 		demo.kinds = KINDS;
-		demo.showHidden = false;
-		demo.show(idOf(ALERT));
+		demo.reveal(idOf(ALERT));
 	}
 
 	function onRowClick(e: MouseEvent, { id }: DashItem) {
@@ -139,21 +137,15 @@
 		if (!demo.selection.click(e, id, order, demo.current?.id)) demo.show(id);
 	}
 
-	const COMMANDS: Record<string, () => unknown> = {
-		undo: undo.last,
+	const LIST_KEYS = {
 		'list.next': () => move(1),
 		'list.prev': () => move(-1),
 		'list.peek': () => (demo.peeking = !demo.peeking),
 		'list.select': () => demo.current && demo.selection.toggle(demo.current.id),
-		'list.escape': () => (demo.peeking ? (demo.peeking = false) : demo.selection.clear()),
+		'list.escape': () => (demo.selected.length ? demo.selection.clear() : (demo.peeking = false)),
 		'list.openGitHub': () => demo.current && openOnGitHub(demo.current),
-		'list.copy': () => demo.copyLinks(demo.targets),
+		'list.copy': () => demo.copyLinks(demo.targets.map((i) => i.id)),
 		'list.refresh': () => demo.refresh(),
-		'dash.snooze': () =>
-			demo.showHidden ? demo.unsnooze(demo.targets) : demo.snooze(demo.targets, UNTIL_NEW_ACTIVITY),
-		'dash.snoozeTomorrow': () => demo.snooze(demo.targets, untilTomorrow().choice),
-		'dash.mute': () => demo.toggleMute(demo.targets),
-		'dash.read': () => demo.toggleRead(demo.targets),
 		'dash.showSnoozed': () => (demo.showHidden = !demo.showHidden),
 		...Object.fromEntries(
 			DEMO_VIEWS.map(({ id }, n) => [`dash.view.${n + 1}`, () => demo.open(id)])
@@ -162,13 +154,12 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (!inUse || ignoreKey(e) || keyActivatesFocusedControl(e)) return;
-		const command = commandFor(e, SCOPES);
-		if (!command) return;
-		const action = demo.offered.find(({ id }) => GH_ACTIONS[id].command === command);
-		const run = action ? () => demo.run(action.id) : COMMANDS[command];
-		if (!run) return;
-		e.preventDefault();
-		run();
+		runCommand(e, SCOPES, {
+			...LIST_KEYS,
+			...itemKeys(demo.targets, demo),
+			...ghActionKeys(demo.offered, demo.run),
+			undo: undo.last
+		});
 	}
 </script>
 
@@ -218,11 +209,7 @@
 						/>
 					</div>
 				</div>
-				<BulkBar
-					items={demo.order.filter((i) => demo.selection.has(i.id))}
-					actions={demo}
-					onclear={() => demo.selection.clear()}
-				/>
+				<BulkBar items={demo.selected} actions={demo} onclear={() => demo.selection.clear()} />
 				{#if wideScreen.current}<Toasts />{/if}
 			</div>
 			{#if peekedId && wideScreen.current}

@@ -3,7 +3,11 @@ import { api } from '$lib/api';
 import { attempt } from '$lib/attempt';
 import { cachedSettings, keys, queryClient, updateCachedSettings } from '$lib/queries';
 import type { PushFact } from '$lib/shared/push-facts';
-import { validateSettings, type SettingsPatch } from '$lib/shared/settings-schema';
+import {
+	settingsOverrides,
+	validateSettings,
+	type SettingsPatch
+} from '$lib/shared/settings-schema';
 import type { Settings } from '$lib/shared/types';
 import { undoable } from '$lib/undo.svelte';
 import {
@@ -56,20 +60,26 @@ export async function applySettings(patch: SettingsPatch, replace = false): Prom
 	if (patch.dash || replace) void queryClient.invalidateQueries({ queryKey: keys.items });
 }
 
-export const saveSettings = (patch: SettingsPatch, successToast?: string, replace = false) =>
-	attempt(() => applySettings(patch, replace), successToast);
+const earlierValues = (settings: Settings, patch: SettingsPatch): SettingsPatch =>
+	Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key as keyof Settings]]));
 
-export async function resetSettings(defaults: Partial<Settings>, message: string): Promise<void> {
+export async function saveSettings(
+	patch: SettingsPatch,
+	message?: string,
+	replace = false
+): Promise<boolean> {
 	const settings = cachedSettings();
-	if (!settings) return;
-	const before = Object.fromEntries(
-		Object.keys(defaults).map((key) => [key, settings[key as keyof Settings]])
-	);
-	if (await saveSettings(defaults))
-		toast(
-			message,
-			undoable(() => saveSettings(before))
-		);
+	if (!settings) return false;
+	const before = replace ? settingsOverrides(settings) : earlierValues(settings, patch);
+	const saving = applySettings(patch, replace);
+	const step = undoable(async () => {
+		if (!(await attempt(() => applySettings(before, replace)))) return;
+		const redo = () => saveSettings(patch, message, replace);
+		toast('Undone', { description: message, action: { label: 'Redo', onClick: redo } });
+	}, saving);
+	const saved = await attempt(() => saving);
+	if (saved && message) toast.success(message, step);
+	return saved;
 }
 
 export function togglePushFact(fact: PushFact, on: boolean, message?: string): Promise<boolean> {

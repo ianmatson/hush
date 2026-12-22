@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { SETTINGS_PAGES } from '$lib/shared/settings-schema';
-	import { commandFor } from '$lib/keys.svelte';
+	import { runCommand } from '$lib/keys.svelte';
 	import { shortcutGroups } from '$lib/shortcuts';
 	import { ui } from '$lib/ui.svelte';
 	import Keys from './keys.svelte';
@@ -17,7 +17,7 @@
 			e.preventDefault();
 			scroller?.focus();
 		}}
-		onkeydown={(e) => commandFor(e, ['global']) === 'help' && close()}
+		onkeydown={(e) => runCommand(e, ['global'], { help: close })}
 	>
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>

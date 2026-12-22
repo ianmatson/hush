@@ -7,7 +7,7 @@
 	import { toast } from 'svelte-sonner';
 	import { withProgress } from '$lib/progress-toast';
 	import { api } from '$lib/api';
-	import { commandFor, ignoreKey } from '$lib/keys.svelte';
+	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
 		keys,
@@ -25,7 +25,6 @@
 		PULL_FILES_PER_PAGE,
 		buildFileTree,
 		commentTarget,
-		parsePatch,
 		selectedNewText,
 		type CommentTarget,
 		comparesOnlyNewCommits,
@@ -36,7 +35,9 @@
 		rangeSinceReview,
 		threadElementId,
 		threadsByPath,
+		type DiffHunk,
 		type DiffLineTarget,
+		type LineRange,
 		type ReviewRange,
 		type PullFile,
 		type ReviewThread,
@@ -49,6 +50,7 @@
 		threadOfReviewComment,
 		type GitHubDiffAnchor
 	} from '$lib/shared/in-app-links';
+	import { subjectKey } from '$lib/shared/subject';
 	import { counted } from '$lib/shared/text';
 	import { keepInPlace } from '$lib/scroll-anchor';
 	import { wideScreen } from '$lib/viewport';
@@ -215,20 +217,16 @@
 	const pendingReview = $derived(threadsQ.data?.pendingReview ?? null);
 	const commentingAllowed = $derived(canComment && !showingSinceReview && !!head);
 
-	type Selection = { file: string; hunk: number; from: number; to: number };
-	let selection = $state<Selection | null>(null);
-	function selectLine(file: PullFile, hunk: number, at: number, extend: boolean) {
-		selection =
-			extend && selection?.file === file.filename && selection.hunk === hunk
-				? { ...selection, to: at }
-				: { file: file.filename, hunk, from: at, to: at };
-	}
+	type Selection = LineRange & { file: PullFile };
+	let selection = $state.raw<Selection | null>(null);
+	const sameDiff = (a: PullFile, b: PullFile) => a.filename === b.filename && a.patch === b.patch;
+	const selectionIn = (file: PullFile) =>
+		commentingAllowed && selection && sameDiff(selection.file, file) ? selection : null;
 
-	function selectionDetails(file: PullFile, chosen: Selection) {
-		const hunk = parsePatch(file.patch ?? '')[chosen.hunk];
-		if (!hunk) return null;
-		const target = commentTarget(file.filename, hunk, chosen.from, chosen.to);
-		if (!target) return null;
+	function selectionDetails(file: PullFile, hunk: DiffHunk, { from, to }: LineRange) {
+		const target = commentTarget(file.filename, hunk, from, to);
+		const firstPicked = commentTarget(file.filename, hunk, from, from);
+		if (!target || !firstPicked) return null;
 		const lines = target.startLine
 			? `lines ${target.startLine}–${target.line}`
 			: `line ${target.line}`;
@@ -236,8 +234,8 @@
 		return {
 			target,
 			label: `${file.filename}, ${lines}${side}`,
-			selectedText: selectedNewText(hunk, chosen.from, chosen.to),
-			draftKey: `${repo}#${number}:${file.filename}:${target.side}:${target.startLine ?? target.line}-${target.line}`
+			selectedText: selectedNewText(hunk, from, to),
+			draftKey: `${subjectKey(repo, number)}:${file.filename}:${firstPicked.side}:${firstPicked.line}`
 		};
 	}
 
@@ -341,7 +339,7 @@
 	}
 
 	const keepsMounted = (filename: string) =>
-		pinnedFiles.has(filename) || selection?.file === filename;
+		pinnedFiles.has(filename) || selection?.file.filename === filename;
 
 	const fileObserver =
 		typeof IntersectionObserver === 'function'
@@ -586,9 +584,8 @@
 	});
 
 	function onKey(e: KeyboardEvent) {
-		if (ignoreKey(e)) return;
-		const cmd = commandFor(e, ['page']);
-		const run: Record<string, () => void> = {
+		if (ignoreKey(e) || !files.length) return;
+		runCommand(e, ['page'], {
 			'page.nextFile': () => reveal(Math.min(cursor + 1, files.length - 1)),
 			'page.prevFile': () => reveal(Math.max(cursor - 1, 0)),
 			'page.foldFile': () => toggle(currentFile),
@@ -598,11 +595,7 @@
 				void toggleViewed(currentFile);
 				if (next < files.length) void reveal(next);
 			}
-		};
-		const fn = cmd ? run[cmd] : undefined;
-		if (!fn || !files.length) return;
-		e.preventDefault();
-		fn();
+		});
 	}
 </script>
 
@@ -759,11 +752,11 @@
 							{split}
 							threads={fileThreads(file)}
 							onthreadschanged={refreshThreads}
-							selection={selection?.file === file.filename ? selection : null}
+							selection={selectionIn(file)}
 							targetLine={targetLine?.filename === file.filename ? targetLine.line : null}
 							{targetThread}
 							canComment={commentingAllowed}
-							onselect={(hunk, at, extend) => selectLine(file, hunk, at, extend)}
+							onselect={(lines) => (selection = { file, ...lines })}
 							ontoggle={() => {
 								cursor = i;
 								toggle(file);
@@ -773,8 +766,8 @@
 								void toggleViewed(file);
 							}}
 						>
-							{#snippet composer()}
-								{@const details = selection && selectionDetails(file, selection)}
+							{#snippet composer(lines, hunk)}
+								{@const details = selectionDetails(file, hunk, lines)}
 								{#if details}
 									{#key details.draftKey}
 										<LineCommentBox

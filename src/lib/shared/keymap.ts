@@ -1,6 +1,6 @@
 /**
  * Every keyboard shortcut in Hush, in one table. Handlers ask "which command is this key?"
- * (commandFor in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Shortcuts
+ * (runCommand in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Shortcuts
  * read the keys from here. Your changes are the `keys` setting: for each command id,
  * the keys that replace its defaults ([] turns it off).
  *
@@ -17,6 +17,7 @@ export interface KeyCommand {
 	label: string;
 	scope: KeyScope;
 	keys: string[];
+	repeats?: true;
 }
 
 export const SCOPE_LABEL: Record<KeyScope, string> = {
@@ -48,8 +49,8 @@ export const COMMANDS: KeyCommand[] = [
 	{ id: 'undo', label: 'Undo the last action', scope: 'global', keys: ['Mod+z'] },
 	{ id: 'help', label: 'Keyboard shortcuts', scope: 'global', keys: ['?'] },
 
-	{ id: 'list.next', label: 'Next', scope: 'list', keys: ['j', 'ArrowDown'] },
-	{ id: 'list.prev', label: 'Previous', scope: 'list', keys: ['k', 'ArrowUp'] },
+	{ id: 'list.next', label: 'Next', scope: 'list', keys: ['j', 'ArrowDown'], repeats: true },
+	{ id: 'list.prev', label: 'Previous', scope: 'list', keys: ['k', 'ArrowUp'], repeats: true },
 	{ id: 'list.peek', label: 'Open or close the peek', scope: 'list', keys: ['Space'] },
 	{
 		id: 'list.open',
@@ -58,8 +59,20 @@ export const COMMANDS: KeyCommand[] = [
 		keys: ['o', 'Enter']
 	},
 	{ id: 'list.select', label: 'Select or deselect', scope: 'list', keys: ['x'] },
-	{ id: 'list.extendNext', label: 'Extend the selection down', scope: 'list', keys: ['Shift+j'] },
-	{ id: 'list.extendPrev', label: 'Extend the selection up', scope: 'list', keys: ['Shift+k'] },
+	{
+		id: 'list.extendNext',
+		label: 'Extend the selection down',
+		scope: 'list',
+		keys: ['Shift+j'],
+		repeats: true
+	},
+	{
+		id: 'list.extendPrev',
+		label: 'Extend the selection up',
+		scope: 'list',
+		keys: ['Shift+k'],
+		repeats: true
+	},
 	{ id: 'list.selectAll', label: 'Select all', scope: 'list', keys: ['Mod+a'] },
 	{ id: 'dash.showSnoozed', label: 'Show snoozed and muted items', scope: 'list', keys: ['h'] },
 	{ id: 'dash.kind', label: 'Pull requests or issues', scope: 'list', keys: ['t'] },
@@ -102,8 +115,8 @@ export const COMMANDS: KeyCommand[] = [
 
 	{ id: 'page.conversation', label: 'Conversation tab', scope: 'page', keys: ['1'] },
 	{ id: 'page.files', label: 'Files tab', scope: 'page', keys: ['2'] },
-	{ id: 'page.nextFile', label: 'Files: next file', scope: 'page', keys: ['n'] },
-	{ id: 'page.prevFile', label: 'Files: previous file', scope: 'page', keys: ['p'] },
+	{ id: 'page.nextFile', label: 'Files: next file', scope: 'page', keys: ['n'], repeats: true },
+	{ id: 'page.prevFile', label: 'Files: previous file', scope: 'page', keys: ['p'], repeats: true },
 	{ id: 'page.foldFile', label: 'Files: fold or unfold the file', scope: 'page', keys: ['z'] },
 	{
 		id: 'page.viewFile',

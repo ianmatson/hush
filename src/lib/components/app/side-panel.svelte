@@ -52,7 +52,14 @@
 		<PanelFrame {...content} />
 	</aside>
 {:else}
-	<Sheet {open} {title} onclose={content.onclose} {onclosecomplete} class="h-[88dvh]">
+	<Sheet
+		{open}
+		{title}
+		sharesKeys={!!content.closeCommand}
+		onclose={content.onclose}
+		{onclosecomplete}
+		class="h-[88dvh]"
+	>
 		<PanelFrame {...content} />
 	</Sheet>
 {/if}

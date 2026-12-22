@@ -21,6 +21,7 @@ export interface PrRefs {
 }
 
 export interface MergeRefs extends PrRefs {
+	headOid: string;
 	headRepo: string | null;
 	repoDeletesHeadBranches: boolean;
 }
@@ -45,13 +46,14 @@ export async function readPrRefs(token: string, repo: string, number: number): P
 			deleteBranchOnMerge: boolean;
 			pullRequest: {
 				headRefName: string;
+				headRefOid: string;
 				baseRefName: string;
 				headRepository: { nameWithOwner: string } | null;
 			} | null;
 		} | null;
 	}>(
 		token,
-		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName baseRefName headRepository { nameWithOwner } } } }',
+		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }',
 		{ o: owner, r: name, n: number }
 	);
 	const pr = data.repository?.pullRequest;
@@ -61,6 +63,7 @@ export async function readPrRefs(token: string, repo: string, number: number): P
 		head: pr.headRefName,
 		base: pr.baseRefName,
 		defaultBranch: data.repository?.defaultBranchRef?.name ?? '',
+		headOid: pr.headRefOid,
 		headRepo: pr.headRepository?.nameWithOwner ?? null,
 		repoDeletesHeadBranches: !!data.repository?.deleteBranchOnMerge
 	};

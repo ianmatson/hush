@@ -3,7 +3,7 @@ title: Appearance and menus
 description: The theme, how your lists look, the counts on the browser tab, the right-click menu, and the swipes.
 ---
 
-Hush saves each of these at once. When you reset something, the message has **Undo**.
+Hush saves each of these at once. {{key:undo}} takes back your last change.
 
 ## Theme
 

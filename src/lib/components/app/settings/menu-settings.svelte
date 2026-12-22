@@ -4,7 +4,7 @@
 	import { keysOf } from '$lib/keys.svelte';
 	import { MENU_ICONS } from '$lib/menu-icons';
 	import { meQuery } from '$lib/queries';
-	import { resetSettings, saveSettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import { DEFAULT_MENUS, MENU_ITEMS, SEP, tidySeparators } from '$lib/shared/menus';
 	import { MENU_ITEM, MENU_SEPARATOR, MENU_SHORTCUT } from '$lib/components/ui/menu-styles';
 	import IconButton from '$lib/components/app/icon-button.svelte';
@@ -94,7 +94,7 @@
 	{#snippet action()}
 		<ResetButton
 			changed={!same(saved, DEFAULT_MENUS.dash)}
-			onreset={() => resetSettings({ menus: DEFAULT_MENUS }, 'The menu is the default again')}
+			onreset={() => saveSettings({ menus: DEFAULT_MENUS }, 'The menu is the default again')}
 		/>
 	{/snippet}
 	<div class="flex justify-center bg-muted/60 px-4 py-6">

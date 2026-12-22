@@ -2,7 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { meQuery } from '$lib/queries';
 	import { PREVIEW_MARKS, previewItem } from '$lib/row-preview';
-	import { resetSettings, saveSettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import { DEFAULT_OPEN_ITEMS, OPEN_ITEMS } from '$lib/shared/open-items';
 	import {
 		DEFAULT_ROW_LAYOUT,
@@ -44,8 +44,11 @@
 	);
 
 	function showParts(shown: string[]) {
+		const unchanged = (id: string) => shown.includes(id) === shownParts.includes(id);
 		const hiddenOn = (kind: DashKind) =>
-			ROW_PARTS[kind].map((part) => part.id).filter((id) => !shown.includes(id));
+			ROW_PARTS[kind]
+				.map((part) => part.id)
+				.filter((id) => (unchanged(id) ? rows[kind].includes(id) : !shown.includes(id)));
 		return saveSettings({ rows: { pr: hiddenOn('pr'), issue: hiddenOn('issue') } });
 	}
 </script>
@@ -58,7 +61,7 @@
 	{#snippet action()}
 		<ResetButton
 			{changed}
-			onreset={() => resetSettings(DEFAULTS, 'Your lists have the default look')}
+			onreset={() => saveSettings(DEFAULTS, 'Your lists have the default look')}
 		/>
 	{/snippet}
 

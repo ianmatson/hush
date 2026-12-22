@@ -5,6 +5,7 @@ import {
 	ME,
 	parseExpr,
 	parseNumberSpec,
+	parseQuery,
 	parseRangeOrBound,
 	parseRelativeDay,
 	parseTerm,
@@ -236,16 +237,37 @@ function writeCondition(c: Condition): string {
 	return `${not}${c.word}:${values.map(quote).join(',')}`;
 }
 
-const join = (parts: string[], mode: MatchMode) => parts.join(mode === 'all' ? ' ' : ' OR ');
+interface Clause {
+	text: string;
+	fields: string[];
+}
 
-export function writeConditions({ mode, items }: Conditions): string {
-	const parts = items.flatMap((item) => {
-		if (!isGroup(item)) return isComplete(item) ? [writeCondition(item)] : [];
-		const inner = item.conditions.filter(isComplete).map(writeCondition);
-		if (!inner.length) return [];
-		return [inner.length === 1 ? inner[0] : `(${join(inner, item.mode)})`];
+function clauseOf(c: Condition): Clause {
+	const text = writeCondition(c);
+	if (c.negate || c.word === TEXT_WORD) return { text, fields: [] };
+	return { text, fields: c.word === IS_WORD ? Object.keys(parseQuery(text).when) : [c.word] };
+}
+
+function joinClauses(clauses: Clause[], mode: MatchMode, place: QueryPlace): string {
+	if (mode === 'any') return clauses.map(({ text }) => text).join(' OR ');
+	const written = new Set<string>();
+	return clauses
+		.map(({ text, fields }) => {
+			const wouldMeanEither = place !== 'search' && fields.some((field) => written.has(field));
+			for (const field of fields) written.add(field);
+			return wouldMeanEither ? `(${text})` : text;
+		})
+		.join(' ');
+}
+
+export function writeConditions({ mode, items }: Conditions, place: QueryPlace = 'rule'): string {
+	const clauses = items.flatMap((item): Clause[] => {
+		if (!isGroup(item)) return isComplete(item) ? [clauseOf(item)] : [];
+		const inner = item.conditions.filter(isComplete).map(clauseOf);
+		if (inner.length < 2) return inner;
+		return [{ text: `(${joinClauses(inner, item.mode, place)})`, fields: [] }];
 	});
-	return join(parts, mode);
+	return joinClauses(clauses, mode, place);
 }
 
 function conditionsOfText(text: string, negate: boolean): Condition[] {

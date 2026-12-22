@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { keyActivatesFocusedControl } from './keys.svelte';
+import { keyActivatesFocusedControl, runCommand } from './keys.svelte';
 
 class FakeElement {
 	constructor(private readonly selectorItMatches: string | null) {}
@@ -41,5 +41,35 @@ describe('keyActivatesFocusedControl', () => {
 	it('keeps other shortcuts on a focused control', () => {
 		expect(keyActivatesFocusedControl(pressOn('j', new FakeElement('button')))).toBe(false);
 		expect(keyActivatesFocusedControl(pressOn('e', new FakeElement('a[href]')))).toBe(false);
+	});
+});
+
+describe('runCommand', () => {
+	const press = (key: string, handlers: Record<string, () => unknown>, extra = {}) => {
+		const preventDefault = vi.fn();
+		const e = { key, preventDefault, ...extra } as unknown as KeyboardEvent;
+		runCommand(e, ['global', 'list', 'item'], handlers);
+		return preventDefault;
+	};
+
+	it('runs the command of the key and keeps the key from the browser', () => {
+		const mute = vi.fn();
+		expect(press('m', { 'dash.mute': mute })).toHaveBeenCalled();
+		expect(mute).toHaveBeenCalledOnce();
+	});
+
+	it('leaves a key without a handler to the browser', () => {
+		expect(press('z', {}, { metaKey: true })).not.toHaveBeenCalled();
+		expect(press('m', { 'list.next': vi.fn() })).not.toHaveBeenCalled();
+	});
+
+	it('repeats only the commands that move', () => {
+		const held = { repeat: true };
+		const next = vi.fn();
+		const mute = vi.fn();
+		press('j', { 'list.next': next }, held);
+		expect(next).toHaveBeenCalledOnce();
+		expect(press('m', { 'dash.mute': mute }, held)).toHaveBeenCalled();
+		expect(mute).not.toHaveBeenCalled();
 	});
 });

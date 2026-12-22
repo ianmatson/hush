@@ -2,6 +2,7 @@
 	import { RadioGroup } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { createTabCounts } from '$lib/tab-counts.svelte';
+	import { tabPrefs } from '$lib/tab-prefs.svelte';
 	import {
 		DEFAULT_PREFS,
 		DOT_COLORS,
@@ -9,15 +10,11 @@
 		SOURCES,
 		TITLE_COUNTS,
 		faviconHref,
-		loadPrefs,
-		savePrefs,
 		tabStatusOf,
 		total,
 		type Counts,
-		type DotColor,
-		type TabStatusPrefs
+		type DotColor
 	} from '$lib/tab-status';
-	import { undoable } from '$lib/undo.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import ChipSet from './chip-set.svelte';
 	import ResetButton from './reset-button.svelte';
@@ -27,25 +24,14 @@
 
 	const EXAMPLE: Counts = { alerts: 2, unread: 5, prYou: 3, prTeam: 4, issueYou: 1 };
 
-	let prefs = $state.raw(loadPrefs());
+	const prefs = $derived(tabPrefs.current);
+	const { change } = tabPrefs;
 	const tabCounts = createTabCounts();
 	const counts = $derived(tabCounts.current);
 	const preview = $derived(tabStatusOf(total(counts, prefs.count) ? counts : EXAMPLE, prefs));
 	const changed = $derived(JSON.stringify(prefs) !== JSON.stringify(DEFAULT_PREFS));
 
-	function change(next: Partial<TabStatusPrefs>) {
-		prefs = { ...prefs, ...next };
-		savePrefs(prefs);
-	}
-
-	function reset() {
-		const before = prefs;
-		change(DEFAULT_PREFS);
-		toast(
-			'The browser tab has the default look',
-			undoable(() => change(before))
-		);
-	}
+	const reset = () => toast.success('The browser tab has the default look', change(DEFAULT_PREFS));
 </script>
 
 <SettingsSection
@@ -117,6 +103,6 @@
 		label="On the app icon"
 		description="When Hush is on your Home Screen or in your dock."
 		checked={prefs.badge}
-		onsave={(badge) => change({ badge })}
+		onsave={(badge) => void change({ badge })}
 	/>
 </SettingsSection>

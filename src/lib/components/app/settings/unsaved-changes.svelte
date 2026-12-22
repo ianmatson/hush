@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandFor, keysOf } from '$lib/keys.svelte';
+	import { keysOf, runCommand } from '$lib/keys.svelte';
 	import type { SettingsDraftControls } from '$lib/settings-draft.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import Dock from '$lib/components/app/dock.svelte';
@@ -8,11 +8,8 @@
 
 	const ready = $derived(draft.dirty && !draft.saving && !error);
 
-	function saveWithKey(e: KeyboardEvent) {
-		if (commandFor(e, ['editor']) !== 'editor.save') return;
-		e.preventDefault();
-		if (ready) void draft.save();
-	}
+	const saveWithKey = (e: KeyboardEvent) =>
+		runCommand(e, ['editor'], { 'editor.save': () => ready && draft.save() });
 </script>
 
 <svelte:window onkeydown={saveWithKey} />

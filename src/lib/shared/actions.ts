@@ -38,6 +38,7 @@ export interface GhActionInfo {
 	/** The action that takes it back from the toast. */
 	undo?: GhActionId;
 	endsItem?: boolean;
+	makes?: Partial<Pick<PeekDTO, 'state' | 'draft'>>;
 }
 
 export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
@@ -85,7 +86,8 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		done: 'Merged',
 		command: 'peek.merge',
 		confirm: true,
-		endsItem: true
+		endsItem: true,
+		makes: { state: 'merged' }
 	},
 	auto_merge: {
 		label: 'Enable auto-merge',
@@ -119,7 +121,8 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		pending: 'Marking ready for review…',
 		done: 'Ready for review',
 		command: 'peek.draftReady',
-		undo: 'draft'
+		undo: 'draft',
+		makes: { draft: false }
 	},
 	draft: {
 		label: 'Convert to draft',
@@ -127,7 +130,8 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		pending: 'Converting to draft…',
 		done: 'Converted to draft',
 		command: 'peek.draftReady',
-		undo: 'ready'
+		undo: 'ready',
+		makes: { draft: true }
 	},
 	close: {
 		label: 'Close',
@@ -136,7 +140,8 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		done: 'Closed',
 		command: 'peek.closeReopen',
 		undo: 'reopen',
-		endsItem: true
+		endsItem: true,
+		makes: { state: 'closed' }
 	},
 	reopen: {
 		label: 'Reopen',
@@ -144,7 +149,8 @@ export const GH_ACTIONS: Record<GhActionId, GhActionInfo> = {
 		pending: 'Reopening…',
 		done: 'Reopened',
 		command: 'peek.closeReopen',
-		undo: 'close'
+		undo: 'close',
+		makes: { state: 'open' }
 	}
 };
 

@@ -2,7 +2,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 import { copyLinks } from '$lib/copy-links';
 import { ghActionRunner } from '$lib/gh-action-menu';
-import { willMute, willRead, type ItemActions } from '$lib/item-toggles';
+import { willMute, type ItemActions } from '$lib/item-toggles';
 import { progressToast } from '$lib/progress-toast';
 import { Selection } from '$lib/selection.svelte';
 import { GH_ACTIONS, ghActions, type ComposeIntent, type GhActionId } from '$lib/shared/actions';
@@ -79,6 +79,7 @@ export class Demo implements ItemActions {
 		)
 	);
 	readonly current = $derived(this.order.at(this.place) ?? null);
+	readonly selected = $derived(this.order.filter((i) => this.selection.has(i.id)));
 	readonly peek = $derived.by(() => {
 		const id = this.current?.id;
 		const subject = this.#subjects.find((s) => idOf(s) === id);
@@ -104,10 +105,7 @@ export class Demo implements ItemActions {
 	}
 
 	get targets() {
-		return this.selection.targets(
-			this.order.map((i) => i.id),
-			this.current?.id
-		);
+		return this.selected.length || !this.current ? this.selected : [this.current];
 	}
 
 	async refresh() {
@@ -136,6 +134,12 @@ export class Demo implements ItemActions {
 		this.peeking = true;
 	}
 
+	reveal(id: string) {
+		this.showHidden = !!this.items.find((i) => i.id === id)?.dismissed;
+		this.folded.clear();
+		this.show(id);
+	}
+
 	move(step: number) {
 		const last = this.order.length - 1;
 		const next = this.order[Math.min(last, Math.max(0, this.place + step))];
@@ -144,10 +148,6 @@ export class Demo implements ItemActions {
 
 	setRead(ids: string[], read: boolean) {
 		this.#change(ids, (s) => ({ ...s, unread: !read, changes: read ? [] : s.changes }));
-	}
-
-	toggleRead(ids: string[]) {
-		this.setRead(ids, willRead(this.#found(ids)));
 	}
 
 	snooze(ids: string[], snooze: SnoozeChoice) {
@@ -174,16 +174,22 @@ export class Demo implements ItemActions {
 		return true;
 	}
 
-	async send(action: GhActionId, id = this.current!.id, text = '') {
-		if (this.running) return;
-		const { pending, done, undo } = GH_ACTIONS[action];
-		const progress = progressToast(pending, { description: id });
+	send(action: GhActionId, id = this.current!.id, text = '') {
+		const { undo } = GH_ACTIONS[action];
+		return this.#perform(action, id, text, undo && (() => this.#perform(undo, id)));
+	}
+
+	async #perform(action: GhActionId, id: string, text = '', takeBack?: () => unknown) {
+		const { pending, done } = GH_ACTIONS[action];
+		const answer = this.#wait(GITHUB_ANSWERS_MS);
+		const step = takeBack && undoable(takeBack, answer);
+		const progress = progressToast(pending, { description: id, id: step?.id });
 		this.running = action;
 		this.selectedId = id;
-		await this.#wait(GITHUB_ANSWERS_MS);
+		await answer;
 		this.running = null;
 		this.#change([id], (s) => play(action)(s, text));
-		progress.success(done, undo && (() => this.send(undo, id)));
+		progress.success(done, step);
 		if (action === 'rerun') void this.#finishChecks(id);
 	}
 
@@ -218,7 +224,7 @@ export class Demo implements ItemActions {
 		const stays = (i: { id: string }) => !ids.includes(i.id);
 		const next = this.order.slice(this.place).find(stays) ?? this.order.findLast(stays);
 		this.#change(ids, (s) => ({ ...s, aside }));
-		this.selection.clear();
+		this.selection.drop(ids);
 		this.selectedId = next?.id ?? null;
 		toast(done, {
 			description: rows.length === 1 ? rows[0].title : counted(rows.length, 'item'),

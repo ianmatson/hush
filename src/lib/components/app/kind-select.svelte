@@ -14,7 +14,7 @@
 	}: {
 		kinds: DashKind[];
 		shown: DashKind[];
-		count: (kind: DashKind) => number;
+		count?: (kind: DashKind) => number;
 		onchange: (shown: DashKind[]) => void;
 	} = $props();
 
@@ -24,7 +24,7 @@
 	};
 	const showsAll = $derived(shown.length === kinds.length);
 	const trigger = $derived(showsAll ? { label: 'All', icon: Layers } : CHOICES[shown[0]]);
-	const total = $derived(shown.reduce((n, k) => n + count(k), 0));
+	const total = $derived(count && shown.reduce((n, k) => n + count(k), 0));
 
 	function toggle(kind: DashKind) {
 		const on = shown.includes(kind);
@@ -43,7 +43,7 @@
 					label={trigger.label}
 					count={total}
 					active={!showsAll}
-					aria-label="Show: {trigger.label}, {total}"
+					aria-label="Show: {trigger.label}{total === undefined ? '' : `, ${total}`}"
 				/>
 			{/snippet}
 		</DropdownMenu.Trigger>
@@ -59,7 +59,7 @@
 				>
 					<choice.icon />
 					<span class="flex-1">{choice.label}</span>
-					<span class="text-xs text-muted-foreground tabular-nums">{count(kind)}</span>
+					<span class="text-xs text-muted-foreground tabular-nums">{count?.(kind)}</span>
 				</DropdownMenu.CheckboxItem>
 			{/each}
 		</DropdownMenu.Content>

@@ -33,6 +33,8 @@ export interface LatestReview {
 
 export type Mergeable = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
 
+export type ReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED';
+
 /** Extra facts about a thread's subject, fetched from GraphQL. */
 export interface Enrichment {
 	kind: DashKind;
@@ -40,7 +42,7 @@ export interface Enrichment {
 	draft?: boolean;
 	author?: string;
 	authorIsBot?: boolean;
-	reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+	reviewDecision?: ReviewDecision | null;
 	ci?: CiState | null;
 	labels?: string[];
 	additions?: number;
@@ -506,7 +508,7 @@ export interface PeekDTO {
 		files: number;
 		/** Review threads nobody resolved (up to 50). */
 		openThreads: number;
-		reviewDecision: string | null;
+		reviewDecision: ReviewDecision | null;
 		mergeable: string | null;
 		/** The latest review from each person who approved or asked for changes. */
 		reviews: { who: PeekPerson; state: string }[];

@@ -111,7 +111,7 @@ describe('undo', () => {
 		queryClient.setQueryData(keys.items, { rows } as unknown as ItemsResponse);
 
 	beforeEach(() => {
-		while (undo.possible) undo.last();
+		while (undo.last) undo.last();
 		queryClient.clear();
 		for (const call of Object.values(api)) vi.mocked(call).mockReset().mockImplementation(accepted);
 	});
@@ -121,20 +121,20 @@ describe('undo', () => {
 		await snoozeItems(['a'], {});
 		await toggleMuteItems(['b']);
 
-		expect(undo.last()).toBe(true);
+		undo.last?.();
 		await vi.waitFor(() => expect(cachedItem('b')).toEqual(item('b')));
 		expect(cachedItem('a')).toMatchObject({ dismissed: true });
 
-		undo.last();
+		undo.last?.();
 		await vi.waitFor(() => expect(cachedItem('a')).toEqual(item('a')));
-		expect(undo.last()).toBe(false);
+		expect(undo.last).toBeUndefined();
 	});
 
 	it('takes back a change that showed no toast', async () => {
 		show(item('a'));
 		await setItemsRead(['a'], true);
 		expect(cachedItem('a')).toMatchObject({ unread: false });
-		undo.last();
+		undo.last?.();
 		await vi.waitFor(() => expect(cachedItem('a')).toMatchObject({ unread: true }));
 	});
 
@@ -145,7 +145,7 @@ describe('undo', () => {
 			item('muted', { dismissed: true, muted: true })
 		);
 		await unsnoozeItems(['snoozed', 'muted']);
-		undo.last();
+		undo.last?.();
 		await vi.waitFor(() =>
 			expect(cachedItem('snoozed')).toMatchObject({ dismissed: true, snooze: untilReview })
 		);
@@ -169,17 +169,53 @@ describe('undo', () => {
 		await pinItems(['a', 'b'], { group: 'effort', category: 'low' }, [effort]);
 		expect(cachedItem('b')).toMatchObject({ categories: ['low'], pinnedCategories: ['low'] });
 
-		undo.last();
+		undo.last?.();
 		await vi.waitFor(() => expect(cachedItem('b')).toMatchObject({ categories: ['high'] }));
 		expect(api.pinItems).toHaveBeenCalledWith(['node-a'], { group: 'effort', category: null });
 		expect(api.pinItems).toHaveBeenCalledWith(['node-b'], { group: 'effort', category: 'high' });
+	});
+
+	it('waits for the answer to an action before it takes it back', async () => {
+		show(item('a'));
+		let answer: () => void = () => {};
+		vi.mocked(api.snoozeItems).mockImplementation(
+			() => new Promise((resolve) => (answer = () => resolve(undefined as never)))
+		);
+		const snoozing = snoozeItems(['a'], {});
+		await vi.waitFor(() => expect(api.snoozeItems).toHaveBeenCalled());
+		undo.last?.();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(api.unsnoozeItems).not.toHaveBeenCalled();
+
+		answer();
+		await snoozing;
+		await vi.waitFor(() => expect(cachedItem('a')).toEqual(item('a')));
+		expect(api.unsnoozeItems).toHaveBeenCalledWith(['node-a']);
+	});
+
+	it('leaves the item as it is on the server when the undo is refused', async () => {
+		show(item('a'));
+		await snoozeItems(['a'], {});
+		vi.mocked(api.unsnoozeItems).mockImplementation(failing);
+		undo.last?.();
+		await vi.waitFor(() => expect(api.unsnoozeItems).toHaveBeenCalled());
+		await vi.waitFor(() => expect(cachedItem('a')).toMatchObject({ dismissed: true }));
+		expect(undo.last).toBeUndefined();
+	});
+
+	it('sends many items in parts that the server accepts', async () => {
+		const many = Array.from({ length: 120 }, (_, n) => item(`i${n}`));
+		show(...many);
+		await toggleMuteItems(many.map((i) => i.id));
+		const sizes = vi.mocked(api.muteItems).mock.calls.map(([ids]) => ids.length);
+		expect(sizes).toEqual([50, 50, 20]);
 	});
 
 	it('has nothing to take back when the server refused the action', async () => {
 		show(item('a'));
 		vi.mocked(api.snoozeItems).mockImplementation(failing);
 		await snoozeItems(['a'], {});
-		expect(undo.last()).toBe(false);
+		expect(undo.last).toBeUndefined();
 	});
 });
 

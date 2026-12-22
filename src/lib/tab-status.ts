@@ -61,11 +61,8 @@ export function loadPrefs(): TabStatusPrefs {
 	}
 }
 
-export function savePrefs(prefs: TabStatusPrefs) {
+export const savePrefs = (prefs: TabStatusPrefs) =>
 	localStorage.setItem(TAB_STATUS_KEY, JSON.stringify(prefs));
-	// Let the live component in this tab pick up the change.
-	window.dispatchEvent(new CustomEvent(TAB_STATUS_KEY));
-}
 
 export const total = (counts: Counts, sources: CountSource[]) =>
 	sources.reduce((sum, source) => sum + counts[source], 0);

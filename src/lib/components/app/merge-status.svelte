@@ -3,8 +3,9 @@
 	import { verdictOf } from '$lib/review-state';
 	import { ciWord } from '$lib/shared/ci';
 	import { profileUrl, teamUrl } from '$lib/shared/github-links';
+	import { reviewDecisionOf } from '$lib/shared/subject';
 	import { counted } from '$lib/shared/text';
-	import type { CheckState, PeekDTO, RequestedReviewer } from '$lib/shared/types';
+	import type { CheckState, PeekDTO, RequestedReviewer, ReviewDecision } from '$lib/shared/types';
 	import { TONE_TEXT, type Tone } from '$lib/tones';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
@@ -59,7 +60,7 @@
 		success: { icon: CircleCheck, tone: 'good' }
 	};
 	const WORST_FIRST: CheckState[] = ['failure', 'pending', 'success', 'neutral'];
-	const DECISION: Record<string, Status> = {
+	const DECISION: Record<ReviewDecision, Status> = {
 		APPROVED: { icon: CircleCheck, tone: 'good', title: 'Approved' },
 		CHANGES_REQUESTED: { icon: CircleX, tone: 'bad', title: 'Changes requested' },
 		REVIEW_REQUIRED: { icon: CircleDot, tone: 'warn', title: 'Review required' }
@@ -87,10 +88,7 @@
 			tone: 'muted' as const
 		}))
 	]);
-	const said = (tone: Tone) => reviewers.some((r) => r.verdict === tone);
-	const decision = $derived(
-		pr.reviewDecision ?? (said('bad') ? 'CHANGES_REQUESTED' : said('good') ? 'APPROVED' : '')
-	);
+	const decision = $derived(reviewDecisionOf({ ...pr, verdicts: pr.reviews }));
 	const undecided = $derived(
 		requested.length
 			? 'Waiting for review'
@@ -99,7 +97,7 @@
 				: 'No reviews yet'
 	);
 	const review = $derived<Status>(
-		DECISION[decision] ?? { icon: CircleDot, tone: 'muted', title: undecided }
+		decision ? DECISION[decision] : { icon: CircleDot, tone: 'muted', title: undecided }
 	);
 
 	const inState = (state: CheckState) => pr.checks.filter((c) => c.state === state);

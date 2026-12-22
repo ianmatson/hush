@@ -190,7 +190,7 @@ Right-click an item (or choose **⋯** on a phone) for these actions and more, s
 
 ### Undo
 
-{{key:undo}} takes back your last action, then the one before it: a snooze, a mute, a read mark, a category, a reset of your settings, or an action on GitHub that can be taken back, such as a close. The message after an action has an **Undo** button too. Hush remembers your last 20 actions, until you close it or reload the page.
+{{key:undo}} takes back your last action, then the one before it: a snooze, a mute, a read mark, a category, a changed setting, or an action on GitHub that can be taken back, such as a close. The message after an action has an **Undo** button too. Hush remembers your last 20 actions, until you close it or reload the page.
 
 ## Snooze
 
@@ -212,7 +212,7 @@ Snooze and Mute stay in Hush. They do not change your notifications on GitHub.
 
 An item is unread when you did not look at it in Hush yet, or when something new happened on it since you last looked. A new label or a change in CI alone does not count. An unread item has a dot on its avatar and a bold title. When a view fills for the first time (a new view, your first sign-in, or after Hush paused), the items that Hush did not know yet start as read: only items that come in after that are unread.
 
-You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. If you opened one by mistake, press {{key:dash.read}} to make it unread again: the peek and the full page do not mark it as read again until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
+You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. If you opened one by mistake, press {{key:dash.read}} to make it unread again. Its row then shows again what was new, and Hush does not mark it as read until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
 
 The number on each view in the top bar is the number of its unread items that are not snoozed or muted.
 
@@ -223,7 +223,7 @@ Select many items to snooze, mute, mark as read, or copy them together.
 - {{key:list.select}} selects or deselects the item under the cursor. {{key:list.extendNext}} and {{key:list.extendPrev}} extend the selection.
 - ⌘-click (Ctrl-click) adds an item. Shift-click selects a range. {{key:list.selectAll}} selects all.
 - With a selection, a bar at the bottom has **Snooze**, **Read**, and **Copy links**. The keys and the right-click menu act on all selected items.
-- {{key:list.escape}} clears the selection.
+- {{key:list.escape}} clears the selection. Press it again to close the peek.
 
 ## Refresh
 

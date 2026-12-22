@@ -24,8 +24,8 @@
 	let confirmButton = $state<HTMLElement | null>(null);
 
 	function confirm() {
-		open = false;
 		onconfirm();
+		open = false;
 	}
 </script>
 

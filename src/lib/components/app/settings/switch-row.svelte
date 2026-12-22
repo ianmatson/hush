@@ -8,6 +8,7 @@
 		description,
 		checked,
 		disabled = false,
+		open,
 		children,
 		onsave
 	}: {
@@ -15,6 +16,7 @@
 		description?: string;
 		checked: boolean;
 		disabled?: boolean;
+		open?: boolean;
 		children?: Snippet;
 		onsave: (on: boolean) => Promise<boolean> | void;
 	} = $props();
@@ -28,6 +30,6 @@
 	}
 </script>
 
-<SettingRow {id} {label} {description} open={shown} extra={children}>
+<SettingRow {id} {label} {description} open={open ?? shown} extra={children}>
 	<Switch {id} {disabled} bind:checked={shown} onCheckedChange={change} />
 </SettingRow>

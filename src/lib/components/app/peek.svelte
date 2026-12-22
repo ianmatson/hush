@@ -69,7 +69,12 @@
 		{#if target}
 			{#if target.item}{@render page?.footer(target.item)}{/if}
 			<div class="ml-auto">
-				<GhActions repo={target.repo} number={target.number} ask={target.item?.ask} />
+				<GhActions
+					repo={target.repo}
+					number={target.number}
+					ask={target.item?.ask}
+					active={!!peek.target}
+				/>
 			</div>
 		{/if}
 	{/snippet}

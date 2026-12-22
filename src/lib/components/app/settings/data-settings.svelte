@@ -5,13 +5,7 @@
 	import { attempt } from '$lib/attempt';
 	import { leaveTo, meQuery } from '$lib/queries';
 	import { saveSettings } from '$lib/save-settings';
-	import {
-		SETTINGS_PAGES,
-		settingsFile,
-		settingsFromFile,
-		settingsOverrides
-	} from '$lib/shared/settings-schema';
-	import { undoable } from '$lib/undo.svelte';
+	import { SETTINGS_PAGES, settingsFile, settingsFromFile } from '$lib/shared/settings-schema';
 	import { Button } from '$lib/components/ui/button';
 	import ConfirmButton from '$lib/components/app/confirm-button.svelte';
 	import SettingRow from './setting-row.svelte';
@@ -34,17 +28,11 @@
 
 	async function importSettings(input: HTMLInputElement) {
 		const file = input.files?.[0];
-		if (!file || !me.data) return;
+		if (!file) return;
 		const imported = settingsFromFile(await file.text());
 		input.value = '';
 		if (typeof imported === 'string') return toast.error(imported);
-		const before = settingsOverrides(me.data.settings);
-		const replaceAll = (settings: typeof before) => saveSettings(settings, undefined, true);
-		if (await replaceAll(imported))
-			toast.success(
-				`Your settings are now the ones in ${file.name}`,
-				undoable(() => replaceAll(before))
-			);
+		await saveSettings(imported, `Your settings are now the ones in ${file.name}`, true);
 	}
 
 	async function deleteAccount() {

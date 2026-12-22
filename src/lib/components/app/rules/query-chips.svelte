@@ -56,7 +56,7 @@
 
 	function write(next: Conditions) {
 		shown = next;
-		written = writeConditions(next);
+		written = writeConditions(next, place);
 		value = written;
 	}
 

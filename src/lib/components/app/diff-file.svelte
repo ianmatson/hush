@@ -38,6 +38,7 @@
 		type DiffLineKind,
 		type FileViewedState,
 		type FoldReason,
+		type LineRange,
 		type PullFile,
 		type PullFileStatus,
 		type ReviewThread as ReviewThreadData
@@ -98,30 +99,39 @@
 		ontoggle: () => void;
 		onviewed: () => void;
 		onthreadschanged: () => Promise<unknown>;
-		selection: { hunk: number; from: number; to: number } | null;
+		selection: LineRange | null;
 		targetLine: DiffLineTarget | null;
 		targetThread: string | null;
 		canComment: boolean;
-		onselect: (hunk: number, at: number, extend: boolean) => void;
-		composer: Snippet;
+		onselect: (lines: LineRange) => void;
+		composer: Snippet<[LineRange, DiffHunk]>;
 	} = $props();
 
-	let dragging = $state<number | null>(null);
-	const isSelected = (h: number, at: number) =>
-		!!selection &&
-		selection.hunk === h &&
-		at >= Math.min(selection.from, selection.to) &&
-		at <= Math.max(selection.from, selection.to);
-	const composerAfter = (h: number, ats: (number | undefined)[]) =>
-		!!selection && selection.hunk === h && ats.includes(Math.max(selection.from, selection.to));
-	function startSelect(e: PointerEvent, h: number, at: number) {
+	let pressed = $state.raw<LineRange | null>(null);
+	const picked = $derived(pressed ?? selection);
+	const isPicked = (h: number, at: number) =>
+		!!picked &&
+		picked.hunk === h &&
+		at >= Math.min(picked.from, picked.to) &&
+		at <= Math.max(picked.from, picked.to);
+	const endsAt = (lines: LineRange, h: number, ats: (number | undefined)[]) =>
+		lines.hunk === h && ats.includes(Math.max(lines.from, lines.to));
+	const linesTo = (hunk: number, at: number, extend: boolean): LineRange => ({
+		hunk,
+		from: extend && selection?.hunk === hunk ? selection.from : at,
+		to: at
+	});
+	function press(e: PointerEvent, hunk: number, at: number) {
 		if (e.button !== 0) return;
 		e.preventDefault();
-		dragging = h;
-		onselect(h, at, e.shiftKey);
+		pressed = linesTo(hunk, at, e.shiftKey);
 	}
-	function dragSelect(h: number, at: number) {
-		if (dragging === h) onselect(h, at, true);
+	function dragOver(line: DiffLine, hunk: number, at: number) {
+		if (pressed?.hunk === hunk && line.kind !== 'note') pressed = { ...pressed, to: at };
+	}
+	function release() {
+		if (pressed) onselect(pressed);
+		pressed = null;
 	}
 
 	const hunks = $derived(file.patch ? parsePatch(file.patch) : []);
@@ -410,6 +420,11 @@
 	</tr>
 {/snippet}
 
+{#snippet composerRow(lines: LineRange, hunk: DiffHunk, columns: number)}
+	{#snippet content()}{@render composer(lines, hunk)}{/snippet}
+	{@render betweenLines(columns, content)}
+{/snippet}
+
 {#snippet threadRow(lineThreads: ReviewThreadData[], columns: number)}
 	{#if lineThreads.length}
 		{#snippet content()}{@render conversations(lineThreads)}{/snippet}
@@ -422,10 +437,9 @@
 			type="button"
 			class="w-full cursor-pointer text-right tabular-nums hover:text-foreground"
 			aria-label="Comment on line {value}"
-			onpointerdown={(e) => startSelect(e, h, at)}
-			onpointerenter={() => dragSelect(h, at)}
+			onpointerdown={(e) => press(e, h, at)}
 			onclick={(e) => {
-				if (e.detail === 0) onselect(h, at, e.shiftKey);
+				if (e.detail === 0) onselect(linesTo(h, at, e.shiftKey));
 			}}
 			>{value}<span
 				aria-hidden="true"
@@ -440,18 +454,20 @@
 		{@const tone = cell.line.kind === 'context' ? '' : DIFF_ROW_TONE[cell.line.kind]}
 		{@const number = side === 'old' ? cell.line.oldLine : cell.line.newLine}
 		{@const diffSide = side === 'old' ? 'L' : 'R'}
+		{@const onpointerenter = () => dragOver(cell.line, h, cell.at)}
 		<td
+			{onpointerenter}
 			id={numberCellId(number, diffSide)}
 			class={cn(
 				'group/line relative px-2 text-right align-top text-muted-foreground tabular-nums select-none',
-				isSelected(h, cell.at) || isTargetLine(number, diffSide)
+				isPicked(h, cell.at) || isTargetLine(number, diffSide)
 					? MARKED_NUMBER_TONE
 					: cell.line.kind === 'context'
 						? ''
 						: DIFF_NUMBER_TONE[cell.line.kind]
 			)}>{@render lineNumber(number, h, cell.at, cell.line.kind)}</td
 		>
-		<td class={cn('pr-3 align-top wrap-anywhere whitespace-pre-wrap', tone)}
+		<td {onpointerenter} class={cn('pr-3 align-top wrap-anywhere whitespace-pre-wrap', tone)}
 			>{@render code(cell.line, h, cell.at)}</td
 		>
 	{:else}
@@ -460,7 +476,7 @@
 	{/if}
 {/snippet}
 
-<svelte:window onpointerup={() => (dragging = null)} />
+<svelte:window onpointerup={release} onpointercancel={() => (pressed = null)} />
 
 <section
 	bind:this={section}
@@ -544,8 +560,8 @@
 										{@render splitHalf(row.right, h, 'new')}
 									</tr>
 									{@render threadRow(threadsAt([row.left?.line, row.right?.line]), 4)}
-									{#if composerAfter(h, [row.left?.at, row.right?.at])}
-										{@render betweenLines(4, composer)}
+									{#if selection && endsAt(selection, h, [row.left?.at, row.right?.at])}
+										{@render composerRow(selection, hunk, 4)}
 									{/if}
 								{/each}
 							</tbody>
@@ -560,10 +576,13 @@
 									{@render hunkStart(hunk, h)}
 									{#each hunk.lines as line, l (l)}
 										{@const marked =
-											isSelected(h, l) ||
+											isPicked(h, l) ||
 											isTargetLine(line.oldLine, 'L') ||
 											isTargetLine(line.newLine, 'R')}
-										<tr class={cn('group/line', DIFF_ROW_TONE[line.kind])}>
+										<tr
+											class={cn('group/line', DIFF_ROW_TONE[line.kind])}
+											onpointerenter={() => dragOver(line, h, l)}
+										>
 											<td
 												id={numberCellId(line.oldLine, 'L')}
 												class={cn(
@@ -592,8 +611,8 @@
 											>
 										</tr>
 										{@render threadRow(threadsAt([line]), 3)}
-										{#if composerAfter(h, [l])}
-											{@render betweenLines(3, composer)}
+										{#if selection && endsAt(selection, h, [l])}
+											{@render composerRow(selection, hunk, 3)}
 										{/if}
 									{/each}
 								</tbody>

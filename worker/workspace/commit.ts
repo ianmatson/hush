@@ -24,6 +24,7 @@ import type {
 	Item,
 	ItemId,
 	ProjectFacet,
+	SeenBaseline,
 	Snooze,
 	Source,
 	ViewState
@@ -132,6 +133,21 @@ export const emptyAttention = (): Attention => ({
 	snooze: null,
 	muted: false,
 	pins: []
+});
+
+const looked = (attention: Attention, seen: SeenBaseline): Attention => ({
+	...attention,
+	markedUnread: false,
+	seen,
+	seenBefore: sameJson(attention.seen?.snapshot, seen.snapshot)
+		? attention.seenBefore
+		: attention.seen
+});
+
+const unlooked = ({ seen, seenBefore = seen, ...attention }: Attention): Attention => ({
+	...attention,
+	seen: seenBefore,
+	markedUnread: true
 });
 
 const newProjectFacet = (access: ProjectAccess): ProjectFacet =>
@@ -248,17 +264,10 @@ function applyInput(draft: Draft, input: Input, now: number) {
 			return draft.updateAttention([input.itemId], (attention) =>
 				attention.seen && attention.seen.revision > input.revision
 					? attention
-					: {
-							...attention,
-							markedUnread: false,
-							seen: { at: now, revision: input.revision, snapshot: input.snapshot }
-						}
+					: looked(attention, { at: now, revision: input.revision, snapshot: input.snapshot })
 			);
 		case 'unread':
-			return draft.updateAttention(input.itemIds, (attention) => ({
-				...attention,
-				markedUnread: true
-			}));
+			return draft.updateAttention(input.itemIds, unlooked);
 		case 'snooze':
 			return draft.updateAttention(input.itemIds, (attention) => ({
 				...attention,
@@ -422,11 +431,9 @@ function alertCauses(
 const actedLast = (facts: SubjectFacts, me: string) => sameLogin(latestActivity(facts)?.by, me);
 
 function markRead(draft: Draft, ids: ItemId[], now: number) {
-	draft.updateAttention(ids, (attention, item) => ({
-		...attention,
-		markedUnread: false,
-		seen: { at: now, revision: item.revision, snapshot: snapshotOf(item.facts, draft.config.me) }
-	}));
+	draft.updateAttention(ids, (attention, { revision, facts }) =>
+		looked(attention, { at: now, revision, snapshot: snapshotOf(facts, draft.config.me) })
+	);
 }
 
 function startRead(draft: Draft, quiet: Set<ItemId>, alertable: Set<ItemId>, now: number) {

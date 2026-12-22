@@ -9,6 +9,7 @@ const { default: actions } = await import('../routes/actions');
 afterEach(() => vi.unstubAllGlobals());
 
 const REPO = 'ianmatson/hush';
+const HEAD = 'a'.repeat(40);
 const BRANCH_REF = `https://api.github.com/repos/${REPO}/git/refs/heads/ian/delete-branch`;
 
 const executionCtx = {
@@ -40,6 +41,7 @@ function gitHub({
 						deleteBranchOnMerge: false,
 						pullRequest: {
 							headRefName: 'ian/delete-branch',
+							headRefOid: HEAD,
 							baseRefName: 'main',
 							headRepository: headRepo ? { nameWithOwner: headRepo } : null
 						}
@@ -66,7 +68,7 @@ function gitHub({
 	return fetchMock;
 }
 
-async function merge(deleteBranch: boolean) {
+async function act(body: Record<string, unknown>) {
 	const env = {
 		WORKSPACE: { idFromName: () => 'test', get: () => ({ recheck: async () => ({ ok: true }) }) }
 	} as unknown as Env;
@@ -81,13 +83,7 @@ async function merge(deleteBranch: boolean) {
 		{
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				repo: REPO,
-				number: 7,
-				action: 'merge',
-				method: 'SQUASH',
-				deleteBranch
-			})
+			body: JSON.stringify({ repo: REPO, number: 7, ...body })
 		},
 		env,
 		executionCtx
@@ -95,8 +91,38 @@ async function merge(deleteBranch: boolean) {
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
+const merge = (deleteBranch: boolean, sha = HEAD) =>
+	act({ action: 'merge', method: 'SQUASH', deleteBranch, sha });
+
 const branchDeletes = (fetchMock: ReturnType<typeof gitHub>) =>
 	fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => url);
+
+describe('the commit that you saw', () => {
+	const sentTo = (path: string, fetchMock: ReturnType<typeof gitHub>) =>
+		fetchMock.mock.calls
+			.filter(([url]) => url.endsWith(path))
+			.map(([, init]) => JSON.parse(String(init?.body)));
+
+	it('is the one that you review', async () => {
+		const fetchMock = gitHub();
+		await act({ action: 'approve', sha: HEAD });
+		expect(sentTo('/pulls/7/reviews', fetchMock)).toEqual([{ event: 'APPROVE', commit_id: HEAD }]);
+	});
+
+	it('is the one that merges', async () => {
+		const fetchMock = gitHub();
+		expect((await merge(false)).status).toBe(200);
+		expect(sentTo('/merge', fetchMock)).toEqual([{ merge_method: 'squash', sha: HEAD }]);
+	});
+
+	it('does not merge when a newer one came', async () => {
+		const fetchMock = gitHub();
+		const { status, body } = await merge(false, 'b'.repeat(40));
+		expect(status).toBe(409);
+		expect(body.error).toContain('new commits');
+		expect(sentTo('/merge', fetchMock)).toEqual([]);
+	});
+});
 
 describe('deleting the branch after a merge', () => {
 	it('deletes the branch when asked', async () => {

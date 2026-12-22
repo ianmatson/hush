@@ -125,7 +125,7 @@
 	const hushGroup = $derived<PaletteGroup>({
 		heading: 'Hush',
 		commands: [
-			...(undo.possible
+			...(undo.last
 				? [
 						{
 							key: 'undo',
@@ -283,6 +283,7 @@
 			shouldFilter={false}
 			class="rounded-none! max-sm:h-full"
 			{onkeydown}
+			vimBindings={false}
 			loop
 		>
 			<Command.Input

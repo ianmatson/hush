@@ -4,7 +4,7 @@
 	import { isMac } from '$lib/keys.svelte';
 	import { fold } from '$lib/motion';
 	import { meQuery } from '$lib/queries';
-	import { resetSettings, saveSettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import {
 		COMMAND,
 		COMMANDS,
@@ -60,6 +60,7 @@
 
 	function setKey(id: string, key: string, chord: string) {
 		capturing = null;
+		if (chord === key) return;
 		const holders = conflicts(map, id, chord);
 		if (holders.length) clash = { id, key, chord, holders };
 		else save({ ...changes, [id]: withKey(id, key, chord) });
@@ -119,7 +120,7 @@
 		<ResetButton
 			changed={changed > 0}
 			label="Reset {counted(changed, 'command')}"
-			onreset={() => resetSettings({ keys: {} }, 'Every command has its default keys')}
+			onreset={() => saveSettings({ keys: {} }, 'Every command has its default keys')}
 		/>
 	{/snippet}
 

@@ -2,6 +2,7 @@ import { toast } from 'svelte-sonner';
 import MessageSquareCheck from '@lucide/svelte/icons/message-square-check';
 import { focusComposer } from '$lib/compose.svelte';
 import { ghActionIcon } from '$lib/gh-action-icons';
+import type { KeyHandlers } from '$lib/keys.svelte';
 import type { MenuEntry } from '$lib/menu';
 import {
 	GH_ACTIONS,
@@ -47,6 +48,14 @@ export function ghActionRunner({
 		else send(id);
 	};
 }
+
+export const ghActionKeys = (states: GhActionState[], run: RunGhAction): KeyHandlers =>
+	Object.fromEntries(
+		states.flatMap(({ id }) => {
+			const { command } = GH_ACTIONS[id];
+			return command ? [[command, () => run(id)]] : [];
+		})
+	);
 
 export function ghActionGroups(p: PeekDTO, method: MergeMethod, run: RunGhAction): MenuEntry[][] {
 	const entry = ({ id, blocked }: GhActionState): MenuEntry => ({

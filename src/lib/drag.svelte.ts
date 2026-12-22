@@ -57,7 +57,8 @@ export class ListDrag {
 		const target = e.target as Element;
 		const touchOffHandle = e.pointerType === 'touch' && !target.closest(HANDLE);
 		if (this.#disposed || this.active || e.button !== 0 || touchOffHandle) return;
-		if (target.closest(HELD_STILL)) return;
+		const heldStill = target.closest(HELD_STILL);
+		if (heldStill && row.contains(heldStill)) return;
 		const start = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
 
 		const onMove = (ev: PointerEvent) => {

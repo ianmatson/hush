@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
 	import { meQuery } from '$lib/queries';
-	import { applySettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import { createSettingsDraft } from '$lib/settings-draft.svelte';
 	import {
 		defaultOf,
 		SETTINGS_DOCS,
 		SETTINGS_PAGES,
-		settingsOverrides,
-		type SettingsPatch
+		settingsFromText,
+		settingsOverrides
 	} from '$lib/shared/settings-schema';
 	import DocsLink from '$lib/components/app/docs-link.svelte';
 	import SettingsSection from './settings-section.svelte';
@@ -29,22 +28,11 @@
 	});
 	const error = $derived(refused?.text === editor.draft ? refused?.reason : null);
 
-	function settingsIn(text: string): SettingsPatch {
-		const settings: unknown = JSON.parse(text || '{}');
-		if (typeof settings !== 'object' || settings === null || Array.isArray(settings))
-			throw new Error('settings.json must be an object: { "key": value }.');
-		return settings as SettingsPatch;
-	}
-
 	async function saveText(text: string): Promise<boolean> {
-		try {
-			await applySettings(settingsIn(text), true);
-			toast.success('settings.json saved');
-			return true;
-		} catch (err) {
-			refused = { text, reason: (err as Error).message };
-			return false;
-		}
+		const settings = settingsFromText(text);
+		if (typeof settings !== 'string') return saveSettings(settings, 'settings.json saved', true);
+		refused = { text, reason: settings };
+		return false;
 	}
 
 	function defaultText(key: string): string {

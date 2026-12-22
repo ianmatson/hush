@@ -3,8 +3,7 @@
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
-	import { commandFor, ignoreKey } from '$lib/keys.svelte';
+	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import { itemsQuery, meQuery, peekQuery, reviewThreadsQuery } from '$lib/queries';
 	import { setAttachTarget } from '$lib/attachments.svelte';
 	import { setSuggestSource } from '$lib/comment-suggest.svelte';
@@ -13,7 +12,7 @@
 	import { noteOpened, openOnGitHub } from '$lib/recheck';
 	import { clearNotificationsFor } from '$lib/notification-clear';
 	import { pageCommands, type ItemContext } from '$lib/item-commands';
-	import { toggleSnooze } from '$lib/item-toggles';
+	import { itemKeys } from '$lib/item-keys';
 	import { compose, focusComposer } from '$lib/compose.svelte';
 	import { copyLinks } from '$lib/copy-links';
 	import {
@@ -27,7 +26,6 @@
 	import { palette } from '$lib/palette.svelte';
 	import { PAGE_SCOPES } from '$lib/shared/keymap';
 	import { START_PAGE_KEY, startPath } from '$lib/start-page';
-	import type { DashItem } from '$lib/shared/types';
 	import {
 		FILES_TAB,
 		ITEM_PATH_SEGMENTS,
@@ -37,7 +35,6 @@
 	} from '$lib/shared/item-page';
 	import { subjectKey } from '$lib/shared/subject';
 	import { findStacks, stackByMember, type StackMember } from '$lib/shared/stacks';
-	import { untilTomorrow } from '$lib/snooze-menu';
 	import { cn } from '$lib/utils';
 	import { SlidingPill } from '$lib/components/ui/sliding-pill';
 	import Dock from '$lib/components/app/dock.svelte';
@@ -205,20 +202,9 @@
 		palette.register(() => [{ heading: itemTitle, commands: pageCommands(itemActions, itemKey) }])
 	);
 
-	function ifInYourViews(act: (item: DashItem) => unknown) {
-		return () => {
-			if (dashItem) act(dashItem);
-			else
-				toast('Not in your views', {
-					description: 'Snooze, mute, and unread work only for items in your views.'
-				});
-		};
-	}
-
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e)) return;
-		const cmd = commandFor(e, PAGE_SCOPES);
-		const run: Record<string, () => void> = {
+		runCommand(e, PAGE_SCOPES, {
 			'page.conversation': () => showTab(false),
 			'page.files': () => showTab(true),
 			'list.escape': back,
@@ -227,17 +213,8 @@
 			'list.copy': () => itemActions.copyLinks([itemKey]),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
-			'dash.snooze': ifInYourViews((i) => toggleSnooze([i], itemActions)),
-			'dash.snoozeTomorrow': ifInYourViews(
-				(i) => !i.dismissed && itemActions.snooze([i.id], untilTomorrow().choice)
-			),
-			'dash.mute': ifInYourViews((i) => itemActions.toggleMute([i.id])),
-			'dash.read': ifInYourViews((i) => itemActions.setRead([i.id], !!i.unread))
-		};
-		const fn = cmd ? run[cmd] : undefined;
-		if (!fn) return;
-		e.preventDefault();
-		fn();
+			...itemKeys(dashItem ? [dashItem] : [], itemActions)
+		});
 	}
 </script>
 

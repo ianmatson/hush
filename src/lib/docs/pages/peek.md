@@ -135,7 +135,7 @@ Hush shows only the actions that make sense now. An action that something holds 
 
 - **Approve** sends at once. **Approve with a comment…** (in More) opens the comment box.
 - **Request changes** and **Comment** ({{key:peek.comment}}, or the palette with {{key:palette}}) need text: the comment box opens. On the Files tab of the full page, Hush goes to the Conversation tab first. {{key:editor.send}} sends it.
-- **Merge** has the name of the method that it uses, such as **Squash and merge**. From the main button, More, the key, or the palette, it opens a dialog. There you choose the **Merge method**, and if Hush can delete the branch, you choose if it deletes the branch after the merge. Then choose the merge button or press Enter. Hush remembers both choices on this device; a repository that does not allow the method uses the first method that it allows. Hush merges only the commit that you saw: if someone pushed since, GitHub refuses, and you can look again.
+- **Merge** has the name of the method that it uses, such as **Squash and merge**. From the main button, More, the key, or the palette, it opens a dialog. There you choose the **Merge method**, and if Hush can delete the branch, you choose if it deletes the branch after the merge. Then choose the merge button or press Enter. Hush remembers both choices on this device; a repository that does not allow the method uses the first method that it allows. Hush merges only the commit that you saw: if someone pushed since, the merge stops, and you can look at the new commits first.
 - Hush offers to delete the branch only when the branch is in the same repository, is not the default branch, and no open PR is built on it, and when the repository does not delete branches after a merge itself. If GitHub refuses to delete it (for example, a protected branch), the PR is still merged, and the message tells you why the branch stayed.
 - While an action runs, a message says so (for example “Merging…”). When the action is done, the message tells the result.
 - **Approve workflows to run** shows when workflow runs of the PR wait for the approval of a maintainer, for example on the first PR of a contributor from a fork. It is in More and in the merge status box. You must have write access to the repository.
@@ -157,7 +157,7 @@ GitHub.com makes its own list with private data, so the order can be a little di
 
 ### Edit your comments
 
-Point at one of your comments or review messages in the conversation, and choose the pencil. Change the Markdown, then choose **Save** or press {{key:editor.send}}. **Cancel** or Escape closes the editor without saving. If a save fails, your text stays in the editor so you can try again. The pencil shows only on your own comments that GitHub lets you update.
+Point at one of your comments or review messages in the conversation, and choose the pencil. Change the Markdown, then choose **Save** or press {{key:editor.send}}. **Cancel** or Escape closes the editor without saving. Hush keeps an edit that you did not finish in this browser, also when a save fails. The pencil shows only on your own comments that GitHub lets you update.
 
 ### Images and videos
 

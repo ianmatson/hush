@@ -1,34 +1,30 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { meQuery } from '$lib/queries';
-	import { toast } from 'svelte-sonner';
 	import { saveSettings } from '$lib/save-settings';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { FAST_MS, rise } from '$lib/motion';
 	import { ui } from '$lib/ui.svelte';
-	import { undoable } from '$lib/undo.svelte';
 	import { Button } from '$lib/components/ui/button';
 
+	let { listLength }: { listLength: number } = $props();
+
 	const TABLE_LAYOUT_OFFER = 'table-layout-offer';
+	const LONG_LIST = 10;
 	const APPEAR_DELAY_MS = 800;
 	const PREVIEW_LINES = [0.9, 0.65, 0.8, 0.5];
-	const UNDO_TOAST_MS = 10_000;
 
 	const me = createQuery(meQuery);
 	const offered = $derived(
 		me.data?.settings.rowLayout === 'cards' &&
 			!dismissedNotes.keys.includes(TABLE_LAYOUT_OFFER) &&
-			!ui.docksOpen
+			!ui.docksOpen &&
+			listLength >= LONG_LIST
 	);
 
-	async function useTable() {
+	function useTable() {
 		dismissNote(TABLE_LAYOUT_OFFER);
-		if (!(await saveSettings({ rowLayout: 'table' }))) return;
-		toast.success('Table layout on', {
-			description: 'Change it at any time in Settings → Appearance.',
-			duration: UNDO_TOAST_MS,
-			...undoable(() => saveSettings({ rowLayout: 'cards' }, 'Back to cards'))
-		});
+		saveSettings({ rowLayout: 'table' }, 'Table layout on. Change it in Settings → Appearance.');
 	}
 </script>
 

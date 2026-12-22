@@ -28,6 +28,7 @@
 	import EmptyState from './empty-state.svelte';
 	import GhLink from './gh-link.svelte';
 	import ItemHeader from './item-header.svelte';
+	import Notice from './notice.svelte';
 	import PeekFields from './peek-fields.svelte';
 	import PeekMergeStatus from './peek-merge-status.svelte';
 	import PeekSlack from './peek-slack.svelte';
@@ -53,6 +54,9 @@
 			: null
 	);
 	const subject = $derived(subjectKey(repo, number));
+	const measure = $derived(
+		page && cn('mx-auto max-w-4xl', head?.kind === 'pr' && 'lg:max-w-(--page-max-w)')
+	);
 	setAttachTarget(() => ({ repo, allowed: canAttach(p?.can.permission ?? null) }));
 	setSuggestSource(suggestionsFromGitHub(() => ({ repo, number })));
 
@@ -111,13 +115,23 @@
 	}
 </script>
 
+{#if p && q.isError}
+	<div class={cn('px-4 pt-4', measure)}>
+		<Notice tone="bad" title="Could not refresh this item">
+			{q.error.message}
+			{#snippet actions()}<RetryButton query={q} size="xs" />{/snippet}
+		</Notice>
+	</div>
+{/if}
+
 <article
 	class={cn(
 		'grid grid-cols-1 gap-6 p-4 pb-6',
-		page && 'mx-auto max-w-4xl sm:pt-6',
+		measure,
+		page && 'sm:pt-6',
 		page &&
 			head?.kind === 'pr' &&
-			'lg:max-w-(--page-max-w) lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10'
+			'lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-10'
 	)}
 	data-item-ready={subject}
 	aria-busy={q.isPending}

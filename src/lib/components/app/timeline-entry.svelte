@@ -46,6 +46,7 @@
 </script>
 
 <Comment
+	id={entry.id}
 	author={entry.author}
 	at={entry.at}
 	url={entry.url}

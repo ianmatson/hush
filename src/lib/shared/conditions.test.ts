@@ -33,7 +33,10 @@ describe('the conditions of a query', () => {
 		'login flow',
 		'-login',
 		'author:alice,bots',
-		'from:bob author:bots'
+		'from:bob author:bots',
+		'(label:bug) (label:urgent)',
+		'label:x OR (label:a (label:b))',
+		'is:pr is:draft'
 	])('keeps the meaning of %s', (query) => {
 		const back = roundTrip(query);
 		expect(parseExpr(back).errors).toEqual([]);
@@ -80,6 +83,19 @@ describe('the conditions of a query', () => {
 			items: [emptyCondition('repo'), emptyCondition('label')]
 		};
 		expect(writeConditions(state)).toBe('');
+	});
+
+	it('asks for both when one word is there twice', () => {
+		const bothLabels: Conditions = {
+			mode: 'all',
+			items: [
+				{ word: 'label', negate: false, values: ['bug'] },
+				{ word: 'label', negate: false, values: ['urgent'] }
+			]
+		};
+		expect(writeConditions(bothLabels)).toBe('label:bug (label:urgent)');
+		expect(readConditions('label:bug (label:urgent)')).toEqual(bothLabels);
+		expect(writeConditions(bothLabels, 'search')).toBe('label:bug label:urgent');
 	});
 
 	it('quotes values with spaces', () => {

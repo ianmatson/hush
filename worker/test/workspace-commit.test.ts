@@ -470,6 +470,31 @@ describe('commit: attention', () => {
 		expect(older.changes.items.size).toBe(0);
 	});
 
+	it('brings back what was new when you mark an item as unread again', () => {
+		const base = seeded(views, ['PR_1']);
+		const firstLook = base.data.items.get('PR_1')?.attention.seen;
+		const commented = facts(1, { comments: 1 });
+		const read = run(base.data, {
+			kind: 'items',
+			read: [commented],
+			inaccessible: [],
+			quiet: false
+		});
+		const look = {
+			kind: 'seen',
+			itemId: 'PR_1',
+			revision: 2,
+			snapshot: snapshotOf(commented, ME)
+		} satisfies Input;
+		const lookedTwice = run(read.data, [look, look]);
+		expect(lookedTwice.data.items.get('PR_1')?.attention.seen?.revision).toBe(2);
+		const unread = run(lookedTwice.data, { kind: 'unread', itemIds: ['PR_1'] });
+		expect(unread.data.items.get('PR_1')?.attention).toMatchObject({
+			markedUnread: true,
+			seen: firstLook
+		});
+	});
+
 	it('reads an item when your own activity is its newest change', () => {
 		const base = seeded(views, ['PR_1']);
 		const later = new Date(NOW - MINUTE_MS).toISOString();

@@ -1,6 +1,6 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
-import { willMute, willRead } from '$lib/item-toggles';
+import { willMute } from '$lib/item-toggles';
 import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import { pinsAfter, type CategoryPin } from '$lib/shared/categories';
 import { groupedBy } from '$lib/shared/grouped-by';
@@ -10,7 +10,7 @@ import type { CategoryGroup, DashItem } from '$lib/shared/types';
 import { undoable } from '$lib/undo.svelte';
 import type { ItemsResponse } from '$lib/model/present';
 
-const SEEN_BATCH = 50;
+const ITEMS_PER_REQUEST = 50;
 
 const cancelItems = () => queryClient.cancelQueries({ queryKey: keys.items });
 
@@ -46,43 +46,61 @@ type ActionFields = readonly (keyof DashItem)[];
 const pickFields = (item: DashItem, fields: ActionFields): Partial<DashItem> =>
 	Object.fromEntries(fields.map((field) => [field, item[field]]));
 
+const fieldsById = (items: DashItem[], fields: ActionFields) =>
+	new Map(items.map((item) => [item.id, pickFields(item, fields)]));
+
 const describe = (items: DashItem[]) =>
 	items.length === 1 ? items[0].title : `${items.length} items`;
 
 function sendInBatches<T>(values: T[], send: (batch: T[]) => Promise<unknown>) {
-	const batches = Array.from({ length: Math.ceil(values.length / SEEN_BATCH) }, (_, k) =>
-		values.slice(k * SEEN_BATCH, (k + 1) * SEEN_BATCH)
+	const batches = Array.from({ length: Math.ceil(values.length / ITEMS_PER_REQUEST) }, (_, k) =>
+		values.slice(k * ITEMS_PER_REQUEST, (k + 1) * ITEMS_PER_REQUEST)
 	);
-	return Promise.all(batches.map(send));
+	return Promise.all(batches.map((batch) => send(batch)));
 }
 
-interface ItemChange {
+interface ItemWrite {
 	items: DashItem[];
 	fields: ActionFields;
 	patch: (x: DashItem) => Partial<DashItem>;
 	send: () => Promise<unknown>;
+}
+
+interface ItemChange extends ItemWrite {
 	done?: string;
 	undo?: () => Promise<unknown>;
 }
 
-async function change({ items, fields, patch, send, done, undo }: ItemChange) {
-	if (!items.length) return;
-	const before = new Map(items.map((i) => [i.id, pickFields(i, fields)]));
-	const putBack = (x: DashItem) => before.get(x.id) ?? {};
+async function write({ items, fields, patch, send }: ItemWrite) {
 	await cancelItems();
+	const before = fieldsById(cachedRows(items.map((i) => i.id)), fields);
 	patchRows(before, patch);
 	try {
 		await send();
 	} catch (err) {
-		patchRows(before, putBack);
+		patchRows(before, (x) => before.get(x.id) ?? {});
 		invalidateItems();
-		toast.error((err as Error).message);
-		return;
+		throw err;
 	}
 	refetchItems();
-	const takeBack =
-		undo && undoable(() => change({ items, fields, patch: putBack, send: undo, done: 'Undone' }));
-	if (done) toast(done, { description: describe(items), ...takeBack });
+}
+
+async function change({ done, undo, ...edit }: ItemChange) {
+	if (!edit.items.length) return;
+	const written = write(edit);
+	const step = undo && undoable(() => putBack(edit, undo), written);
+	const description = describe(edit.items);
+	const toastId = done ? toast(done, { description, ...step }) : undefined;
+	try {
+		await written;
+	} catch (err) {
+		toast.error((err as Error).message, { id: toastId, action: undefined });
+	}
+}
+
+function putBack(edit: ItemWrite, send: () => Promise<unknown>) {
+	const earlier = fieldsById(edit.items, edit.fields);
+	return change({ ...edit, patch: (x) => earlier.get(x.id) ?? {}, send, done: 'Undone' });
 }
 
 type Place = Pick<DashItem, (typeof PLACE_FIELDS)[number]>;
@@ -99,9 +117,10 @@ const samePlace = ({ dismissed, muted, snooze }: Place) =>
 
 function sendTo({ dismissed, muted, snooze }: Place, items: DashItem[]) {
 	const ids = itemIdsOf(items);
-	if (muted) return api.muteItems(ids);
-	if (dismissed) return api.snoozeItems(ids, snooze ?? UNTIL_NEW_ACTIVITY);
-	return api.unsnoozeItems(ids);
+	if (muted) return sendInBatches(ids, api.muteItems);
+	if (dismissed)
+		return sendInBatches(ids, (batch) => api.snoozeItems(batch, snooze ?? UNTIL_NEW_ACTIVITY));
+	return sendInBatches(ids, api.unsnoozeItems);
 }
 
 function move(items: DashItem[], place: Place, done: string) {
@@ -165,7 +184,7 @@ export function pinItems(ids: string[], pin: CategoryPin, groups: CategoryGroup[
 	const pinnedHere = (i: DashItem) =>
 		group.categories.find((c) => i.pinnedCategories?.includes(c.id))?.id ?? null;
 	const sendPin = (category: string | null, to: DashItem[]) =>
-		api.pinItems(itemIdsOf(to), { group: group.id, category });
+		sendInBatches(itemIdsOf(to), (batch) => api.pinItems(batch, { group: group.id, category }));
 	const withPin = (categories: string[] = []) => pinsAfter(categories, pin, groups) ?? categories;
 	return change({
 		items,
@@ -182,5 +201,3 @@ export function pinItems(ids: string[], pin: CategoryPin, groups: CategoryGroup[
 			)
 	});
 }
-
-export const toggleItemsRead = (ids: string[]) => setItemsRead(ids, willRead(cachedRows(ids)));

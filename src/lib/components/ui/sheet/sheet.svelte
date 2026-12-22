@@ -8,6 +8,7 @@
 	let {
 		open,
 		title,
+		sharesKeys = false,
 		class: className,
 		children,
 		onclose,
@@ -15,6 +16,7 @@
 	}: {
 		open: boolean;
 		title: string;
+		sharesKeys?: boolean;
 		class?: string;
 		children: Snippet;
 		onclose: () => void;
@@ -47,6 +49,7 @@
 		<Dialog.Content
 			bind:ref={sheet}
 			tabindex={-1}
+			data-shares-keys={sharesKeys || undefined}
 			onOpenAutoFocus={focusSheet}
 			onInteractOutside={keepOpenForLayersAbove}
 			class={cn(

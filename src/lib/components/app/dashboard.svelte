@@ -8,19 +8,17 @@
 		pinItems,
 		setItemsRead,
 		snoozeItems,
-		toggleItemsRead,
 		toggleMuteItems,
 		unsnoozeItems
 	} from '$lib/item-actions';
-	import { UNTIL_NEW_ACTIVITY, type SnoozeChoice } from '$lib/shared/item-snooze';
-	import { untilTomorrow } from '$lib/snooze-menu';
+	import type { SnoozeChoice } from '$lib/shared/item-snooze';
 	import SnoozeButton from './snooze-button.svelte';
-	import { commandFor, ignoreKey, keyActivatesFocusedControl } from '$lib/keys.svelte';
-	import { itemPagePath } from '$lib/shared/item-page';
+	import { itemKeys } from '$lib/item-keys';
+	import { ignoreKey, keyActivatesFocusedControl, runCommand } from '$lib/keys.svelte';
+	import { itemPagePath, itemPagePathFromGitHubUrl } from '$lib/shared/item-page';
 	import { VIEW_SCOPES } from '$lib/shared/keymap';
 	import { goto } from '$app/navigation';
 	import { BASE_MS, easeOut, unlessCalm } from '$lib/motion';
-	import { toast } from 'svelte-sonner';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
 	import { attempt } from '$lib/attempt';
@@ -28,7 +26,7 @@
 	import { saveSettings } from '$lib/save-settings';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { Selection } from '$lib/selection.svelte';
-	import { listKeyboardTarget } from '$lib/list-keyboard-target';
+	import { listTarget } from '$lib/list-target';
 	import { tokenHelp } from '$lib/token-help';
 	import { sortOfView } from '$lib/shared/sorting';
 	import {
@@ -86,7 +84,7 @@
 	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { keepHeldRow } from '$lib/shared/held-row';
 	import { swipeSide } from '$lib/swipe-sides';
-	import { touchScreen } from '$lib/viewport';
+	import { phoneWidth, touchScreen, wideScreen } from '$lib/viewport';
 	import SwipeRow from './swipe-row.svelte';
 	import BulkBar from './bulk-bar.svelte';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
@@ -273,7 +271,7 @@
 	);
 	const order = $derived(navigable.map((i) => i.id));
 	const selectedIndex = $derived(navigable.findIndex((i) => i.id === selectedId));
-	const itemsById = $derived(new Map((data?.items ?? []).map((i) => [i.id, i])));
+	const itemsById = $derived(new Map((itemsQ.data?.rows ?? []).map((i) => [i.id, i])));
 	const byId = (id: string) => itemsById.get(id);
 
 	// --- Peek: one panel for the app (lib/peek.svelte.ts); follows the cursor while this page
@@ -519,28 +517,31 @@
 	}
 
 	function pinCategory(ids: string[], categoryPin: CategoryPin) {
-		sel.clear();
+		sel.drop(ids);
 		return pinItems(ids, categoryPin, categoryGroups);
 	}
 
-	function leaveRows(set: Set<string>) {
-		const after = navigable.slice(Math.max(0, selectedIndex)).find((i) => !set.has(i.id));
-		if (selectedId && set.has(selectedId)) selectedId = after?.id ?? null;
-		sel.clear();
+	function leaveRows(ids: string[]) {
+		const leaving = new Set(ids);
+		if (selectedId && leaving.has(selectedId)) {
+			const below = navigable.slice(Math.max(0, selectedIndex));
+			selectedId = below.find((i) => !leaving.has(i.id))?.id ?? null;
+		}
+		sel.drop(ids);
 	}
 
 	function toggleMute(ids: string[]) {
-		leaveRows(new Set(ids));
+		leaveRows(ids);
 		return toggleMuteItems(ids);
 	}
 
 	function snooze(ids: string[], choice: SnoozeChoice) {
-		leaveRows(new Set(ids));
+		leaveRows(ids);
 		return snoozeItems(ids, choice);
 	}
 
 	function unsnooze(ids: string[]) {
-		leaveRows(new Set(ids));
+		leaveRows(ids);
 		return unsnoozeItems(ids);
 	}
 
@@ -557,7 +558,11 @@
 
 	const copyItemLinks = (ids: string[]) => copyLinks(ids.flatMap((id) => byId(id)?.url ?? []));
 
-	const targets = () => sel.targets(order, selectedId);
+	const selected = $derived(navigable.filter((i) => sel.has(i.id)));
+	const peekCoversTheList = $derived(peekOpen && !wideScreen.current);
+	const selectedInSight = $derived(peekCoversTheList ? [] : selected);
+	const target = (cursor: DashItem | undefined) =>
+		listTarget(peek.target, cursor, selectedInSight, byId);
 
 	// The list is the right-click menu's trigger, so a click on a row is not "outside" the
 	// menu: close it here.
@@ -597,61 +602,40 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e) || keyActivatesFocusedControl(e)) return;
-		const cmd = commandFor(e, VIEW_SCOPES);
-		if (!cmd) return;
-		const i = navigable[selectedIndex];
-		const action = listKeyboardTarget(peek.target, i, targets(), itemsQ.data?.rows ?? []);
-		const openTarget = (url: string | undefined) => {
-			if (!url || !action.target) return;
+		const row = navigable[selectedIndex];
+		const { inView, itemInView, items, urls } = target(row);
+		const openInView = (url: string) => {
 			openOnGitHub(url);
-			if (action.item) markItemsSeen([action.item.id]);
+			if (itemInView) markItemsSeen([itemInView.id]);
 		};
-		const actOnItems = (run: (ids: string[]) => unknown) => {
-			if (!action.ids.length) {
-				if (peek.target)
-					toast('Not in your views', {
-						description: 'Snooze, mute, and unread work only for items in your views.'
-					});
-				return;
-			}
-			run(action.ids);
-		};
-		const snoozed = peek.target ? !!action.item?.dismissed : showSnoozed;
 		const views = me.data?.settings.views ?? [];
 		const options = showingOptions(view);
-		// Each command's keys: shared/keymap.ts (and Settings → Shortcuts).
-		const run: Record<string, () => void> = {
+		runCommand(e, VIEW_SCOPES, {
 			'list.next': () => move(1),
 			'list.prev': () => move(-1),
 			'list.extendNext': () => move(1, true),
 			'list.extendPrev': () => move(-1, true),
-			'list.select': () => i && sel.toggle(i.id),
+			'list.select': () => row && sel.toggle(row.id),
 			'list.selectAll': () => sel.all(order),
-			'list.peek': () => (peekOpen ? peek.close() : i && take()),
-			'list.escape': () => (peekOpen ? peek.close() : sel.clear()),
-			'list.open': () => openTarget(action.actionUrl),
-			'list.openGitHub': () => openTarget(action.target?.url),
-			'list.fullPage': () => action.fullPagePath && goto(action.fullPagePath),
-			'list.copy': () => copyLinks(action.urls),
-			'list.refresh': () => refresh(),
-			'dash.snooze': () =>
-				actOnItems((ids) => (snoozed ? unsnooze(ids) : snooze(ids, UNTIL_NEW_ACTIVITY))),
-			'dash.snoozeTomorrow': () =>
-				!snoozed && actOnItems((ids) => snooze(ids, untilTomorrow().choice)),
+			'list.peek': () => (peekOpen ? peek.close() : row && take()),
+			'list.escape': () => (selectedInSight.length ? sel.clear() : peek.close()),
+			'list.refresh': refresh,
 			'dash.showSnoozed': () => (showSnoozed = !showSnoozed),
-			'dash.mute': () => actOnItems(toggleMute),
-			'dash.read': () => actOnItems(toggleItemsRead),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
 			'dash.kind': () =>
-				options.length > 1 && show(options[(options.indexOf(showing) + 1) % options.length])
-		};
-		views.slice(0, 9).forEach((v, n) => (run[`dash.view.${n + 1}`] = () => goto(`/v/${v.id}`)));
-		const fn = run[cmd];
-		if (fn) {
-			e.preventDefault();
-			fn();
-		}
+				options.length > 1 && show(options[(options.indexOf(showing) + 1) % options.length]),
+			...Object.fromEntries(
+				views.slice(0, 9).map(({ id }, n) => [`dash.view.${n + 1}`, () => goto(`/v/${id}`)])
+			),
+			...(inView && {
+				'list.open': () => openInView(itemInView?.actionUrl ?? inView.url),
+				'list.openGitHub': () => openInView(inView.url),
+				'list.fullPage': () => goto(itemPagePathFromGitHubUrl(inView.url) ?? inView.url),
+				'list.copy': () => copyLinks(urls),
+				...itemKeys(items, actions)
+			})
+		});
 	}
 
 	// --- Right-click menu: one menu for the whole list --------------------------------
@@ -667,7 +651,7 @@
 			sel.clear();
 			selectedId = id;
 		}
-		menuIds = sel.size ? sel.targets(order, id) : [id];
+		menuIds = selected.length ? selected.map((i) => i.id) : [id];
 	}
 
 	// Menus and ⌘K commands (see item-commands.ts) read the dashboard through this context.
@@ -723,8 +707,15 @@
 		markAllRead
 	};
 	const menuFor = (ids: string[]) => listMenu(actions, ids);
-	const visibleTargets = () => (touchScreen.current ? sel.targets(order, null) : targets());
-	$effect(() => palette.register(() => listCommands(actions, visibleTargets())));
+	$effect(() =>
+		palette.register(() => {
+			const row = touchScreen.current ? undefined : navigable[selectedIndex];
+			return listCommands(
+				actions,
+				target(row).items.map((i) => i.id)
+			);
+		})
+	);
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -758,7 +749,7 @@
 			<KindSelect
 				kinds={viewKinds(view)}
 				shown={kinds}
-				count={countIn}
+				count={data ? countIn : undefined}
 				onchange={(next) => show(next.length > 1 ? 'both' : next[0])}
 			/>
 			<MarkFilter groups={categoryGroups} count={categoryCount} bind:value={categoryFilter} />
@@ -799,7 +790,7 @@
 		<RowsSkeleton table={tableLayout} />
 	{:else}
 		<ContextMenu.Root bind:open={contextOpen}>
-			<ContextMenu.Trigger>
+			<ContextMenu.Trigger disabled={touchScreen.current}>
 				{#snippet child({ props })}
 					<div {...props} oncontextmenucapture={onContextMenu}>
 						<GroupedList
@@ -818,16 +809,16 @@
 					</div>
 				{/snippet}
 			</ContextMenu.Trigger>
-			<ContextMenu.Content class="w-64">
+			<ContextMenu.Content side={phoneWidth.current ? 'bottom' : 'right'} class="w-64">
 				<AppMenu entries={menuFor(menuIds)} kind="context" />
 			</ContextMenu.Content>
 		</ContextMenu.Root>
 	{/if}
 </main>
 
-<LayoutOffer />
+<LayoutOffer listLength={navigable.length} />
 
-<BulkBar items={navigable.filter((i) => sel.has(i.id))} {actions} onclear={() => sel.clear()} />
+<BulkBar items={selected} {actions} onclear={() => sel.clear()} />
 
 {#snippet empty()}
 	{#if categoryFilter.length && shownPopulation.length}

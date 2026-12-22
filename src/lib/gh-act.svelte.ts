@@ -4,7 +4,9 @@ import { reloadPeek, updatePeek } from '$lib/peek-cache';
 import { keys, refetchUnlessLive } from '$lib/queries';
 import { progressToast } from '$lib/progress-toast';
 import { GH_ACTIONS, type GhActionId } from '$lib/shared/actions';
+import { subjectKey } from '$lib/shared/subject';
 import type { MergeMethod, PeekDTO, PeekEntry } from '$lib/shared/types';
+import { undoable } from '$lib/undo.svelte';
 
 /**
  * Sending actions on GitHub, for the peek's bottom bar and its comment box (one copy of the
@@ -16,27 +18,47 @@ const STILL_MERGING = 'GitHub is still merging';
 const MERGED_AND_DELETED = 'Merged, and deleted the branch';
 const BRANCH_KEPT = 'Merged, but GitHub kept the branch';
 
-export async function sendAction(
+interface ActionOptions {
+	body?: string;
+	method?: MergeMethod;
+	deleteBranch?: boolean;
+}
+
+export function sendAction(p: PeekDTO, id: GhActionId, opts: ActionOptions = {}): Promise<boolean> {
+	const inverse = GH_ACTIONS[id].undo;
+	const method = p.can.pr?.autoMerge.method ?? opts.method;
+	return perform(p, id, opts, inverse && (() => perform(p, inverse, { method })));
+}
+
+async function perform(
 	p: PeekDTO,
 	id: GhActionId,
-	opts: { body?: string; method?: MergeMethod; deleteBranch?: boolean } = {}
+	opts: ActionOptions,
+	takeBack?: () => unknown
 ): Promise<boolean> {
+	const { label, pending, done, endsItem, makes } = GH_ACTIONS[id];
 	acting.id = id;
-	if (GH_ACTIONS[id].endsItem) peek.release();
+	if (endsItem) peek.release();
 	else peek.hold(p.repo, p.number);
-	const progress = progressToast(GH_ACTIONS[id].pending, { description: `${p.repo}#${p.number}` });
+	const request = api.ghAction({
+		repo: p.repo,
+		number: p.number,
+		action: id,
+		body: opts.body,
+		method: opts.method,
+		deleteBranch: opts.deleteBranch,
+		sha: p.can.pr?.headOid,
+		runs: p.can.pr?.failedRuns,
+		id: p.can.id
+	});
+	const step = takeBack && undoable(takeBack, request);
+	const progress = progressToast(pending, {
+		description: subjectKey(p.repo, p.number),
+		id: step?.id
+	});
 	try {
-		const res = await api.ghAction({
-			repo: p.repo,
-			number: p.number,
-			action: id,
-			body: opts.body,
-			method: opts.method,
-			deleteBranch: opts.deleteBranch,
-			sha: p.can.pr?.headOid,
-			runs: p.can.pr?.failedRuns,
-			id: p.can.id
-		});
+		const res = await request;
+		if (makes && !res.stillMerging) updatePeek(p.repo, p.number, (old) => ({ ...old, ...makes }));
 		if (res.entry) appendToPeekTimeline(p.repo, p.number, res.entry);
 		const entryIsTheOnlyPeekChange = id === 'comment' && res.entry !== null;
 		if (!entryIsTheOnlyPeekChange) reloadPeek(p.repo, p.number);
@@ -44,20 +66,15 @@ export async function sendAction(
 		if (res.stillMerging) progress.info(STILL_MERGING);
 		else if (res.branchError)
 			progress.info(BRANCH_KEPT, { description: `${p.pr?.head}: ${res.branchError}` });
-		else if (res.deletedBranch) progress.success(MERGED_AND_DELETED);
-		else progress.success(GH_ACTIONS[id].done, undoOf(p, id, opts));
+		else progress.success(res.deletedBranch ? MERGED_AND_DELETED : done, step);
 		return true;
 	} catch (err) {
-		progress.error(`${GH_ACTIONS[id].label}: ${(err as Error).message}`);
+		reloadPeek(p.repo, p.number);
+		progress.error(`${label}: ${(err as Error).message}`);
 		return false;
 	} finally {
 		acting.id = null;
 	}
-}
-
-function undoOf(p: PeekDTO, id: GhActionId, opts: { method?: MergeMethod }) {
-	const undo = GH_ACTIONS[id].undo;
-	return undo && (() => sendAction(p, undo, opts));
 }
 
 function appendToPeekTimeline(repo: string, number: number, entry: PeekEntry) {

@@ -3,9 +3,11 @@ import {
 	setMode as saveMode,
 	setTheme as saveTheme,
 	theme as savedTheme,
+	userPrefersMode,
 	type UserPrefersMode
 } from 'mode-watcher';
 import { THEMES, type ThemeSwatch } from '$lib/themes/list';
+import { undoable } from '$lib/undo.svelte';
 
 /**
  * Color themes (shadcn themes from tweakcn, see scripts/build-themes.mjs). A theme is independent
@@ -52,7 +54,13 @@ function crossFade(change: () => void) {
 	});
 }
 
-export const setMode = (mode: Mode) => crossFade(() => saveMode(mode));
+function restyle<Style>(save: (style: Style) => void, before: Style, next: Style) {
+	undoable(() => crossFade(() => save(before)));
+	crossFade(() => save(next));
+}
+
+export const setMode = (mode: Mode) => restyle(saveMode, userPrefersMode.current, mode);
 
 /** An empty theme means the default colors (no data-theme match). */
-export const setTheme = (id: string) => crossFade(() => saveTheme(id === DEFAULT_THEME ? '' : id));
+export const setTheme = (id: string) =>
+	restyle(saveTheme, savedTheme.current ?? '', id === DEFAULT_THEME ? '' : id);

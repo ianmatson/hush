@@ -484,6 +484,11 @@ export interface PendingReview {
 	comments: number;
 }
 
+export interface ReviewThreads {
+	threads: ReviewThread[];
+	pendingReview: PendingReview | null;
+}
+
 export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
 
 export interface ReviewThread {
@@ -573,6 +578,12 @@ function lineSide(line: DiffLine): { side: DiffSide; line: number } | null {
 	if (line.kind === 'del' && line.oldLine !== null) return { side: 'LEFT', line: line.oldLine };
 	if (line.kind !== 'note' && line.newLine !== null) return { side: 'RIGHT', line: line.newLine };
 	return null;
+}
+
+export interface LineRange {
+	hunk: number;
+	from: number;
+	to: number;
 }
 
 export function commentTarget(

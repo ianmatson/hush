@@ -5,28 +5,28 @@ import { touchScreen } from '$lib/viewport';
 const REMEMBERED_ACTIONS = 20;
 
 interface Step {
-	toastId: string | number;
+	toastId: string;
 	takeBack: () => unknown;
 }
 
 let steps = $state.raw<Step[]>([]);
 let toastCount = 0;
 
+function forget(step: Step) {
+	steps = steps.filter((s) => s !== step);
+}
+
 function run(step: Step) {
 	if (!steps.includes(step)) return;
-	steps = steps.filter((s) => s !== step);
+	forget(step);
 	toast.dismiss(step.toastId);
 	void step.takeBack();
 }
 
 export const undo = {
-	get possible() {
-		return steps.length > 0;
-	},
-	last(): boolean {
+	get last(): (() => void) | undefined {
 		const step = steps.at(-1);
-		if (step) run(step);
-		return !!step;
+		return step && (() => run(step));
 	}
 };
 
@@ -37,9 +37,18 @@ function undoLabel(): string {
 
 export function undoable(
 	takeBack: () => unknown,
-	toastId: string | number = `undoable-${++toastCount}`
+	work?: Promise<unknown>
 ): Pick<ExternalToast, 'id' | 'action'> {
-	const step = { toastId, takeBack };
+	const step: Step = {
+		toastId: `undoable-${++toastCount}`,
+		takeBack: work ? () => work.then(takeBack, () => {}) : takeBack
+	};
 	steps = [...steps, step].slice(-REMEMBERED_ACTIONS);
-	return { id: toastId, action: { label: undoLabel(), onClick: () => run(step) } };
+	work?.catch(() => forget(step));
+	return {
+		id: step.toastId,
+		get action() {
+			return steps.includes(step) ? { label: undoLabel(), onClick: () => run(step) } : undefined;
+		}
+	};
 }

@@ -10,7 +10,7 @@ Hush works from the keyboard. Press {{key:help}} on any page to see every shortc
 {{key:palette}} opens search. Before you type, it shows your **Recent** places and what you can do on this page. Type to find:
 
 - **Pull requests and issues** of your views, by title, repository, number, label, or author. Enter peeks at the item, and `Mod`+Enter opens it on GitHub.
-- **Actions** on the item under the cursor or the selection, or on the item of a full page. All the choices of its menus are here, so you can type “snooze monday”, “effort low”, or “merge”.
+- **Actions** on your selection, on the item in the peek or under the cursor, or on the item of a full page. All the choices of its menus are here, so you can type “snooze monday”, “effort low”, or “merge”.
 - **This view**: refresh from GitHub, mark all as read, edit the view, or change **Group by** and **Sort by**.
 - **Views** and **Settings**: every view, and each settings page.
 - **Turn on or off**: type a word from a setting, for example “bots”, “drafts”, or “push”. Enter turns it on or off.
@@ -42,7 +42,7 @@ A key works in one scope. Keys can repeat across scopes that are never active to
 
 - **Everywhere**: on every page.
 - **Views**: in your views.
-- **Pull requests and issues**: in your views, on the item under the cursor or the selection. On a full page, on its item.
+- **Pull requests and issues**: in your views, on your selection, or else on the item in the peek or under the cursor. On a full page, on its item.
 - **Actions on GitHub**: while the [peek](/docs/peek) is open, and on a full page.
 - **Full page**: on the [full page](/docs/peek#full-page) of a pull request or issue.
 - **Text boxes**: while you type in the comment box or settings.json.

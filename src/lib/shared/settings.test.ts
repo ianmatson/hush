@@ -6,6 +6,7 @@ import {
 	mergeSettings,
 	settingsFile,
 	settingsFromFile,
+	settingsFromText,
 	settingsOverrides,
 	validateAboutConditions,
 	validateSettings
@@ -60,6 +61,20 @@ describe('settings file', () => {
 		expect(settingsFromFile('{"hush":1,"settings":{"pushWhileOpen":true}}')).toMatch(/older Hush/);
 		expect(settingsFromFile('{"hush":3,"settings":{"pushWhileOpen":true}}')).toMatch(/newer Hush/);
 		expect(settingsFile(DEFAULT_SETTINGS).hush).toBe(2);
+	});
+});
+
+describe('settings.json', () => {
+	it('is your changes as you typed them', () => {
+		expect(settingsFromText('{"pushWhileOpen":true}')).toEqual({ pushWhileOpen: true });
+		expect(settingsFromText('')).toEqual({});
+	});
+
+	it('says what is wrong with it', () => {
+		expect(settingsFromText('{')).toMatch(/JSON/);
+		expect(settingsFromText('[]')).toMatch(/must be an object/);
+		expect(settingsFromText('{"nope":1}')).toMatch(/Unknown setting "nope"/);
+		expect(settingsFromText('{"pushWhileOpen":"yes"}')).toMatch(/true or false/);
 	});
 });
 

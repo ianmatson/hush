@@ -2,9 +2,10 @@
 	import { untrack } from 'svelte';
 	import { api } from '$lib/api';
 	import { clearDraft, loadDraft, saveDraft } from '$lib/drafts';
+	import { reloadPeek } from '$lib/peek-cache';
 	import { withProgress } from '$lib/progress-toast';
 	import { keys, queryClient } from '$lib/queries';
-	import type { PendingReview, ReviewEvent } from '$lib/shared/diff';
+	import type { PendingReview, ReviewEvent, ReviewThreads } from '$lib/shared/diff';
 	import { counted } from '$lib/shared/text';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
@@ -34,11 +35,15 @@
 
 	const count = $derived(counted(pending.comments, 'comment'));
 
-	const refresh = () =>
-		Promise.all([
-			queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) }),
-			queryClient.refetchQueries({ queryKey: keys.peek(repo, number) })
-		]);
+	function showFinished() {
+		const threads = keys.reviewThreads(repo, number);
+		queryClient.setQueryData<ReviewThreads>(
+			threads,
+			(old) => old && { ...old, pendingReview: null }
+		);
+		void queryClient.invalidateQueries({ queryKey: threads });
+		void reloadPeek(repo, number);
+	}
 
 	async function finish(
 		how: 'submit' | 'discard',
@@ -50,7 +55,7 @@
 		const finished = await withProgress(doing, done, async () => {
 			await work();
 			clearDraft(`review:${id}`);
-			await refresh();
+			showFinished();
 		});
 		busy = null;
 		if (finished) open = false;

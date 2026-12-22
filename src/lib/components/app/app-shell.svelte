@@ -17,7 +17,7 @@
 	import { clearNotificationsFor, clearNotificationsWhileAppIsOpen } from '$lib/notification-clear';
 	import { subjectKey } from '$lib/shared/subject';
 	import { openOrgNote } from '$lib/org-note.svelte';
-	import { commandFor, ignoreKey, setKeyChanges } from '$lib/keys.svelte';
+	import { ignoreKey, runCommand, setKeyChanges } from '$lib/keys.svelte';
 	import { palette } from '$lib/palette.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { undo } from '$lib/undo.svelte';
@@ -93,18 +93,15 @@
 	);
 	const unreachable = $derived(me.isError && !signedOut && !onLogin);
 
-	const RUN: Record<string, () => unknown> = {
-		palette: () => void (palette.open = !palette.open),
-		undo: undo.last,
-		help: () => (ui.shortcutsOpen = true)
-	};
+	const togglePalette = () => (palette.open = !palette.open);
+	const openShortcuts = () => (ui.shortcutsOpen = true);
 
 	function onkeydown(e: KeyboardEvent) {
-		const command = commandFor(e, ['global']);
-		if (!command || !signedIn) return;
-		const worksWhileTyping = command === 'palette' && (e.metaKey || e.ctrlKey);
-		if (worksWhileTyping ? e.defaultPrevented : ignoreKey(e)) return;
-		if (RUN[command]() !== false) e.preventDefault();
+		if (!signedIn || e.defaultPrevented) return;
+		const typing = ignoreKey(e);
+		if (!typing)
+			runCommand(e, ['global'], { palette: togglePalette, undo: undo.last, help: openShortcuts });
+		else if (e.metaKey || e.ctrlKey) runCommand(e, ['global'], { palette: togglePalette });
 	}
 </script>
 

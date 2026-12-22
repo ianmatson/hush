@@ -394,6 +394,18 @@ export function settingsFile(settings: Settings, now = new Date()): SettingsFile
 	return { hush: 2, exportedAt: now.toISOString(), settings: settingsOverrides(settings) };
 }
 
+export function settingsFromText(text: string): SettingsPatch | string {
+	let patch: unknown;
+	try {
+		patch = JSON.parse(text || '{}');
+	} catch (err) {
+		return (err as Error).message;
+	}
+	if (typeof patch !== 'object' || patch === null || Array.isArray(patch))
+		return 'settings.json must be an object: { "key": value }.';
+	return validateSettings(mergeSettings(DEFAULT_SETTINGS, patch), Object.keys(patch)) ?? patch;
+}
+
 /**
  * The settings in an exported file, for the server to check and save in place of yours. Keys
  * Hush no longer has are dropped. A string is an error message.

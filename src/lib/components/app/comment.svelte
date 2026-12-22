@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { tick, type ComponentProps, type Snippet } from 'svelte';
+	import { tick, untrack, type ComponentProps, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { loadDraft, saveDraft } from '$lib/drafts';
 	import { sanitize } from '$lib/html';
 	import { ReactionState } from '$lib/reactions.svelte';
 	import type { Reactions } from '$lib/shared/types';
@@ -14,6 +15,7 @@
 	import ReactionPicker from './reaction-picker.svelte';
 
 	let {
+		id,
 		html,
 		body = '',
 		reactions: saved,
@@ -23,6 +25,7 @@
 		onremove,
 		...frame
 	}: Omit<ComponentProps<typeof CommentFrame>, 'controls' | 'children' | 'replies'> & {
+		id: string;
 		html: string;
 		body?: string;
 		reactions?: Reactions;
@@ -34,9 +37,20 @@
 
 	const reactions = new ReactionState(() => saved);
 
-	let draft = $state<string | null>(null);
+	const draftKey = $derived(`edit:${id}`);
+	let draft = $state(untrack(() => (onsave && loadDraft(draftKey)) || null));
+	$effect(() => {
+		if (onsave) saveDraft(draftKey, draft === null || draft === body ? '' : draft);
+	});
 	let saving = $state(false);
+	let box = $state<HTMLTextAreaElement | null>(null);
 	let editButton = $state<HTMLElement | null>(null);
+
+	async function edit() {
+		draft = body;
+		await tick();
+		box?.focus();
+	}
 
 	async function closeEditor() {
 		draft = null;
@@ -59,10 +73,10 @@
 	{#if draft !== null}
 		<Composer
 			bind:text={draft}
+			bind:box
 			label="Edit the comment"
 			send="Save"
 			sending={saving}
-			focusNow
 			class="mt-1.5"
 			onsend={save}
 			oncancel={closeEditor}
@@ -84,7 +98,7 @@
 				icon={Pencil}
 				label="Edit comment"
 				size="icon-xs"
-				onclick={() => (draft = body)}
+				onclick={edit}
 			/>
 		{/if}
 		{#if onremove}
