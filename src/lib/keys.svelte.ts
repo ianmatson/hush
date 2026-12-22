@@ -34,27 +34,25 @@ export function ignoreKey(e: KeyboardEvent): boolean {
 	return e.defaultPrevented || (target instanceof Element && !!target.closest(OWNS_ITS_KEYS));
 }
 
-const ACTIVATION_KEYS = new Set([' ', 'Enter']);
-const ACTIVATES_ON_ENTER_OR_SPACE = [
-	'a[href]',
+const CONTROLS = [
 	'button',
 	'select',
 	'summary',
 	'[role="button"]',
-	'[role="link"]',
 	'[role="checkbox"]',
 	'[role="switch"]',
 	'[role="radio"]',
 	'[role="tab"]',
 	'[role="menuitem"]',
 	'[role="combobox"]'
-].join(', ');
+];
+const LINKS = ['a[href]', '[role="link"]'];
+const ACTIVATED_BY = new Map([
+	[' ', CONTROLS.join(', ')],
+	['Enter', [...CONTROLS, ...LINKS].join(', ')]
+]);
 
-export function keyActivatesFocusedControl(e: KeyboardEvent): boolean {
-	const target = e.target;
-	return (
-		ACTIVATION_KEYS.has(e.key) &&
-		target instanceof Element &&
-		target.matches(ACTIVATES_ON_ENTER_OR_SPACE)
-	);
+export function keyActivatesFocusedControl({ key, target }: KeyboardEvent): boolean {
+	const activated = ACTIVATED_BY.get(key);
+	return !!activated && target instanceof Element && target.matches(activated);
 }

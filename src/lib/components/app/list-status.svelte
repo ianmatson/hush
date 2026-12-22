@@ -24,7 +24,7 @@
 		<button
 			{...props}
 			type="button"
-			class="group/refresh touch-target relative flex h-7 pressable items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+			class="group/refresh touch-target relative flex h-control pressable items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
 			aria-label="{status}. Refresh from GitHub"
 			onclick={onrefresh}
 		>

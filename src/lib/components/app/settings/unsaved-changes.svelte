@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { commandFor } from '$lib/keys.svelte';
+	import { commandFor, keysOf } from '$lib/keys.svelte';
 	import type { SettingsDraftControls } from '$lib/settings-draft.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import Dock from '$lib/components/app/dock.svelte';
-	import Keys from '$lib/components/app/keys.svelte';
 
 	let { draft, error = null }: { draft: SettingsDraftControls; error?: string | null } = $props();
 
@@ -27,7 +26,7 @@
 			>Discard</Button
 		>
 		<Button size="sm" onclick={draft.save} disabled={!ready}>
-			Save<Keys command="editor.save" class="opacity-60 pointer-coarse:hidden" />
+			Save<span class="opacity-60 pointer-coarse:hidden">{keysOf('editor.save')[0]}</span>
 		</Button>
 	</Dock>
 {/if}

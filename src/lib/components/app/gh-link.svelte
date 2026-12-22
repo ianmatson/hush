@@ -26,6 +26,10 @@
 	tabindex={insideRow ? -1 : undefined}
 	target="_blank"
 	rel="noreferrer"
-	class={cn('underline-offset-2 hover:text-foreground hover:underline', className)}
+	class={cn(
+		'underline-offset-2 hover:text-foreground hover:underline',
+		insideRow && 'pointer-coarse:pointer-events-none',
+		className
+	)}
 	onclick={(e) => insideRow && e.stopPropagation()}>{@render children()}</a
 >

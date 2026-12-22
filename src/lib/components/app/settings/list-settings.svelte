@@ -48,15 +48,6 @@
 			ROW_PARTS[kind].map((part) => part.id).filter((id) => !shown.includes(id));
 		return saveSettings({ rows: { pr: hiddenOn('pr'), issue: hiddenOn('issue') } });
 	}
-
-	const inert = () => {};
-	const rowActions = {
-		onsnooze: inert,
-		onmute: inert,
-		oncopy: inert,
-		onrowclick: inert,
-		ontoggle: inert
-	};
 </script>
 
 <SettingsSection
@@ -89,16 +80,9 @@
 						marks={PREVIEW_MARKS}
 						columns={tableColumns}
 						hideColumnsToFit={false}
-						{...rowActions}
 					/>
 				{:else}
-					<DashRow
-						item={previewItem(kind.id)}
-						marks={PREVIEW_MARKS}
-						hidden={rows[kind.id]}
-						onopen={inert}
-						{...rowActions}
-					/>
+					<DashRow item={previewItem(kind.id)} marks={PREVIEW_MARKS} hidden={rows[kind.id]} />
 				{/if}
 			{/each}
 		</div>

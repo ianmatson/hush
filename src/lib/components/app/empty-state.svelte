@@ -8,13 +8,15 @@
 		title,
 		drawn = false,
 		class: className,
-		children
+		children,
+		action
 	}: {
 		icon: Component;
 		title: string;
 		drawn?: boolean;
 		class?: string;
 		children?: Snippet;
+		action?: Snippet;
 	} = $props();
 </script>
 
@@ -34,4 +36,5 @@
 			{@render children()}
 		</div>
 	{/if}
+	{#if action}<div class="mt-4">{@render action()}</div>{/if}
 </div>

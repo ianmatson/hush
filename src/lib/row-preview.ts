@@ -67,7 +67,7 @@ const PREVIEW_ITEM: DashItem = {
 	turnReason: 'Review requested',
 	waitingSince: hoursAgo(30),
 	stale: false,
-	actionLabel: 'Review',
+	ask: 'review',
 	actionUrl: 'https://github.com/acme/web/pull/128/files',
 	priority: 0,
 	dismissed: false,
@@ -89,7 +89,7 @@ export function previewItem(kind: DashKind): DashItem {
 		mergeable: null,
 		openThreads: 0,
 		turnReason: 'Assigned to you',
-		actionLabel: 'Triage',
+		ask: 'triage',
 		changes: [{ kind: 'comments', text: '3 new comments', tone: null }]
 	};
 }

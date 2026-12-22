@@ -43,9 +43,7 @@
 </script>
 
 <Popover.Root bind:open={() => open, (next) => (next ? (open = true) : close())}>
-	<span
-		class="inline-flex h-7 max-w-full min-w-0 items-center rounded-full bg-foreground/8 pointer-coarse:h-9"
-	>
+	<span class="inline-flex h-control max-w-full min-w-0 items-center rounded-full bg-foreground/8">
 		<Popover.Trigger
 			bind:ref={trigger}
 			class="h-full min-w-0 pressable truncate rounded-full pr-0.5 pl-3 text-ui outline-none focus-visible:ring-3 focus-visible:ring-ring/50"

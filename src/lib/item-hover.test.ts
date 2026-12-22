@@ -19,9 +19,9 @@ afterEach(() => {
 describe('itemHover', () => {
 	it('opens only after the pointer rests', () => {
 		const row = zone('a');
-		itemHover.intend(row, entry('a'), 10);
+		itemHover.follow(row, entry('a'), 10);
 		vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS - 100);
-		itemHover.follow(row, 20);
+		itemHover.follow(row, entry('a'), 20);
 		vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS - 100);
 		expect(shownId()).toBeNull();
 		vi.advanceTimersByTime(100);
@@ -31,10 +31,10 @@ describe('itemHover', () => {
 	it('moves to the next row at once while a card shows', () => {
 		const a = zone('a');
 		const b = zone('b');
-		itemHover.intend(a, entry('a'), 10);
+		itemHover.follow(a, entry('a'), 10);
 		vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS);
-		itemHover.leave(a);
-		itemHover.intend(b, entry('b'), 10);
+		itemHover.leave();
+		itemHover.follow(b, entry('b'), 10);
 		expect(shownId()).toBe('b');
 		vi.advanceTimersByTime(HOVER_CLOSE_DELAY_MS);
 		expect(shownId()).toBe('b');
@@ -42,15 +42,15 @@ describe('itemHover', () => {
 
 	it('closes after the pointer leaves the row', () => {
 		const a = zone('a');
-		itemHover.intend(a, entry('a'), 10);
+		itemHover.follow(a, entry('a'), 10);
 		vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS);
-		itemHover.leave(a);
+		itemHover.leave();
 		vi.advanceTimersByTime(HOVER_CLOSE_DELAY_MS);
 		expect(shownId()).toBeNull();
 	});
 
 	it('never opens a card that was dismissed while it waited', () => {
-		itemHover.intend(zone('a'), entry('a'), 10);
+		itemHover.follow(zone('a'), entry('a'), 10);
 		itemHover.close();
 		vi.advanceTimersByTime(HOVER_OPEN_DELAY_MS * 2);
 		expect(shownId()).toBeNull();

@@ -59,7 +59,7 @@
 				<div
 					role="group"
 					aria-label="Teams that @team stands for"
-					class="flex flex-wrap gap-1.5 px-4 py-3.5 pointer-coarse:gap-2"
+					class="flex flex-wrap gap-1.5 px-4 py-3.5"
 				>
 					{#each found as { slug, name, org } (slug)}
 						<Chip

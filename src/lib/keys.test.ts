@@ -16,10 +16,17 @@ describe('keyActivatesFocusedControl', () => {
 	beforeAll(() => vi.stubGlobal('Element', FakeElement));
 	afterAll(() => vi.unstubAllGlobals());
 
-	it('leaves Space and Enter to a focused button, link, or interactive role', () => {
-		for (const selector of ['button', 'a[href]', '[role="checkbox"]', '[role="menuitem"]']) {
+	it('leaves Space and Enter to a focused button or interactive role', () => {
+		for (const selector of ['button', '[role="checkbox"]', '[role="menuitem"]']) {
 			expect(keyActivatesFocusedControl(pressOn(' ', new FakeElement(selector)))).toBe(true);
 			expect(keyActivatesFocusedControl(pressOn('Enter', new FakeElement(selector)))).toBe(true);
+		}
+	});
+
+	it('leaves only Enter to a focused link, so Space still peeks', () => {
+		for (const selector of ['a[href]', '[role="link"]']) {
+			expect(keyActivatesFocusedControl(pressOn('Enter', new FakeElement(selector)))).toBe(true);
+			expect(keyActivatesFocusedControl(pressOn(' ', new FakeElement(selector)))).toBe(false);
 		}
 	});
 

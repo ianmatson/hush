@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { on } from 'svelte/events';
 	import { itemHoverZone } from '$lib/item-hover.svelte';
 	import { ciBadge } from '$lib/ci-badge';
 	import {
@@ -34,19 +33,12 @@
 		checked = false,
 		selecting = false,
 		marks = [],
-		onsnooze,
-		onmute,
-		oncopy,
+		actions,
 		onrowclick,
 		ontoggle,
 		menu,
 		stack
 	}: RowProps & { columns: TableColumn[]; hideColumnsToFit?: boolean } = $props();
-
-	let row = $state<HTMLElement | null>(null);
-	$effect(() => {
-		if (selected) row?.scrollIntoView({ block: 'nearest' });
-	});
 
 	const BROWSER_DEFAULT_REM_PX = 16;
 	const rem = (n: number) => `${n}rem`;
@@ -72,8 +64,8 @@
 	const ci = $derived(ciBadge(i.ci));
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
-	bind:this={row}
 	bind:clientWidth={rowWidthPx}
 	data-row-id={i.id}
 	data-selected={selected || undefined}
@@ -84,7 +76,7 @@
 		'group relative flex h-9 scroll-mt-28 scroll-mb-4 items-center gap-2 rounded-lg list-row px-3 text-ui outline-none select-none md:grid md:min-w-(--table-min-width) md:grid-cols-(--table-cols) pointer-coarse:h-11',
 		(i.dismissed || i.retained) && 'opacity-60'
 	)}
-	{@attach (node) => on(node, 'click', onrowclick)}
+	onclick={onrowclick}
 	{@attach itemHoverZone(() => ({ item: i, marks }))}
 	role="option"
 	tabindex="-1"
@@ -158,6 +150,6 @@
 		{/if}
 	{/each}
 
-	<RowActions item={i} size="xs" {onsnooze} {onmute} {oncopy} />
+	{#if actions}<RowActions item={i} size="xs" {actions} />{/if}
 	{#if menu}<RowMenu entries={menu} class="pointer-fine:hidden" />{/if}
 </div>

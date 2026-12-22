@@ -25,7 +25,7 @@
 	import NavigationProgress from './navigation-progress.svelte';
 	import Notice from './notice.svelte';
 	import { peek } from '$lib/peek.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import RetryButton from './retry-button.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -128,14 +128,7 @@
 			<div class="mx-auto max-w-4xl px-4 pt-3">
 				<Notice tone="bad" title="Hush cannot reach its server">
 					{me.error?.message}
-					{#snippet actions()}
-						<Button
-							size="sm"
-							variant="outline"
-							disabled={me.isFetching}
-							onclick={() => me.refetch()}>Try again</Button
-						>
-					{/snippet}
+					{#snippet actions()}<RetryButton query={me} size="xs" />{/snippet}
 				</Notice>
 			</div>
 		{/if}

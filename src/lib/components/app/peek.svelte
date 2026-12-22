@@ -5,13 +5,12 @@
 	import { itemPagePathFromGitHubUrl } from '$lib/shared/item-page';
 	import { smoothHeight } from '$lib/smooth-height';
 	import { ui } from '$lib/ui.svelte';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import GhActions from './gh-actions.svelte';
 	import IconButton from './icon-button.svelte';
 	import PeekBody from './peek-body.svelte';
+	import PeekPager from './peek-pager.svelte';
 	import SidePanel from './side-panel.svelte';
 
 	// The peek and the alert history share the right side: the one opened last stays.
@@ -44,25 +43,7 @@
 	scrollToBottom
 >
 	{#snippet start()}
-		{#if page && place}
-			<IconButton
-				icon={ChevronUp}
-				label="Previous"
-				command="list.prev"
-				disabled={place.position <= 1}
-				onclick={() => page.move(-1)}
-			/>
-			<IconButton
-				icon={ChevronDown}
-				label="Next"
-				command="list.next"
-				disabled={place.position >= place.size}
-				onclick={() => page.move(1)}
-			/>
-			<span class="ml-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-				>{place.position} of {place.size}</span
-			>
-		{/if}
+		{#if page && place}<PeekPager {place} move={page.move} />{/if}
 	{/snippet}
 	{#snippet actions()}
 		{#if target}
@@ -88,11 +69,7 @@
 		{#if target}
 			{#if target.item}{@render page?.footer(target.item)}{/if}
 			<div class="ml-auto">
-				<GhActions
-					repo={target.repo}
-					number={target.number}
-					need={target.item?.requestedMe ? 'review' : null}
-				/>
+				<GhActions repo={target.repo} number={target.number} ask={target.item?.ask} />
 			</div>
 		{/if}
 	{/snippet}

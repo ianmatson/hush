@@ -59,7 +59,7 @@
 			{#each q.data ?? [] as file (file.filename)}
 				<a
 					href="{filesPath}#{fileAnchor(file.filename)}"
-					class="flex h-7 items-center justify-between gap-3 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:bg-muted pointer-coarse:h-10"
+					class="flex h-line items-center justify-between gap-3 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:bg-muted"
 				>
 					<FilePath path={file.filename} />
 					<DiffStat additions={file.additions} deletions={file.deletions} class="text-xs" />
@@ -70,7 +70,5 @@
 </StatusRow>
 
 {#snippet diffLink()}
-	<Button size="xs" variant="ghost" class="touch-target relative" href={filesPath}
-		>See the diff</Button
-	>
+	<Button size="xs" variant="ghost" href={filesPath}>See the diff</Button>
 {/snippet}

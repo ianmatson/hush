@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { SnoozeChoice } from '$lib/shared/item-snooze';
-	import type { Snoozable } from '$lib/shared/snooze';
+	import { willWake, type ItemActions } from '$lib/item-toggles';
+	import type { DashItem } from '$lib/shared/types';
 	import { snoozeMenu } from '$lib/snooze-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
@@ -10,23 +10,19 @@
 	import IconButton from './icon-button.svelte';
 
 	let {
-		snoozed,
 		items,
-		labelClass,
-		iconOnly = false,
-		onpick,
-		onwake
+		actions,
+		iconOnly = false
 	}: {
-		snoozed: boolean;
-		items: Snoozable[];
-		labelClass?: string;
+		items: DashItem[];
+		actions: Pick<ItemActions, 'snooze' | 'unsnooze'>;
 		iconOnly?: boolean;
-		onpick: (choice: SnoozeChoice) => unknown;
-		onwake: () => unknown;
 	} = $props();
 
-	const icon = $derived(snoozed ? AlarmClockOff : AlarmClock);
-	const label = $derived(snoozed ? 'Wake up' : 'Snooze');
+	const ids = $derived(items.map((i) => i.id));
+	const wakes = $derived(willWake(items));
+	const icon = $derived(wakes ? AlarmClockOff : AlarmClock);
+	const label = $derived(wakes ? 'Wake up' : 'Snooze');
 </script>
 
 {#snippet button(props: Record<string, unknown>)}
@@ -34,21 +30,24 @@
 		<IconButton {...props} {icon} {label} command="dash.snooze" />
 	{:else}
 		{@const Icon = icon}
-		<Button {...props} variant="ghost" size="sm" class="touch-target relative" aria-label={label}>
-			<Icon class="text-muted-foreground" /><span class={labelClass}>{label}</span>
+		<Button {...props} variant="ghost" size="sm" aria-label={label}>
+			<Icon class="text-muted-foreground" /><span class="max-sm:sr-only">{label}</span>
 		</Button>
 	{/if}
 {/snippet}
 
-{#if snoozed}
-	{@render button({ onclick: onwake })}
+{#if wakes}
+	{@render button({ onclick: () => actions.unsnooze(ids) })}
 {:else}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}{@render button(props)}{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="start" class="w-60">
-			<AppMenu entries={snoozeMenu(items, onpick)} kind="dropdown" />
+			<AppMenu
+				entries={snoozeMenu(items, (choice) => actions.snooze(ids, choice))}
+				kind="dropdown"
+			/>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/if}

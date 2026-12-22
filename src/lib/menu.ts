@@ -15,7 +15,7 @@ export interface MenuAction {
 
 /** One entry of a built menu (see AppMenu). Pages build these from Settings → Shortcuts. */
 export type MenuEntry =
-	| ({ type: 'item'; note?: string; disabled?: boolean } & MenuAction)
+	| ({ type: 'item'; blocked?: string } & MenuAction)
 	| { type: 'sep'; key: string }
 	| {
 			type: 'sub';

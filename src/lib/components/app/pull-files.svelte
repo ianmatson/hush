@@ -71,6 +71,7 @@
 	import LineCommentBox from './line-comment-box.svelte';
 	import Notice from './notice.svelte';
 	import ProgressRing from './progress-ring.svelte';
+	import RetryButton from './retry-button.svelte';
 
 	let {
 		repo,
@@ -740,11 +741,9 @@
 				<Skeleton class="h-48 w-full rounded-xl" />
 			</div>
 		{:else if q.isError}
-			<EmptyState icon={CloudAlert} title="Hush cannot show the changes">
-				<p>{q.error.message}</p>
-				<Button size="sm" variant="outline" class="mt-4" onclick={() => q.refetch()}
-					>Try again</Button
-				>
+			<EmptyState icon={CloudAlert} title="Could not load the changes">
+				{q.error.message}
+				{#snippet action()}<RetryButton query={q} />{/snippet}
 			</EmptyState>
 		{:else}
 			{#each files as file, i (file.filename)}

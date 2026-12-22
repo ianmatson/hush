@@ -73,18 +73,3 @@ function appendToPeekTimeline(repo: string, number: number, entry: PeekEntry) {
 		};
 	});
 }
-
-/**
- * The comment box at the end of the conversation: what ⌘ Enter does there, and a counter the
- * box watches to take the focus (from the bar, a key, or the palette).
- */
-export type ComposeIntent = 'comment' | 'approve' | 'request_changes';
-export const compose = $state<{ intent: ComposeIntent; focus: number }>({
-	intent: 'comment',
-	focus: 0
-});
-
-export function focusComposer(intent: ComposeIntent) {
-	compose.intent = intent;
-	compose.focus++;
-}

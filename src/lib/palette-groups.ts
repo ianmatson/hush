@@ -8,7 +8,7 @@ const MAX_MATCHES_PER_GROUP = 30;
 export function menuCommands(entries: MenuEntry[]): PaletteCommand[] {
 	return entries.flatMap((entry): PaletteCommand[] => {
 		if (entry.type === 'sep') return [];
-		if (entry.type === 'item') return entry.disabled ? [] : [entry];
+		if (entry.type === 'item') return entry.blocked ? [] : [entry];
 		return menuCommands(entry.items).map((choice) => ({
 			...choice,
 			label: entry.sentence

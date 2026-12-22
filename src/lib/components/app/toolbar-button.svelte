@@ -26,11 +26,7 @@
 	{...rest}
 	variant="ghost"
 	size={label ? 'sm' : 'icon-sm'}
-	class={cn(
-		'touch-target relative text-muted-foreground',
-		active && 'bg-muted text-foreground',
-		className
-	)}
+	class={cn('text-muted-foreground', active && 'bg-muted text-foreground', className)}
 >
 	{#if Icon}<Icon />{/if}
 	{@render children?.()}

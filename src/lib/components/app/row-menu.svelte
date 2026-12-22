@@ -20,7 +20,7 @@
 				variant="ghost"
 				size="icon-xs"
 				aria-label="Actions"
-				class={cn('touch-target relative text-muted-foreground', className)}
+				class={cn('text-muted-foreground', className)}
 				onclick={(e: MouseEvent) => e.stopPropagation()}><Ellipsis /></Button
 			>
 		{/snippet}

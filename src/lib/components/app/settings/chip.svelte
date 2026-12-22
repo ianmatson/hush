@@ -25,7 +25,7 @@
 	aria-pressed={on}
 	title={hint}
 	class={[
-		'inline-flex h-7 max-w-full pressable items-center gap-1.5 rounded-full pr-3 pl-2 text-ui outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-9',
+		'inline-flex h-control max-w-full pressable items-center gap-1.5 rounded-full pr-3 pl-2 text-ui outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
 		on
 			? 'bg-foreground/8 hover:bg-foreground/12'
 			: 'text-muted-foreground inset-ring inset-ring-hairline hover:text-foreground hover:inset-ring-foreground/25'

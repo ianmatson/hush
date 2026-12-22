@@ -3,16 +3,19 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
 	import { setAttachTarget } from '$lib/attachments.svelte';
-	import { setCommentSubject } from '$lib/comment-suggest.svelte';
+	import { setSuggestSource } from '$lib/comment-suggest.svelte';
+	import { suggestionsFromGitHub } from '$lib/github-suggestions.svelte';
 	import { sanitize } from '$lib/html';
+	import { externalFact } from '$lib/item-facts';
 	import { headOf } from '$lib/item-head';
 	import { SLOW_MS, fold, rise } from '$lib/motion';
 	import { reloadPeek, updatePeek } from '$lib/peek-cache';
-	import { keys, peekQuery, refetchUnlessLive } from '$lib/queries';
+	import { keys, meQuery, peekQuery, refetchUnlessLive } from '$lib/queries';
 	import { ReactionState } from '$lib/reactions.svelte';
 	import { followWhileGrowing, keepInPlace } from '$lib/scroll-anchor';
 	import { canAttach } from '$lib/shared/attachments';
 	import { hiddenOlderCount, withOlderPage } from '$lib/shared/peek-timeline';
+	import { rowShows } from '$lib/shared/row-parts';
 	import { subjectKey } from '$lib/shared/subject';
 	import type { DashItem } from '$lib/shared/types';
 	import { taskCheckboxes, type SavedTaskText } from '$lib/task-checkboxes';
@@ -25,8 +28,11 @@
 	import EmptyState from './empty-state.svelte';
 	import GhLink from './gh-link.svelte';
 	import ItemHeader from './item-header.svelte';
+	import PeekFields from './peek-fields.svelte';
 	import PeekMergeStatus from './peek-merge-status.svelte';
+	import PeekSlack from './peek-slack.svelte';
 	import ReactionBar from './reaction-bar.svelte';
+	import RetryButton from './retry-button.svelte';
 	import TimelineEntry from './timeline-entry.svelte';
 
 	let {
@@ -37,12 +43,18 @@
 		aside
 	}: { repo: string; number: number; item?: DashItem; page?: boolean; aside?: Snippet } = $props();
 
+	const me = createQuery(meQuery);
 	const q = createQuery(() => peekQuery(repo, number));
 	const p = $derived(q.data);
 	const head = $derived(p ?? (item && headOf(item)));
+	const external = $derived(
+		head && rowShows(me.data?.settings.rows, head.kind, 'external')
+			? externalFact(head.authorAssociation, head.author.bot)
+			: null
+	);
 	const subject = $derived(subjectKey(repo, number));
 	setAttachTarget(() => ({ repo, allowed: canAttach(p?.can.permission ?? null) }));
-	setCommentSubject(() => ({ repo, number }));
+	setSuggestSource(suggestionsFromGitHub(() => ({ repo, number })));
 
 	const reactions = new ReactionState(() => p?.reactions);
 	const descriptionTasks = $derived(
@@ -111,7 +123,21 @@
 	aria-busy={q.isPending}
 >
 	{#if head}
-		<ItemHeader {head} loaded={p} {item} {page} />
+		<ItemHeader {head} {item} {page} {external}>
+			{#snippet corner()}
+				<PeekSlack {repo} {number} kind={head.kind} class="ml-auto" />
+			{/snippet}
+			{#snippet fields()}
+				{#if p}
+					<PeekFields {p} />
+				{:else}
+					<div class="flex h-6 animate-late gap-1.5" aria-hidden="true">
+						<Skeleton class="h-6 w-28 rounded-full" />
+						<Skeleton class="h-6 w-20 rounded-full" />
+					</div>
+				{/if}
+			{/snippet}
+		</ItemHeader>
 	{:else if q.isPending}
 		<header data-item-header class="grid animate-late gap-3">
 			<Skeleton class="h-5.5 w-48" />
@@ -182,10 +208,9 @@
 			<div bind:this={end} class="-mt-5"></div>
 		</section>
 	{:else if q.isError}
-		<EmptyState icon={CloudAlert} title="Hush cannot show this item" class="py-12">
-			<p>{q.error.message}</p>
-			<Button size="sm" variant="outline" class="mt-4" onclick={() => q.refetch()}>Try again</Button
-			>
+		<EmptyState icon={CloudAlert} title="Could not load this item" class="py-12">
+			{q.error.message}
+			{#snippet action()}<RetryButton query={q} />{/snippet}
 		</EmptyState>
 	{:else}
 		<div class="grid animate-late gap-3" aria-hidden="true">

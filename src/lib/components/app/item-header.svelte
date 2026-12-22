@@ -1,43 +1,47 @@
 <script lang="ts">
-	import { createQuery } from '@tanstack/svelte-query';
+	import type { Snippet } from 'svelte';
 	import { changesSinceOpening } from '$lib/changes-since-opening.svelte';
-	import { changeFact, externalFact, putAsideFacts, reasonFact, staleFact } from '$lib/item-facts';
+	import {
+		changeFact,
+		putAsideFacts,
+		reasonFact,
+		staleFact,
+		type FactContent
+	} from '$lib/item-facts';
 	import type { ItemHead } from '$lib/item-head';
-	import { meQuery } from '$lib/queries';
 	import { closedTimeOf } from '$lib/shared/closed-items';
 	import { branchUrl, profileUrl } from '$lib/shared/github-links';
 	import { itemPagePath } from '$lib/shared/item-page';
-	import { rowShows } from '$lib/shared/row-parts';
-	import type { DashItem, PeekDTO } from '$lib/shared/types';
+	import type { DashItem } from '$lib/shared/types';
 	import { ago, exactTime, since } from '$lib/time';
-	import { cn } from '$lib/utils';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import GitBranch from '@lucide/svelte/icons/git-branch';
 	import CopyButton from './copy-button.svelte';
 	import Face from './face.svelte';
 	import Fact from './fact.svelte';
 	import GhLink from './gh-link.svelte';
-	import PeekFields from './peek-fields.svelte';
-	import PeekSlack from './peek-slack.svelte';
 	import StateBadge from './state-badge.svelte';
 	import Tip from './tip.svelte';
 
 	let {
 		head,
-		loaded,
 		item,
-		page = false
-	}: { head: ItemHead; loaded?: PeekDTO; item?: DashItem; page?: boolean } = $props();
+		page = false,
+		href = itemPagePath(head.repo, head.number, head.kind),
+		external = null,
+		corner,
+		fields
+	}: {
+		head: ItemHead;
+		item?: DashItem;
+		page?: boolean;
+		href?: string;
+		external?: FactContent | null;
+		corner?: Snippet;
+		fields?: Snippet;
+	} = $props();
 
-	const me = createQuery(meQuery);
 	const changes = changesSinceOpening(() => item);
-
-	const path = $derived(itemPagePath(head.repo, head.number, head.kind));
-	const external = $derived(
-		rowShows(me.data?.settings.rows, head.kind, 'external')
-			? externalFact(head.authorAssociation, head.author.bot)
-			: null
-	);
 	const stale = $derived(item && staleFact(item));
 </script>
 
@@ -72,7 +76,7 @@
 		<GhLink href={head.url} class="truncate text-muted-foreground"
 			>{head.repo} <span class="tabular-nums">#{head.number}</span></GhLink
 		>
-		<PeekSlack repo={head.repo} number={head.number} kind={head.kind} class="ml-auto" />
+		{@render corner?.()}
 	</div>
 
 	{#if page}
@@ -83,9 +87,7 @@
 		</h1>
 	{:else}
 		<h2 class="text-lg leading-snug font-semibold tracking-tight text-pretty wrap-anywhere">
-			<a href={path} class="decoration-foreground/30 underline-offset-3 hover:underline"
-				>{head.title}</a
-			>
+			<a {href} class="decoration-foreground/30 underline-offset-3 hover:underline">{head.title}</a>
 		</h2>
 	{/if}
 
@@ -125,12 +127,5 @@
 		{#if head.pr}{@render branches(head.pr)}{/if}
 	</div>
 
-	{#if loaded}
-		<PeekFields p={loaded} />
-	{:else}
-		<div class="flex h-6 animate-late gap-1.5" aria-hidden="true">
-			<Skeleton class="h-6 w-28 rounded-full" />
-			<Skeleton class="h-6 w-20 rounded-full" />
-		</div>
-	{/if}
+	{@render fields?.()}
 </header>

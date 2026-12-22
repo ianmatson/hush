@@ -62,7 +62,7 @@
 		>{end === 'from' ? 'From' : 'to'}
 		<Input
 			type="time"
-			class="h-7 w-auto px-2 tabular-nums"
+			class="h-control w-auto px-2 tabular-nums"
 			value={toClock(minute)}
 			onchange={(e) => setClock(end, e.currentTarget.value)}
 		/></label

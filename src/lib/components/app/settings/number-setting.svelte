@@ -31,7 +31,7 @@
 	<Input
 		type="number"
 		inputmode="numeric"
-		class="h-7 w-14 px-2 text-center tabular-nums"
+		class="h-control w-14 px-2 text-center tabular-nums"
 		min={range.min}
 		max={range.max}
 		{value}

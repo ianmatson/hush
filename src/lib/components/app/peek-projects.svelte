@@ -192,7 +192,7 @@
 						<div class="flex items-center gap-1 border-b px-1 py-1 text-sm">
 							<button
 								type="button"
-								class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+								class="flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 								aria-label="All projects"
 								onclick={() => show(null)}><ChevronLeft class="size-4" /></button
 							>
@@ -201,7 +201,7 @@
 								href={openItem.project.url}
 								target="_blank"
 								rel="noreferrer"
-								class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+								class="ml-auto flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 								aria-label="Open {openItem.project.title} on GitHub"
 								><ExternalLink class="size-3.5" /></a
 							>

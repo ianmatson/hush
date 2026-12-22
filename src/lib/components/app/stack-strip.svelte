@@ -107,7 +107,7 @@
 					{@attach itemInList ? itemHoverZone(() => ({ item: itemInList, marks: [] })) : undefined}
 					data-selected={current || undefined}
 					class={cn(
-						'relative flex h-7 w-full items-center gap-2.5 rounded-lg list-row pr-2 pl-2.5 text-left text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-10',
+						'relative flex h-line w-full items-center gap-2.5 rounded-lg list-row pr-2 pl-2.5 text-left text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
 						current && 'font-medium text-foreground'
 					)}
 					aria-current={current || undefined}

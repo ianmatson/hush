@@ -32,7 +32,7 @@
 			{size}
 			aria-label={label}
 			{...mergeProps(rest, props)}
-			class={cn('touch-target relative text-muted-foreground', className)}><Icon /></Button
+			class={cn('text-muted-foreground', className)}><Icon /></Button
 		>
 	{/snippet}
 </Tip>

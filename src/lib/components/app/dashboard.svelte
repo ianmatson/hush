@@ -1,10 +1,9 @@
 <script lang="ts">
 	import { closeRowMenus } from '$lib/row-menus.svelte';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { listCommands, listMenu, type ListContext } from '$lib/item-commands';
+	import { copyLinks } from '$lib/copy-links';
 	import {
-		UNTIL_NEW_ACTIVITY,
-		copyLinks,
 		markItemsSeen,
 		pinItems,
 		setItemsRead,
@@ -13,16 +12,14 @@
 		toggleMuteItems,
 		unsnoozeItems
 	} from '$lib/item-actions';
-	import type { SnoozeChoice } from '$lib/shared/item-snooze';
+	import { UNTIL_NEW_ACTIVITY, type SnoozeChoice } from '$lib/shared/item-snooze';
 	import { untilTomorrow } from '$lib/snooze-menu';
 	import SnoozeButton from './snooze-button.svelte';
 	import { commandFor, ignoreKey, keyActivatesFocusedControl } from '$lib/keys.svelte';
 	import { itemPagePath } from '$lib/shared/item-page';
 	import { VIEW_SCOPES } from '$lib/shared/keymap';
 	import { goto } from '$app/navigation';
-	import { flipGroup, flipInGroup, recordPlacesInGroups } from '$lib/group-flip';
-	import { fade } from 'svelte/transition';
-	import { BASE_MS, FAST_MS, easeOut, fold, rise, unlessCalm } from '$lib/motion';
+	import { BASE_MS, easeOut, unlessCalm } from '$lib/motion';
 	import { toast } from 'svelte-sonner';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
@@ -48,7 +45,7 @@
 		projectsHolding
 	} from '$lib/shared/grouping';
 	import { closedSectionLabel, keepsClosed } from '$lib/shared/closed-items';
-	import { projectAccessOf, statusColor } from '$lib/shared/projects';
+	import { projectAccessOf } from '$lib/shared/projects';
 	import {
 		findStacks,
 		rotateToFront,
@@ -88,25 +85,23 @@
 	import { openOnGitHub } from '$lib/recheck';
 	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { keepHeldRow } from '$lib/shared/held-row';
-	import SwipeRow, { type SwipeSide } from './swipe-row.svelte';
+	import { swipeSide } from '$lib/swipe-sides';
+	import { touchScreen } from '$lib/viewport';
+	import SwipeRow from './swipe-row.svelte';
 	import BulkBar from './bulk-bar.svelte';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
-	import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
-	import BellOff from '@lucide/svelte/icons/bell-off';
-	import Mail from '@lucide/svelte/icons/mail';
-	import MailOpen from '@lucide/svelte/icons/mail-open';
 	import Check from '@lucide/svelte/icons/check';
 	import FunnelX from '@lucide/svelte/icons/funnel-x';
 	import Link from '@lucide/svelte/icons/link';
 	import EmptyState from './empty-state.svelte';
+	import GroupedList from './grouped-list.svelte';
+	import HiddenButton from './hidden-button.svelte';
 	import IconButton from './icon-button.svelte';
 	import ListStatus from './list-status.svelte';
 	import Notice from './notice.svelte';
 	import Peek from './peek.svelte';
+	import RetryButton from './retry-button.svelte';
 	import RowsSkeleton from './rows-skeleton.svelte';
-	import SectionHeader from './section-header.svelte';
-	import Tip from './tip.svelte';
-	import ToolbarButton from './toolbar-button.svelte';
 
 	let { view }: { view: ItemView } = $props();
 	type Showing = DashKind | 'both';
@@ -127,15 +122,14 @@
 		localStorage.setItem(showingKey(view.id), next);
 	}
 	const kinds = $derived<DashKind[]>(showing === 'both' ? viewKinds(view) : [showing]);
-	const noun = $derived(
-		showing === 'both' ? 'pull requests and issues' : showing === 'pr' ? 'pull requests' : 'issues'
-	);
-	const FLIP = { duration: BASE_MS, easing: easeOut };
-	const LIST_SWAP = { duration: FAST_MS, easing: easeOut };
-	const EMPTY_LIST_FALLBACK_MS = BASE_MS + 100;
+	const NOUNS: Record<Showing, string> = {
+		pr: 'pull requests',
+		issue: 'issues',
+		both: 'pull requests or issues'
+	};
+	const nouns = $derived(NOUNS[showing]);
 
 	const itemsQ = createQuery(itemsQuery);
-	const queryOf = (_kind: DashKind) => itemsQ;
 	const me = createQuery(meQuery);
 	const data = $derived.by(() => {
 		const answer = itemsQ.data;
@@ -153,32 +147,25 @@
 	const pageOpenedAt = Date.now();
 	const fetching = $derived(itemsQ.isFetching);
 	const revalidatingAfterOpen = $derived(fetching && itemsQ.dataUpdatedAt < pageOpenedAt);
-	const failedKinds = $derived(itemsQ.isError ? kinds.slice(0, 1) : []);
-	const kindNoun = (k: DashKind) => (k === 'pr' ? 'pull requests' : 'issues');
-	const pending = $derived(itemsQ.isPending);
-	const everyKindAnswered = $derived(!!itemsQ.data);
 	let refreshing = $state(false);
 	let categoryFilter = $state<CategoryFilter[]>([]);
 	let showSnoozed = $state(false);
 	let selectedId = $state<string | null>(null);
 	const DEFAULT_COLLAPSED = new Set(['drafts']);
-	const collapsedKey = (v: ItemView) => `hush:collapsed:${v.id}:${v.groupBy}`;
-	// Collapsed sections are read at once (not after the first paint), and they slide only after
-	// you open or close one: a page that loads shows them as they are, with no motion.
-	function readCollapsed(v: ItemView): Record<string, boolean> {
+	const collapsedKey = $derived(`hush:collapsed:${view.id}:${view.groupBy}`);
+	function readCollapsed(key: string): Record<string, boolean> {
 		try {
-			return JSON.parse(localStorage.getItem(collapsedKey(v)) ?? '{}');
+			return JSON.parse(localStorage.getItem(key) ?? '{}');
 		} catch {
 			return {};
 		}
 	}
-	let collapsedChoice = $state<Record<string, boolean>>(readCollapsed(untrack(() => view)));
+	let collapsedChoice = $derived(readCollapsed(collapsedKey));
 	const isCollapsed = (key: string) => collapsedChoice[key] ?? DEFAULT_COLLAPSED.has(key);
 	function setCollapsed(key: string, value: boolean) {
 		collapsedChoice = { ...collapsedChoice, [key]: value };
-		localStorage.setItem(collapsedKey(view), JSON.stringify(collapsedChoice));
+		localStorage.setItem(collapsedKey, JSON.stringify(collapsedChoice));
 	}
-	let groupMotion = $state(false);
 	const sel = new Selection();
 
 	const categoryGroups = $derived(me.data?.settings.categoryGroups ?? []);
@@ -197,6 +184,7 @@
 	const hiddenPartsOf = (i: DashItem) => me.data?.settings.rows[i.kind] ?? [];
 	const tableLayout = $derived(me.data?.settings.rowLayout === 'table');
 	const tableColumns = $derived(me.data?.settings.tableColumns ?? []);
+	const swipes = $derived(me.data?.settings.swipe.dash);
 
 	const putAside = $derived((data?.items ?? []).filter((i) => i.dismissed && inView(i)));
 	const snoozedCount = $derived(putAside.length);
@@ -222,45 +210,12 @@
 	$effect.pre(() => {
 		filteredBefore = filtered;
 	});
-	let listKept = $state(false);
-	let shapeWithRows: string | null = null;
-	let outrosRunning = 0;
-	function dropEmptyList() {
-		if (!filtered.length) listKept = false;
-	}
-	function outroStarted() {
-		outrosRunning++;
-	}
-	function outroEnded() {
-		outrosRunning = Math.max(0, outrosRunning - 1);
-		if (!outrosRunning) dropEmptyList();
-	}
-	function dropEmptyListAfterMissedOutros() {
-		outrosRunning = 0;
-		dropEmptyList();
-	}
-	$effect(() => {
-		const shape = listShape;
-		if (filtered.length) {
-			shapeWithRows = shape;
-			listKept = true;
-			return;
-		}
-		if (shape !== shapeWithRows) {
-			listKept = false;
-			return;
-		}
-		const fallback = setTimeout(dropEmptyListAfterMissedOutros, EMPTY_LIST_FALLBACK_MS);
-		return () => clearTimeout(fallback);
-	});
 	const heldOutOfKeyboardOrder = (id: string | null) =>
 		id !== null && id === peek.heldId && owns && filtered.some((i) => i.id === id);
 
 	const groupBy = $derived(view.groupBy);
 	const viewSort = $derived(sortOfView(view));
-	const listShape = $derived(
-		JSON.stringify([showing, showSnoozed, categoryFilter, groupBy, keepClosed])
-	);
+	const population = $derived(JSON.stringify([showing, showSnoozed, categoryFilter, keepClosed]));
 	const projects = $derived<DashProject[]>(
 		projectsHolding(visibleItems, data?.projects ?? [], groupBy)
 	);
@@ -305,20 +260,15 @@
 
 	const listed = $derived(
 		sections.map((section) => {
-			const units = unitsOf(section.items, stackOf);
-			return { ...section, units, items: units.flatMap(itemsOfUnit) };
+			const rows = unitsOf(section.items, stackOf);
+			return { ...section, rows, items: rows.flatMap(itemsOfUnit) };
 		})
 	);
-	let groupsEl = $state<HTMLElement>();
-	$effect.pre(() => {
-		void listed;
-		if (groupsEl) recordPlacesInGroups(groupsEl.children);
-	});
 
 	/** Keyboard order: only rows in open sections. */
 	const navigable = $derived(
 		listed.flatMap((section) =>
-			isCollapsed(section.key) ? [] : section.units.flatMap(visibleItemOfUnit)
+			isCollapsed(section.key) ? [] : section.rows.flatMap(visibleItemOfUnit)
 		)
 	);
 	const order = $derived(navigable.map((i) => i.id));
@@ -345,12 +295,20 @@
 		return owns && !peekedOutsideMember ? row : null;
 	});
 	const peekCurrentKey = $derived(peekedOutsideMember?.key ?? peekItem?.id ?? null);
-	let readByPeek: string | null = null;
+	let page = $state<HTMLElement>();
+	const cursorPlace = $derived.by(() => {
+		const section = listed.find(({ items }) => items.some((i) => i.id === selectedId));
+		const cursor = peekedOutsideMember?.key ?? selectedId;
+		return [population, groupBy, tableLayout, section?.key, cursor].join();
+	});
 	$effect(() => {
-		const i = peekItem;
-		if (i?.id === readByPeek) return;
-		readByPeek = i?.id ?? null;
-		if (i?.unread) untrack(() => markItemsSeen([i.id]));
+		void cursorPlace;
+		page?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' });
+	});
+	const peekedId = $derived(peekItem?.id);
+	$effect(() => {
+		const id = peekedId;
+		if (id) untrack(() => peekItem?.unread && markItemsSeen([id]));
 	});
 	$effect(() => {
 		void showing;
@@ -358,14 +316,6 @@
 			categoryFilter = [];
 			selectedId = null;
 			sel.clear();
-			groupMotion = false;
-		});
-	});
-	$effect(() => {
-		void groupBy;
-		untrack(() => {
-			groupMotion = false;
-			collapsedChoice = readCollapsed(view);
 		});
 	});
 	// Back on the page that owns the peek (after another tab): the cursor goes to the item it
@@ -594,9 +544,6 @@
 		return unsnoozeItems(ids);
 	}
 
-	const toggleSnooze = (ids: string[]) =>
-		showSnoozed ? unsnooze(ids) : snooze(ids, UNTIL_NEW_ACTIVITY);
-
 	const markAllRead = () =>
 		setItemsRead(
 			visibleItems.filter((i) => i.unread).map((i) => i.id),
@@ -723,38 +670,7 @@
 		menuIds = sel.size ? sel.targets(order, id) : [id];
 	}
 
-	// Menus and ⌘K commands (see dash-actions.ts) read the dashboard through this context.
-	// Swipe actions on touch screens (Settings → Shortcuts; shared/swipe.ts).
-	function swipeSide(side: 'left' | 'right', i: DashItem): SwipeSide | null {
-		switch (me.data?.settings.swipe.dash[side] ?? 'none') {
-			case 'snooze':
-				return {
-					label: i.dismissed ? 'Wake up' : 'Snooze',
-					icon: i.dismissed ? AlarmClockOff : AlarmClock,
-					tone: 'bg-signal-review text-white',
-					leaves: true,
-					run: () => (i.dismissed ? unsnooze([i.id]) : snooze([i.id], UNTIL_NEW_ACTIVITY))
-				};
-			case 'read':
-				return {
-					label: i.unread ? 'Read' : 'Unread',
-					icon: i.unread ? MailOpen : Mail,
-					tone: 'bg-primary text-primary-foreground',
-					leaves: false,
-					run: () => setItemsRead([i.id], !!i.unread)
-				};
-			case 'mute':
-				return {
-					label: i.muted ? 'Unmute' : 'Mute',
-					icon: BellOff,
-					tone: 'bg-muted-foreground text-background',
-					leaves: true,
-					run: () => toggleMute([i.id])
-				};
-		}
-		return null;
-	}
-
+	// Menus and ⌘K commands (see item-commands.ts) read the dashboard through this context.
 	const actions: ListContext = {
 		get showSnoozed() {
 			return showSnoozed;
@@ -807,38 +723,25 @@
 		markAllRead
 	};
 	const menuFor = (ids: string[]) => listMenu(actions, ids);
-	$effect(() => palette.register(() => listCommands(actions, targets())));
+	const visibleTargets = () => (touchScreen.current ? sel.targets(order, null) : targets());
+	$effect(() => palette.register(() => listCommands(actions, visibleTargets())));
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<main data-page class="mx-auto max-w-4xl px-1 pt-2 pb-24 sm:pt-3">
+<main bind:this={page} data-page class="mx-auto max-w-4xl px-1 pt-2 pb-24 sm:pt-3">
 	<div class="mb-1 flex h-9 items-center justify-between gap-2 pr-1.5 pl-1">
 		<ListStatus
 			updatedAt={data?.fetchedAt ?? null}
 			updating={refreshing || revalidatingAfterOpen}
 			onrefresh={refresh}
 		/>
-		<div class="flex items-center gap-0.5 pointer-coarse:gap-2">
-			{#if snoozedCount || showSnoozed}
-				<Tip
-					text={showSnoozed ? 'Back to the list' : 'Show snoozed and muted items'}
-					command="dash.showSnoozed"
-				>
-					{#snippet children(props)}
-						<ToolbarButton
-							{...props}
-							icon={AlarmClock}
-							label="Hidden"
-							count={snoozedCount || undefined}
-							active={showSnoozed}
-							aria-pressed={showSnoozed}
-							aria-label="Hidden, {snoozedCount}"
-							onclick={() => (showSnoozed = !showSnoozed)}
-						/>
-					{/snippet}
-				</Tip>
-			{/if}
+		<div class="flex items-center gap-controls">
+			<HiddenButton
+				count={snoozedCount}
+				active={showSnoozed}
+				onclick={() => (showSnoozed = !showSnoozed)}
+			/>
 			<DisplayMenu
 				{groupBy}
 				{groupByName}
@@ -862,20 +765,12 @@
 		</div>
 	</div>
 
-	{#each failedKinds as k (k)}
-		{@const failed = queryOf(k)}
-		<Notice tone="bad" title="Could not load {kindNoun(k)}" class="mx-3 mb-3">
-			{failed.error?.message}
-			{#snippet actions()}
-				<Button
-					size="xs"
-					variant="outline"
-					disabled={failed.isFetching}
-					onclick={() => failed.refetch()}>{failed.isFetching ? 'Trying…' : 'Try again'}</Button
-				>
-			{/snippet}
+	{#if itemsQ.isError}
+		<Notice tone="bad" title="Could not load {nouns}" class="mx-3 mb-3">
+			{itemsQ.error.message}
+			{#snippet actions()}<RetryButton query={itemsQ} size="xs" />{/snippet}
 		</Notice>
-	{/each}
+	{/if}
 	{#each data?.errors ?? [] as err (err)}
 		{@const help = tokenHelp(err)}
 		<!-- A known token limit is advice, not a failure: the other results are all here. You can
@@ -900,83 +795,26 @@
 		<p class="mb-2 px-3 text-xs text-signal-warn">{note}</p>
 	{/each}
 
-	{#if pending}
+	{#if itemsQ.isPending}
 		<RowsSkeleton table={tableLayout} />
-	{:else if !filtered.length && !listKept}
-		{#if categoryFilter.length && shownPopulation.length}
-			<EmptyState icon={FunnelX} title="Nothing in these categories">
-				<Button variant="outline" size="sm" class="mt-3" onclick={() => (categoryFilter = [])}
-					>Show every category</Button
-				>
-			</EmptyState>
-		{:else if everyKindAnswered && showSnoozed}
-			<EmptyState icon={AlarmClock} title="Nothing is snoozed or muted" />
-		{:else if everyKindAnswered}
-			<EmptyState icon={Check} title="All quiet" drawn>
-				No open {noun} in {view.name}.
-				<a class="text-link" href={editPath}>Edit its searches</a>
-			</EmptyState>
-		{/if}
 	{:else}
 		<ContextMenu.Root bind:open={contextOpen}>
 			<ContextMenu.Trigger>
 				{#snippet child({ props })}
 					<div {...props} oncontextmenucapture={onContextMenu}>
-						{#key listShape}
-							<div in:fade={LIST_SWAP} bind:this={groupsEl}>
-								{#each listed as section (section.key)}
-									{@const closed = isCollapsed(section.key)}
-									<section
-										animate:flipGroup={FLIP}
-										out:fold
-										onoutrostart={outroStarted}
-										onoutroend={outroEnded}
-										class="pb-4"
-									>
-										{#if section.label}
-											<SectionHeader
-												label={section.label}
-												count={section.units.length}
-												dot={section.color ? statusColor(section.color) : undefined}
-												{closed}
-												ontoggle={() => {
-													groupMotion = true;
-													setCollapsed(section.key, !closed);
-												}}
-											/>
-										{/if}
-										{#if !closed}
-											<!-- Opening or closing a section slides it; the rows' own transitions are local,
-									     so they do not also play. -->
-											<ul
-												transition:fold={{ duration: groupMotion ? BASE_MS : 0 }}
-												class="relative grid grid-cols-1"
-												role="listbox"
-												aria-multiselectable="true"
-												aria-label={section.label || view.name}
-											>
-												{#each section.units as unit (unit.key)}
-													<li
-														animate:flipInGroup={FLIP}
-														in:rise={{ y: -8 }}
-														out:fold
-														onoutrostart={outroStarted}
-														onoutroend={outroEnded}
-														class="min-w-0 pb-0.5"
-													>
-														{#if unit.stack}
-															{@render stackRow(unit.stack)}
-														{:else}
-															{@render itemRow(unit.item)}
-														{/if}
-													</li>
-												{/each}
-											</ul>
-										{/if}
-									</section>
-								{/each}
-							</div>
-						{/key}
+						<GroupedList
+							groups={listed}
+							{groupBy}
+							{population}
+							label={view.name}
+							isClosed={isCollapsed}
+							ontoggle={(key) => setCollapsed(key, !isCollapsed(key))}
+							{empty}
+						>
+							{#snippet row({ stack, item })}
+								{#if stack}{@render stackRow(stack)}{:else}{@render itemRow(item)}{/if}
+							{/snippet}
+						</GroupedList>
 					</div>
 				{/snippet}
 			</ContextMenu.Trigger>
@@ -989,40 +827,37 @@
 
 <LayoutOffer />
 
-<BulkBar count={sel.size} onclear={() => sel.clear()}>
-	<SnoozeButton
-		snoozed={showSnoozed}
-		items={targets().flatMap((id) => byId(id) ?? [])}
-		labelClass="max-sm:sr-only"
-		onpick={(choice) => snooze(targets(), choice)}
-		onwake={() => unsnooze(targets())}
-	/>
-	<IconButton
-		icon={MailOpen}
-		label="Mark as read or unread"
-		command="dash.read"
-		onclick={() => toggleItemsRead(targets())}
-	/>
-	<IconButton
-		icon={Link}
-		label="Copy links"
-		command="list.copy"
-		onclick={() => copyItemLinks(targets())}
-	/>
-</BulkBar>
+<BulkBar items={navigable.filter((i) => sel.has(i.id))} {actions} onclear={() => sel.clear()} />
+
+{#snippet empty()}
+	{#if categoryFilter.length && shownPopulation.length}
+		<EmptyState icon={FunnelX} title="Nothing in these categories">
+			{#snippet action()}
+				<Button variant="outline" size="sm" onclick={() => (categoryFilter = [])}
+					>Show every category</Button
+				>
+			{/snippet}
+		</EmptyState>
+	{:else if data && showSnoozed}
+		<EmptyState icon={AlarmClock} title="Nothing is snoozed or muted" />
+	{:else if data}
+		<EmptyState icon={Check} title="All quiet" drawn>
+			No open {nouns} in {view.name}.
+			<a class="text-link" href={editPath}>Edit its searches</a>
+		</EmptyState>
+	{/if}
+{/snippet}
 
 {#snippet itemRow(i: DashItem, stack?: Stack)}
-	<SwipeRow left={swipeSide('left', i)} right={swipeSide('right', i)}>
+	<SwipeRow left={swipeSide(swipes?.left, i, actions)} right={swipeSide(swipes?.right, i, actions)}>
 		{@const rowProps = {
 			item: i,
 			marks: marksFor(i),
 			selected: i.id === selectedId && !peekedOutsideMember,
 			checked: sel.has(i.id),
 			selecting: sel.size > 0,
+			actions,
 			onopen: open,
-			onsnooze: (x: DashItem) => toggleSnooze([x.id]),
-			onmute: (x: DashItem) => toggleMute([x.id]),
-			oncopy: (x: DashItem) => copyItemLinks([x.id]),
 			onrowclick: (e: MouseEvent) => onRowClick(e, i),
 			ontoggle: (e: MouseEvent) => onToggle(e, i),
 			menu: () => menuFor([i.id]),
@@ -1074,13 +909,7 @@
 {/snippet}
 
 {#snippet peekFooter(i: DashItem)}
-	<SnoozeButton
-		snoozed={!!i.dismissed}
-		items={[i]}
-		labelClass="max-sm:sr-only"
-		onpick={(choice) => snooze([i.id], choice)}
-		onwake={() => unsnooze([i.id])}
-	/>
+	<SnoozeButton items={[i]} {actions} />
 	<IconButton
 		icon={Link}
 		label="Copy link"

@@ -1,19 +1,40 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { willRead, type ItemActions } from '$lib/item-toggles';
+	import type { DashItem } from '$lib/shared/types';
+	import Link from '@lucide/svelte/icons/link';
+	import MailOpen from '@lucide/svelte/icons/mail-open';
 	import X from '@lucide/svelte/icons/x';
 	import Dock from './dock.svelte';
 	import IconButton from './icon-button.svelte';
+	import SnoozeButton from './snooze-button.svelte';
 
-	let { count, onclear, children }: { count: number; onclear: () => void; children: Snippet } =
-		$props();
+	let {
+		items,
+		actions,
+		onclear
+	}: { items: DashItem[]; actions: ItemActions; onclear: () => void } = $props();
+
+	const ids = $derived(items.map((i) => i.id));
 </script>
 
-{#if count > 0}
+{#if items.length}
 	<Dock transient label="Actions for selected items">
 		<span class="flex gap-1 pr-1.5 pl-2 text-ui font-medium whitespace-nowrap tabular-nums">
-			{count}<span class="max-sm:hidden">selected</span>
+			{items.length}<span class="max-sm:hidden">selected</span>
 		</span>
-		{@render children()}
+		<SnoozeButton {items} {actions} />
+		<IconButton
+			icon={MailOpen}
+			label="Mark as read or unread"
+			command="dash.read"
+			onclick={() => actions.setRead(ids, willRead(items))}
+		/>
+		<IconButton
+			icon={Link}
+			label="Copy links"
+			command="list.copy"
+			onclick={() => actions.copyLinks(ids)}
+		/>
 		<hr />
 		<IconButton icon={X} label="Clear selection" command="list.escape" onclick={onclear} />
 	</Dock>

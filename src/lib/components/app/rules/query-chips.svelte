@@ -129,7 +129,7 @@
 		{groups}
 		label="Add a condition"
 		onchange={onadd}
-		class="inline-flex h-7 pressable items-center gap-1.5 rounded-full pr-3 pl-2 text-ui text-muted-foreground inset-ring inset-ring-hairline outline-none hover:text-foreground hover:inset-ring-foreground/25 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-9"
+		class="inline-flex h-control pressable items-center gap-1.5 rounded-full pr-3 pl-2 text-ui text-muted-foreground inset-ring inset-ring-hairline outline-none hover:text-foreground hover:inset-ring-foreground/25 focus-visible:ring-3 focus-visible:ring-ring/50"
 		><Plus class="size-3.5 opacity-70" />Condition</SearchSelect
 	>
 {/snippet}

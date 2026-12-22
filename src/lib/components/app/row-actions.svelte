@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import { toggleSnooze, type ItemActions } from '$lib/item-toggles';
+	import { ASK_LABEL } from '$lib/shared/dashboard';
 	import type { DashItem } from '$lib/shared/types';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
@@ -11,21 +13,15 @@
 	import Link from '@lucide/svelte/icons/link';
 	import Tip from './tip.svelte';
 
-	type Act = (i: DashItem) => unknown;
-
 	let {
 		item: i,
 		size = 'sm',
-		onsnooze,
-		onmute,
-		oncopy,
+		actions,
 		onopen
 	}: {
 		item: DashItem;
 		size?: 'xs' | 'sm';
-		onsnooze: Act;
-		onmute: Act;
-		oncopy: Act;
+		actions: ItemActions;
 		onopen?: (i: DashItem, url: string) => unknown;
 	} = $props();
 
@@ -35,7 +31,7 @@
 	};
 </script>
 
-{#snippet action(label: string, command: string, Icon: Component, act: Act)}
+{#snippet action(label: string, command: string, Icon: Component, act: () => unknown)}
 	<Tip text={label} {command}>
 		{#snippet children(props)}
 			<Button
@@ -44,7 +40,7 @@
 				size={size === 'xs' ? 'icon-xs' : 'icon-sm'}
 				aria-label={label}
 				class="hover:bg-foreground/8"
-				onclick={insteadOfOpening(() => act(i))}><Icon /></Button
+				onclick={insteadOfOpening(act)}><Icon /></Button
 			>
 		{/snippet}
 	</Tip>
@@ -60,12 +56,14 @@
 		i.dismissed ? 'Wake up' : 'Snooze until new activity',
 		'dash.snooze',
 		i.dismissed ? AlarmClockOff : AlarmClock,
-		onsnooze
+		() => toggleSnooze([i], actions)
 	)}
-	{@render action(i.muted ? 'Unmute' : 'Mute', 'dash.mute', i.muted ? Bell : BellOff, onmute)}
-	{@render action('Copy link', 'list.copy', Link, oncopy)}
+	{@render action(i.muted ? 'Unmute' : 'Mute', 'dash.mute', i.muted ? Bell : BellOff, () =>
+		actions.toggleMute([i.id])
+	)}
+	{@render action('Copy link', 'list.copy', Link, () => actions.copyLinks([i.id]))}
 	{#if onopen}
-		<Tip text="{i.actionLabel} on GitHub" command="list.open">
+		<Tip text="{ASK_LABEL[i.ask]} on GitHub" command="list.open">
 			{#snippet children(props)}
 				<Button
 					{...props}
@@ -74,7 +72,7 @@
 					class="ml-1.5 max-sm:hidden"
 					onclick={insteadOfOpening(() => onopen(i, i.actionUrl))}
 				>
-					{i.actionLabel}<ArrowUpRight class="opacity-60" />
+					{ASK_LABEL[i.ask]}<ArrowUpRight class="opacity-60" />
 				</Button>
 			{/snippet}
 		</Tip>

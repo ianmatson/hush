@@ -50,7 +50,7 @@ export const exactTime = (iso: string | number) => EXACT.format(new Date(iso));
 /** Short duration since a time, e.g. "45m", "3h", "5d", "6w", "4mo". */
 export function since(iso: string | number): string {
 	const t = typeof iso === 'number' ? iso : Date.parse(iso);
-	const m = Math.max(0, Math.round((now() - t) / 60_000));
+	const m = Math.max(1, Math.round((now() - t) / 60_000));
 	if (m < 60) return `${m}m`;
 	const h = Math.round(m / 60);
 	if (h < 24) return `${h}h`;

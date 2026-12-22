@@ -21,11 +21,6 @@
 		onclick: () => void;
 	} = $props();
 
-	let row = $state<HTMLElement | null>(null);
-	$effect(() => {
-		if (selected) row?.scrollIntoView({ block: 'nearest' });
-	});
-
 	const repoName = $derived(member.repo.split('/')[1]);
 	const KindIcon = $derived(member.draft ? GitPullRequestDraft : GitPullRequest);
 </script>
@@ -40,7 +35,6 @@
 {/snippet}
 
 <button
-	bind:this={row}
 	type="button"
 	data-selected={selected || undefined}
 	class={cn(

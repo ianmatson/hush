@@ -31,13 +31,17 @@
 		{#if e.type === 'sep'}
 			<M.Separator />
 		{:else if e.type === 'item'}
-			<M.Item disabled={e.disabled} onclick={e.run}>
+			<M.Item
+				disabled={!!e.blocked}
+				onclick={e.run}
+				class={e.blocked && 'items-start py-1.5 pointer-coarse:py-3 [&>svg]:mt-0.5'}
+			>
 				{#if e.mark}
 					<MarkIcon color={e.mark.color} icon={e.mark.icon} />
 				{:else if e.icon}<e.icon />{/if}
-				{#if e.note}
-					<span class="grid gap-0.5 py-0.5"
-						>{e.label}<span class="text-xs text-muted-foreground">{e.note}</span></span
+				{#if e.blocked}
+					<span class="grid gap-0.5"
+						>{e.label}<span class="text-xs text-balance">{e.blocked}</span></span
 					>
 				{:else}{e.label}{/if}
 				{#if e.checked}<Check class="ml-auto" aria-label="Current" />{/if}

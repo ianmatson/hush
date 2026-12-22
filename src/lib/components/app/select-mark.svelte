@@ -19,7 +19,7 @@
 		selecting: boolean;
 		label: string;
 		class?: string;
-		ontoggle: (e: MouseEvent) => void;
+		ontoggle?: (e: MouseEvent) => void;
 		children: Snippet;
 	} = $props();
 
@@ -37,7 +37,7 @@
 	)}
 	onclick={(e) => {
 		e.stopPropagation();
-		ontoggle(e);
+		ontoggle?.(e);
 	}}
 >
 	<span

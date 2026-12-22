@@ -17,7 +17,7 @@
 		options.map((o) => o.id).filter((other) => (other === id) !== chosen.includes(other));
 </script>
 
-<div role="group" aria-label={label} class="flex flex-wrap gap-1.5 pointer-coarse:gap-2">
+<div role="group" aria-label={label} class="flex flex-wrap gap-1.5">
 	{#each options as { id, label, detail } (id)}
 		<Chip on={chosen.includes(id)} {detail} onclick={() => onchange(toggled(id))}>{label}</Chip>
 	{/each}

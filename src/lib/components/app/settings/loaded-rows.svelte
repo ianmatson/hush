@@ -1,7 +1,7 @@
 <script lang="ts" generics="Data">
 	import type { Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import RetryButton from '../retry-button.svelte';
 	import SettingRow from './setting-row.svelte';
 
 	let {
@@ -10,7 +10,12 @@
 		likely = 1,
 		children
 	}: {
-		query: { data: Data | undefined; error: Error | null; refetch: () => unknown };
+		query: {
+			data: Data | undefined;
+			error: Error | null;
+			isFetching: boolean;
+			refetch: () => unknown;
+		};
 		what: string;
 		likely?: number;
 		children: Snippet<[Data]>;
@@ -20,8 +25,8 @@
 {#if query.data !== undefined}
 	{@render children(query.data)}
 {:else if query.error}
-	<SettingRow label="Hush could not load {what}" description={query.error.message}>
-		<Button variant="outline" size="sm" onclick={() => query.refetch()}>Try again</Button>
+	<SettingRow label="Could not load {what}" description={query.error.message}>
+		<RetryButton {query} />
 	</SettingRow>
 {:else}
 	<div role="status" aria-label="Loading {what}" class="animate-late divide-y divide-hairline">

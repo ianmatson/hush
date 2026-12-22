@@ -29,7 +29,8 @@
 		tools,
 		actions,
 		onsend,
-		oncancel
+		oncancel,
+		onleave
 	}: {
 		text: string;
 		box?: HTMLTextAreaElement | null;
@@ -47,6 +48,7 @@
 		actions?: Snippet<[blocked: boolean]>;
 		onsend: () => unknown;
 		oncancel?: () => unknown;
+		onleave?: () => unknown;
 	} = $props();
 
 	const uploads = new Uploads(getAttachTarget());
@@ -58,7 +60,11 @@
 	const sendable = $derived(!blocked && (mayBeEmpty || !!text.trim()));
 
 	function onfocusout(e: FocusEvent & { currentTarget: HTMLElement }) {
-		if (!e.currentTarget.contains(e.relatedTarget as Node | null)) entered = false;
+		const staysInside = e.currentTarget.contains(e.relatedTarget as Node | null);
+		const windowSwitched = !document.hasFocus();
+		if (staysInside || windowSwitched) return;
+		entered = false;
+		onleave?.();
 	}
 
 	function onkeydown(e: KeyboardEvent) {

@@ -1,15 +1,14 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
+import { willMute, willRead } from '$lib/item-toggles';
 import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import { pinsAfter, type CategoryPin } from '$lib/shared/categories';
 import { groupedBy } from '$lib/shared/grouped-by';
-import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { UNTIL_NEW_ACTIVITY, snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
 import { lowerFirstWord } from '$lib/shared/text';
 import type { CategoryGroup, DashItem } from '$lib/shared/types';
 import { undoable } from '$lib/undo.svelte';
 import type { ItemsResponse } from '$lib/model/present';
-
-export const UNTIL_NEW_ACTIVITY: SnoozeChoice = {};
 
 const SEEN_BATCH = 50;
 
@@ -18,8 +17,6 @@ const cancelItems = () => queryClient.cancelQueries({ queryKey: keys.items });
 const invalidateItems = () => queryClient.invalidateQueries({ queryKey: keys.items });
 
 const refetchItems = () => refetchUnlessLive(keys.items);
-
-export const willMute = (items: Pick<DashItem, 'muted'>[]) => !items.every((i) => i.muted);
 
 function cachedRows(ids: string[]): DashItem[] {
 	const rows = queryClient.getQueryData<ItemsResponse>(keys.items)?.rows ?? [];
@@ -186,12 +183,4 @@ export function pinItems(ids: string[], pin: CategoryPin, groups: CategoryGroup[
 	});
 }
 
-export function toggleItemsRead(ids: string[]) {
-	const anyUnread = cachedRows(ids).some((i) => i.unread);
-	return setItemsRead(ids, anyUnread);
-}
-
-export async function copyLinks(urls: string[]) {
-	await navigator.clipboard.writeText(urls.join('\n'));
-	toast.success(urls.length === 1 ? 'Link copied' : `${urls.length} links copied`);
-}
+export const toggleItemsRead = (ids: string[]) => setItemsRead(ids, willRead(cachedRows(ids)));

@@ -24,7 +24,7 @@ describe('menuCommands', () => {
 	const menu: MenuEntry[] = [
 		{ type: 'item', key: 'mute', label: 'Mute', run: nothing },
 		{ type: 'sep', key: 'sep' },
-		{ type: 'item', key: 'approve', label: 'Approve', disabled: true, run: nothing },
+		{ type: 'item', key: 'approve', label: 'Approve', blocked: 'It is closed.', run: nothing },
 		{
 			type: 'sub',
 			key: 'snooze',

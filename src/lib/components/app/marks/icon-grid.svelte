@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { Command as CommandPrimitive } from 'bits-ui';
 	import { loadEmojiList } from '$lib/emoji';
-	import { ALL_LUCIDE_IDS } from '$lib/mark-icon-components';
+	import { ALL_LUCIDE_IDS } from '$lib/lucide-library';
 	import { MARK_DOT } from '$lib/marks';
 	import { MARK_COLORS } from '$lib/shared/categories';
 	import {

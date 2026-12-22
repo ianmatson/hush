@@ -30,7 +30,7 @@
 	const INDENT_PX = 14;
 	const GUIDE_PX = 13;
 	const ROW =
-		'flex h-7 min-w-0 items-center gap-1.5 rounded-md pr-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-fine:hover:bg-foreground/4 pointer-coarse:h-11';
+		'flex h-line min-w-0 items-center gap-1.5 rounded-md pr-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset pointer-fine:hover:bg-foreground/4';
 
 	interface Mark {
 		icon: Component;

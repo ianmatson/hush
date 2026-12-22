@@ -1,7 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
+	import { on } from 'svelte/events';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { movedByHand } from '$lib/pointer';
 	import Keys from './keys.svelte';
 
 	let {
@@ -53,9 +55,17 @@
 		};
 	}
 
+	const closeOnKeyPress = () => on(window, 'keydown', () => (open = false), { capture: true });
+
 	function triggerProps(props: Record<string, unknown>) {
-		const withFocus = focusable ? props : { ...props, tabindex: undefined };
-		return onlyWhenTruncated ? { ...withFocus, [truncationKey]: trackTrigger } : withFocus;
+		const openOnMove = props.onpointermove as (e: PointerEvent) => void;
+		return {
+			...props,
+			onpointerenter: undefined,
+			onpointermove: (e: PointerEvent) => movedByHand(e) && openOnMove(e),
+			...(!focusable && { tabindex: undefined }),
+			...(onlyWhenTruncated && { [truncationKey]: trackTrigger })
+		};
 	}
 </script>
 
@@ -66,7 +76,9 @@
 				{@render children(triggerProps(props))}
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content collisionPadding={8} {side}>{text}<Keys {command} /></Tooltip.Content>
+		<Tooltip.Content collisionPadding={8} {side} {@attach closeOnKeyPress}>
+			{text}<Keys {command} />
+		</Tooltip.Content>
 	</Tooltip.Root>
 {:else}
 	{@render children({})}

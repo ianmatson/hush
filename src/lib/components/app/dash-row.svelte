@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { StackPlace } from '$lib/item-facts';
+	import type { ItemActions } from '$lib/item-toggles';
 	import type { RowMark } from '$lib/marks';
 	import type { MenuEntry } from '$lib/menu';
 	import type { DashItem } from '$lib/shared/types';
@@ -13,11 +14,9 @@
 		/** Some row is checked: show checkboxes on every row. */
 		selecting?: boolean;
 		marks?: RowMark[];
-		onsnooze: (i: DashItem) => void;
-		onmute: (i: DashItem) => void;
-		oncopy: (i: DashItem) => void;
-		onrowclick: (e: MouseEvent) => void;
-		ontoggle: (e: MouseEvent) => void;
+		actions?: ItemActions;
+		onrowclick?: (e: MouseEvent) => void;
+		ontoggle?: (e: MouseEvent) => void;
 		menu?: () => MenuEntry[];
 		stack?: StackPlace;
 	}
@@ -54,20 +53,13 @@
 		selecting = false,
 		marks = [],
 		hidden = [],
+		actions,
 		onopen,
-		onsnooze,
-		onmute,
-		oncopy,
 		onrowclick,
 		ontoggle,
 		menu,
 		stack
-	}: RowProps & { hidden?: string[]; onopen: (i: DashItem, url: string) => void } = $props();
-
-	let row = $state<HTMLElement | null>(null);
-	$effect(() => {
-		if (selected) row?.scrollIntoView({ block: 'nearest' });
-	});
+	}: RowProps & { hidden?: string[]; onopen?: (i: DashItem, url: string) => void } = $props();
 
 	const show = (part: string) => !hidden.includes(part);
 	const repoName = $derived(i.repo.split('/')[1]);
@@ -106,7 +98,6 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
-	bind:this={row}
 	data-row-id={i.id}
 	data-selected={selected || undefined}
 	data-checked={checked || undefined}
@@ -183,5 +174,5 @@
 		{#if menu}<RowMenu entries={menu} class="-mr-1 pointer-fine:hidden" />{/if}
 	</div>
 
-	<RowActions item={i} {onsnooze} {onmute} {oncopy} {onopen} />
+	{#if actions}<RowActions item={i} {actions} {onopen} />{/if}
 </div>

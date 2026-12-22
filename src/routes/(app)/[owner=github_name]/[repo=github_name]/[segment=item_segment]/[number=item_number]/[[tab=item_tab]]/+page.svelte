@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Component } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -7,15 +7,16 @@
 	import { commandFor, ignoreKey } from '$lib/keys.svelte';
 	import { itemsQuery, meQuery, peekQuery, reviewThreadsQuery } from '$lib/queries';
 	import { setAttachTarget } from '$lib/attachments.svelte';
-	import { setCommentSubject } from '$lib/comment-suggest.svelte';
+	import { setSuggestSource } from '$lib/comment-suggest.svelte';
+	import { suggestionsFromGitHub } from '$lib/github-suggestions.svelte';
 	import { canAttach } from '$lib/shared/attachments';
 	import { noteOpened, openOnGitHub } from '$lib/recheck';
 	import { clearNotificationsFor } from '$lib/notification-clear';
 	import { pageCommands, type ItemContext } from '$lib/item-commands';
-	import { compose, focusComposer } from '$lib/gh-act.svelte';
+	import { toggleSnooze } from '$lib/item-toggles';
+	import { compose, focusComposer } from '$lib/compose.svelte';
+	import { copyLinks } from '$lib/copy-links';
 	import {
-		UNTIL_NEW_ACTIVITY,
-		copyLinks,
 		markItemsSeen,
 		pinItems,
 		setItemsRead,
@@ -50,7 +51,9 @@
 	import StackStrip from '$lib/components/app/stack-strip.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import FileDiff from '@lucide/svelte/icons/file-diff';
 	import Link from '@lucide/svelte/icons/link';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
 
 	const SEEN_AFTER_MS = 1500;
 
@@ -72,7 +75,7 @@
 	const filesPath = $derived(`${conversationPath}/${FILES_TAB}`);
 
 	setAttachTarget(() => ({ repo, allowed: canAttach(q.data?.can.permission ?? null) }));
-	setCommentSubject(() => ({ repo, number }));
+	setSuggestSource(suggestionsFromGitHub(() => ({ repo, number })));
 	const threads = createQuery(() => ({
 		...reviewThreadsQuery(repo, number),
 		enabled: onFilesTab
@@ -149,9 +152,9 @@
 		focusComposer(compose.intent);
 	}
 
-	let composerRequestsSeen = compose.focus;
+	let composerRequestsSeen = compose.requests;
 	$effect(() => {
-		const requests = compose.focus;
+		const { requests } = compose;
 		if (requests === composerRequestsSeen) return;
 		composerRequestsSeen = requests;
 		untrack(() => {
@@ -224,9 +227,7 @@
 			'list.copy': () => itemActions.copyLinks([itemKey]),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
-			'dash.snooze': ifInYourViews((i) =>
-				i.dismissed ? itemActions.unsnooze([i.id]) : itemActions.snooze([i.id], UNTIL_NEW_ACTIVITY)
-			),
+			'dash.snooze': ifInYourViews((i) => toggleSnooze([i], itemActions)),
 			'dash.snoozeTomorrow': ifInYourViews(
 				(i) => !i.dismissed && itemActions.snooze([i.id], untilTomorrow().choice)
 			),
@@ -256,19 +257,21 @@
 	{/if}
 {/snippet}
 
-{#snippet tab(label: string, href: string, on: boolean, count?: number)}
+{#snippet tab(label: string, Icon: Component, href: string, on: boolean, count?: number)}
 	<a
 		{href}
 		data-sveltekit-replacestate
 		data-sveltekit-noscroll
 		aria-current={on ? 'page' : undefined}
 		class={cn(
-			'touch-target relative flex h-7 pressable items-center gap-1.5 rounded-lg px-2.5 text-ui font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+			'touch-target relative flex h-control pressable items-center gap-1.5 rounded-lg px-2.5 text-ui font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
 			on && 'text-foreground'
 		)}
-		>{label}{#if count}<span class="font-normal text-muted-foreground tabular-nums">{count}</span
-			>{/if}</a
 	>
+		<Icon class="size-4 sm:hidden" />
+		<span class="max-sm:sr-only">{label}</span>
+		{#if count}<span class="font-normal text-muted-foreground tabular-nums">{count}</span>{/if}
+	</a>
 {/snippet}
 
 <div
@@ -314,43 +317,33 @@
 				follow={onFilesTab}
 				class="-z-10 rounded-lg bg-muted"
 			/>
-			{@render tab('Conversation', conversationPath, !onFilesTab)}
-			{@render tab('Files', filesPath, onFilesTab, pr?.files)}
+			{@render tab('Conversation', MessageSquare, conversationPath, !onFilesTab)}
+			{@render tab('Files', FileDiff, filesPath, onFilesTab, pr?.files)}
 		</nav>
 		<hr />
 	{/if}
-	<div class={cn('contents', pendingReview && 'max-sm:hidden')}>
-		{#if dashItem}
-			{@const i = dashItem}
-			<SnoozeButton
-				snoozed={!!i.dismissed}
-				items={[i]}
-				iconOnly
-				onpick={(choice) => itemActions.snooze([i.id], choice)}
-				onwake={() => itemActions.unsnooze([i.id])}
-			/>
-		{/if}
-		<IconButton
-			icon={Link}
-			label="Copy link"
-			command="list.copy"
-			class="max-sm:hidden"
-			onclick={() => copyLinks([githubUrl])}
-		/>
-		<IconButton
-			icon={ExternalLink}
-			label="Open on GitHub"
-			command="list.openGitHub"
-			href={githubUrl}
-			target="_blank"
-			rel="noreferrer"
-			onclick={() => noteOpened(githubUrl)}
-		/>
-	</div>
-	<GhActions {repo} {number} need={null} moreAsIcon />
+	{#if dashItem}<SnoozeButton items={[dashItem]} actions={itemActions} iconOnly />{/if}
+	<IconButton
+		icon={Link}
+		label="Copy link"
+		command="list.copy"
+		class="max-sm:hidden"
+		onclick={() => copyLinks([githubUrl])}
+	/>
+	<IconButton
+		icon={ExternalLink}
+		label="Open on GitHub"
+		command="list.openGitHub"
+		href={githubUrl}
+		target="_blank"
+		rel="noreferrer"
+		class="max-sm:hidden"
+		onclick={() => noteOpened(githubUrl)}
+	/>
 	{#if pendingReview}
 		{#key pendingReview.id}
 			<FinishReview {repo} {number} pending={pendingReview} isAuthor={!!q.data?.can.author} />
 		{/key}
 	{/if}
+	<GhActions {repo} {number} ask={pendingReview ? undefined : dashItem?.ask} compact />
 </Dock>

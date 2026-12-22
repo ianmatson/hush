@@ -36,14 +36,9 @@
 		);
 
 	let rows = $state.raw<Row[]>([]);
+	const shownMenu = () => untrack(() => menuOf(rows));
 	$effect.pre(() => {
-		if (
-			!same(
-				saved,
-				untrack(() => menuOf(rows))
-			)
-		)
-			rows = saved.map(rowFor);
+		if (!same(saved, shownMenu())) rows = saved.map(rowFor);
 	});
 
 	const unused = $derived(

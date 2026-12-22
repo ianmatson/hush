@@ -1,6 +1,5 @@
-import { UNTIL_NEW_ACTIVITY } from '$lib/item-actions';
 import { joinGroups, type MenuEntry } from '$lib/menu';
-import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { UNTIL_NEW_ACTIVITY, snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
 import { eventsAhead, type Snoozable } from '$lib/shared/snooze';
 import { clockTime, dayAndClock } from '$lib/time';
 
@@ -43,7 +42,7 @@ export const untilTomorrow = (): SnoozeOption => ({
 	command: 'dash.snoozeTomorrow'
 });
 
-export function snoozeOptions(items: Snoozable[]): SnoozeOption[][] {
+function snoozeOptions(items: Snoozable[]): SnoozeOption[][] {
 	const activity = {
 		id: 'activity',
 		label: snoozeLabel(UNTIL_NEW_ACTIVITY),

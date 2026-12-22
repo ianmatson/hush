@@ -1,14 +1,14 @@
 import { goto } from '$app/navigation';
-import { willMute } from '$lib/item-actions';
+import { willMute, willRead, willWake, type ItemActions } from '$lib/item-toggles';
 import { buildMenu, type MenuAction, type MenuEntry } from '$lib/menu';
 import { MENU_ICONS } from '$lib/menu-icons';
 import { menuCommands } from '$lib/palette-groups';
 import type { PaletteCommand, PaletteGroup } from '$lib/palette.svelte';
 import type { Selection } from '$lib/selection.svelte';
 import type { CategoryPin } from '$lib/shared/categories';
+import { ASK_LABEL } from '$lib/shared/dashboard';
 import { groupByOptions } from '$lib/shared/grouping';
 import { itemPagePath } from '$lib/shared/item-page';
-import type { SnoozeChoice } from '$lib/shared/item-snooze';
 import { DEFAULT_MENUS, MENU_ITEMS } from '$lib/shared/menus';
 import { SORT_BY, SORT_BY_ORDER, dirLabel, reversedSort, sortWithBy } from '$lib/shared/sorting';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSort } from '$lib/shared/types';
@@ -23,14 +23,9 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Rows3 from '@lucide/svelte/icons/rows-3';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 
-export interface ItemContext {
+export interface ItemContext extends ItemActions {
 	byId(id: string): DashItem | undefined;
 	openGitHub(id: string): unknown;
-	copyLinks(ids: string[]): unknown;
-	snooze(ids: string[], choice: SnoozeChoice): unknown;
-	unsnooze(ids: string[]): unknown;
-	toggleMute(ids: string[]): unknown;
-	setRead(ids: string[], read: boolean): unknown;
 	readonly categoryGroups: CategoryGroup[];
 	pinCategory(ids: string[], pin: CategoryPin): unknown;
 }
@@ -121,7 +116,7 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 					.filter((group) => group.categories.length)
 					.map((group) => categoryMenu(ctx, items, group));
 			case 'snooze':
-				return items.every((i) => i.dismissed)
+				return willWake(items)
 					? entry(id, () => ctx.unsnooze(ids), {
 							label: 'Wake up',
 							icon: AlarmClockOff,
@@ -140,7 +135,7 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 					label: willMute(items) ? 'Mute' : 'Unmute'
 				});
 			case 'read': {
-				const unread = items.some((i) => i.unread);
+				const unread = willRead(items);
 				const now = unread ? {} : { label: 'Mark as unread', icon: Mail };
 				return entry(id, () => ctx.setRead(ids, unread), now);
 			}
@@ -170,7 +165,7 @@ function listEntries(ctx: ListContext, ids: string[]): EntryOf {
 			case 'main':
 				return i.actionUrl === i.url
 					? null
-					: entry(id, () => ctx.open(i, i.actionUrl), { label: i.actionLabel });
+					: entry(id, () => ctx.open(i, i.actionUrl), { label: ASK_LABEL[i.ask] });
 			case 'select':
 				return entry(id, () => ctx.sel.toggle(i.id), {
 					label: ctx.sel.has(i.id) ? 'Deselect' : 'Select'
@@ -192,10 +187,10 @@ export const listMenu = (ctx: ListContext, ids: string[]): MenuEntry[] =>
 const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 	{
 		key: 'refresh',
-		label: 'Sync with GitHub now',
+		label: 'Refresh from GitHub',
 		icon: RefreshCw,
 		command: 'list.refresh',
-		keywords: ['refresh', 'update', 'poll'],
+		keywords: ['sync', 'update', 'poll'],
 		run: ctx.refresh
 	},
 	{

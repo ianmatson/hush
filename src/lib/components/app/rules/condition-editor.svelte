@@ -64,7 +64,7 @@
 	<Input
 		type="number"
 		min={0}
-		class="h-7 w-16"
+		class="h-control w-16"
 		aria-label={label}
 		value={draft[end]}
 		oninput={(e) => setNumber({ [end]: e.currentTarget.value })}

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onDestroy, type Component } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { cn } from '$lib/utils';
 
 	let {
 		label,
@@ -42,7 +41,7 @@
 <Button
 	variant={asking ? 'destructive' : 'ghost'}
 	size={asking || !Icon ? size : `icon-${size}`}
-	class={cn('touch-target relative', !asking && 'text-muted-foreground')}
+	class={asking ? undefined : 'text-muted-foreground'}
 	aria-label={asking ? question : label}
 	{disabled}
 	onclick={press}
