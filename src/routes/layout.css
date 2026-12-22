@@ -247,6 +247,32 @@
 	}
 }
 
+@keyframes arrive {
+	from {
+		opacity: 0;
+		translate: 0 var(--arrive-from);
+	}
+}
+
+@utility arrive-in-turn {
+	--arrive-from: 0.625rem;
+	@media (prefers-reduced-motion: reduce) {
+		--arrive-from: 0px;
+	}
+	& > * {
+		animation: arrive 520ms var(--ease-out) backwards;
+	}
+	& > :nth-child(2) {
+		animation-delay: 50ms;
+	}
+	& > :nth-child(3) {
+		animation-delay: 100ms;
+	}
+	& > :nth-child(4) {
+		animation-delay: 160ms;
+	}
+}
+
 @utility draw-check {
 	& path {
 		stroke-dasharray: 23;
@@ -420,6 +446,12 @@
 	}
 	::selection {
 		background: color-mix(in oklab, var(--signal-review) 24%, transparent);
+	}
+	input[type='number'] {
+		appearance: textfield;
+	}
+	input::-webkit-inner-spin-button {
+		appearance: none;
 	}
 	@media (pointer: fine) {
 		* {

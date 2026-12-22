@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { SETTINGS_SECTIONS } from '$lib/shared/settings-schema';
+	import { SETTINGS_PAGES } from '$lib/shared/settings-schema';
 	import { commandFor } from '$lib/keys.svelte';
 	import { shortcutGroups } from '$lib/shortcuts';
 	import { ui } from '$lib/ui.svelte';
@@ -22,8 +22,10 @@
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
 			<Dialog.Description>
-				Change any key in <a class="text-link" href={SETTINGS_SECTIONS.keys.href} onclick={close}
-					>Settings</a
+				Change any key in <a
+					class="text-link"
+					href="{SETTINGS_PAGES.shortcuts.href}#keyboard"
+					onclick={close}>Settings</a
 				>.
 			</Dialog.Description>
 		</Dialog.Header>

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { keysOf } from '$lib/keys.svelte';
 	import { goto, preloadCode } from '$app/navigation';
-	import { SETTINGS_SECTIONS } from '$lib/shared/settings-schema';
+	import { SETTINGS_PAGES } from '$lib/shared/settings-schema';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { alertsQuery, itemsQuery, meQuery, signOut } from '$lib/queries';
@@ -17,7 +17,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
-	import { touchScreen } from '$lib/viewport';
+	import { roomForSidebar, touchScreen } from '$lib/viewport';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import { SITE_URL } from '$lib/site';
 	import Search from '@lucide/svelte/icons/search';
@@ -32,7 +32,9 @@
 
 	const me = createQuery(meQuery);
 
-	const preloadSettings = () => preloadCode(SETTINGS_SECTIONS.general.href).catch(() => {});
+	const firstSettingsPage = $derived(
+		roomForSidebar.current ? SETTINGS_PAGES.appearance.href : '/settings'
+	);
 	const items = createQuery(itemsQuery);
 	const unreadIn = (viewId: string) =>
 		(items.data?.rows ?? []).filter((i) => countsAsUnread(i) && i.views.includes(viewId)).length;
@@ -241,7 +243,9 @@
 				{/snippet}
 			</Tip>
 			{#if me.data}
-				<DropdownMenu.Root onOpenChange={(open) => open && preloadSettings()}>
+				<DropdownMenu.Root
+					onOpenChange={(open) => open && preloadCode(firstSettingsPage).catch(() => {})}
+				>
 					<DropdownMenu.Trigger
 						aria-label="Account menu"
 						class="touch-target relative pressable cursor-pointer rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:ml-1"
@@ -256,7 +260,7 @@
 						{#if me.data.tokenSource === 'own'}
 							<DropdownMenu.Item>
 								{#snippet child({ props })}
-									<a {...props} href="{SETTINGS_SECTIONS.general.href}#token"
+									<a {...props} href="{SETTINGS_PAGES.account.href}#token"
 										><KeyRound class="text-signal-warn" /> Using a custom token</a
 									>
 								{/snippet}
@@ -265,7 +269,7 @@
 						<DropdownMenu.Separator />
 						<DropdownMenu.Item>
 							{#snippet child({ props })}
-								<a {...props} href={SETTINGS_SECTIONS.general.href}><Settings /> Settings</a>
+								<a {...props} href={firstSettingsPage}><Settings /> Settings</a>
 							{/snippet}
 						</DropdownMenu.Item>
 						{#if !touchScreen.current}

@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { mode, setMode } from 'mode-watcher';
+	import { mode } from 'mode-watcher';
 	import { isMac } from '$lib/keys.svelte';
 	import { iconOfState, stateIcon, stateTone } from '$lib/item-state';
 	import { browseGroups, searchGroups } from '$lib/palette-groups';
@@ -10,12 +10,13 @@
 	import { itemsQuery, meQuery, signOut } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
 	import { SETTING_TOGGLES } from '$lib/setting-toggles';
+	import { SETTINGS_ICONS } from '$lib/settings-icons';
 	import { inAppPathForGitHubUrl } from '$lib/shared/in-app-links';
 	import { itemPagePath, parseGitHubItemUrl } from '$lib/shared/item-page';
 	import { keyText } from '$lib/shared/keymap';
-	import { SETTINGS_SECTIONS, type SettingsSection } from '$lib/shared/settings-schema';
+	import { SETTINGS_PAGES, type SettingsPageId } from '$lib/shared/settings-schema';
 	import { inSavedView } from '$lib/shared/view-projection';
-	import { ALL_THEMES, setTheme, theme } from '$lib/theme.svelte';
+	import { ALL_THEMES, setMode, setTheme, theme } from '$lib/theme.svelte';
 	import { TONE_TEXT } from '$lib/tones';
 	import { ui } from '$lib/ui.svelte';
 	import { undo } from '$lib/undo.svelte';
@@ -28,7 +29,6 @@
 	import LayoutList from '@lucide/svelte/icons/layout-list';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Palette from '@lucide/svelte/icons/palette';
-	import Settings from '@lucide/svelte/icons/settings';
 	import SunMoon from '@lucide/svelte/icons/sun-moon';
 	import ToggleLeft from '@lucide/svelte/icons/toggle-left';
 	import ToggleRight from '@lucide/svelte/icons/toggle-right';
@@ -44,11 +44,6 @@
 	const items = createQuery(itemsQuery);
 	const settings = $derived(me.data?.settings);
 
-	const SETTINGS_JSON: SettingsSection = {
-		label: 'settings.json',
-		href: '/settings/json',
-		keywords: ['json', 'advanced', 'raw']
-	};
 	const RECENT = 'recent:';
 
 	let search = $state('');
@@ -97,16 +92,17 @@
 
 	const settingsGroup = $derived<PaletteGroup>({
 		heading: 'Settings',
-		commands: [...Object.values(SETTINGS_SECTIONS), SETTINGS_JSON]
-			.filter((section) => !section.needsKeyboard || !touchScreen.current)
-			.map((section) => ({
-				key: `settings:${section.href}`,
-				label: section.label,
-				icon: Settings,
-				keywords: ['settings', 'preferences', ...section.keywords],
-				whenSearched: isHere(section.href),
-				run: () => goto(section.href)
-			}))
+		commands: (Object.keys(SETTINGS_PAGES) as SettingsPageId[]).map((id) => {
+			const { label, href, keywords } = SETTINGS_PAGES[id];
+			return {
+				key: `settings:${id}`,
+				label,
+				icon: SETTINGS_ICONS[id],
+				keywords: ['settings', 'preferences', ...keywords],
+				whenSearched: isHere(href),
+				run: () => goto(href)
+			};
+		})
 	});
 
 	const toggleGroup = $derived<PaletteGroup>({

@@ -3,6 +3,7 @@
 	import { pullFilesQuery } from '$lib/queries';
 	import { fileAnchor } from '$lib/shared/diff';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
+	import { counted } from '$lib/shared/text';
 	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import FileDiff from '@lucide/svelte/icons/file-diff';
@@ -39,7 +40,7 @@
 <StatusRow
 	icon={FileDiff}
 	tone="muted"
-	title={changedFiles === 1 ? '1 file' : `${changedFiles} files`}
+	title={counted(changedFiles, 'file')}
 	bind:open
 	controls={linked ? diffLink : undefined}
 >

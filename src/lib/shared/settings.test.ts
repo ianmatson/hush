@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, parseSettings } from './settings';
 import {
 	SETTINGS_DOCS,
-	SETTINGS_SECTIONS,
 	defaultOf,
 	mergeSettings,
 	settingsChanges,
@@ -201,11 +200,5 @@ describe('defaultOf', () => {
 	it('reads a setting and a key of a group', () => {
 		expect(defaultOf('pushRepeat')).toBe(DEFAULT_SETTINGS.pushRepeat);
 		expect(defaultOf('dash.hideBots')).toBe(DEFAULT_SETTINGS.dash.hideBots);
-	});
-});
-
-describe('settings sections', () => {
-	it('names the page of every documented setting', () => {
-		for (const d of SETTINGS_DOCS) if (d.page) expect(SETTINGS_SECTIONS[d.page].label).toBeTruthy();
 	});
 });

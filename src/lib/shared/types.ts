@@ -357,7 +357,7 @@ export interface FeedDTO {
 	createdAt: number;
 }
 
-/** One sign-in session (Settings → General → Account). `id` is the hash of its cookie. */
+/** One sign-in session (Settings → Account). `id` is the hash of its cookie. */
 export interface SessionDTO {
 	id: string;
 	/** "Chrome on macOS", from the browser that signed in. */

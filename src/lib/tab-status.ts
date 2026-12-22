@@ -4,33 +4,37 @@ import type { AlertDTO, DashItem } from '$lib/shared/types';
 
 export type CountSource = 'alerts' | 'unread' | 'prYou' | 'prTeam' | 'issueYou';
 export type Counts = Record<CountSource, number>;
+export type TitleCount = 'off' | 'total' | 'each';
+export type IconMark = 'off' | 'dot' | 'number';
 export type DotColor = 'red' | 'blue' | 'amber' | 'green';
 
 export interface TabStatusPrefs {
-	title: { enabled: boolean; sources: CountSource[]; style: 'total' | 'breakdown' };
-	/** `count` puts the number in the dot; `dot` is only a dot. */
-	favicon: { enabled: boolean; sources: CountSource[]; color: DotColor; style: 'count' | 'dot' };
-	appBadge: { enabled: boolean; sources: CountSource[] };
+	count: CountSource[];
+	title: TitleCount;
+	icon: IconMark;
+	color: DotColor;
+	badge: boolean;
 }
 
 export const SOURCES: { id: CountSource; label: string; short: string }[] = [
-	{ id: 'alerts', label: 'Alerts: unread', short: 'new' },
-	{ id: 'unread', label: 'Pull requests and issues: unread', short: 'unread' },
+	{ id: 'alerts', label: 'New alerts', short: 'new' },
+	{ id: 'unread', label: 'Unread items', short: 'unread' },
 	{ id: 'prYou', label: 'Pull requests: your turn', short: 'PR' },
-	{ id: 'prTeam', label: "Pull requests: your team's turn", short: 'team' },
+	{ id: 'prTeam', label: 'Pull requests: your team’s turn', short: 'team' },
 	{ id: 'issueYou', label: 'Issues: your turn', short: 'issue' }
 ];
 
-// Alerts you have not seen yet (the bell), on this device.
-const DEFAULT_SOURCES: CountSource[] = ['alerts'];
-const PREFS_VERSION = 2;
-const isSource = (id: string): id is CountSource => SOURCES.some((s) => s.id === id);
+export const TITLE_COUNTS: { id: TitleCount; label: string }[] = [
+	{ id: 'off', label: 'Nothing' },
+	{ id: 'total', label: 'The total' },
+	{ id: 'each', label: 'Each count' }
+];
 
-export const DEFAULT_PREFS: TabStatusPrefs = {
-	title: { enabled: true, sources: DEFAULT_SOURCES, style: 'total' },
-	favicon: { enabled: true, sources: DEFAULT_SOURCES, color: 'red', style: 'count' },
-	appBadge: { enabled: true, sources: DEFAULT_SOURCES }
-};
+export const ICON_MARKS: { id: IconMark; label: string }[] = [
+	{ id: 'off', label: 'Nothing' },
+	{ id: 'dot', label: 'A dot' },
+	{ id: 'number', label: 'The number' }
+];
 
 export const DOT_COLORS: Record<DotColor, string> = {
 	red: '#ef4444',
@@ -39,36 +43,32 @@ export const DOT_COLORS: Record<DotColor, string> = {
 	green: '#22c55e'
 };
 
-export const TAB_STATUS_KEY = 'hush:tab-status';
+export const DEFAULT_PREFS: TabStatusPrefs = {
+	count: ['alerts'],
+	title: 'total',
+	icon: 'number',
+	color: 'red',
+	badge: true
+};
+
+export const TAB_STATUS_KEY = 'hush:tab';
 
 export function loadPrefs(): TabStatusPrefs {
 	try {
-		const raw = JSON.parse(
-			localStorage.getItem(TAB_STATUS_KEY) ?? '{}'
-		) as Partial<TabStatusPrefs> & {
-			v?: number;
-		};
-		const prefs: TabStatusPrefs = {
-			title: { ...DEFAULT_PREFS.title, ...raw.title },
-			favicon: { ...DEFAULT_PREFS.favicon, ...raw.favicon },
-			appBadge: { ...DEFAULT_PREFS.appBadge, ...raw.appBadge }
-		};
-		for (const g of [prefs.title, prefs.favicon, prefs.appBadge])
-			g.sources = g.sources.filter(isSource);
-		return prefs;
+		return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(TAB_STATUS_KEY) ?? '{}') };
 	} catch {
-		return structuredClone(DEFAULT_PREFS);
+		return DEFAULT_PREFS;
 	}
 }
 
-export function savePrefs(p: TabStatusPrefs) {
-	localStorage.setItem(TAB_STATUS_KEY, JSON.stringify({ ...p, v: PREFS_VERSION }));
+export function savePrefs(prefs: TabStatusPrefs) {
+	localStorage.setItem(TAB_STATUS_KEY, JSON.stringify(prefs));
 	// Let the live component in this tab pick up the change.
 	window.dispatchEvent(new CustomEvent(TAB_STATUS_KEY));
 }
 
 export const total = (counts: Counts, sources: CountSource[]) =>
-	sources.reduce((n, s) => n + (counts[s] ?? 0), 0);
+	sources.reduce((sum, source) => sum + counts[source], 0);
 
 export const countsAsUnread = (i: Pick<DashItem, 'unread' | 'dismissed' | 'views'>) =>
 	!!i.unread && !i.dismissed && i.views.length > 0;
@@ -84,23 +84,25 @@ export interface TabStatus {
 }
 
 export function tabStatusOf(counts: Counts, prefs: TabStatusPrefs): TabStatus {
-	const dotTotal = total(counts, prefs.favicon.sources);
+	const waiting = total(counts, prefs.count);
 	return {
-		titlePrefix: titlePrefix(counts, prefs.title),
-		dot: prefs.favicon.enabled && dotTotal > 0 ? DOT_COLORS[prefs.favicon.color] : null,
-		dotCount: prefs.favicon.style === 'count' ? dotTotal : undefined,
-		badge: prefs.appBadge.enabled ? total(counts, prefs.appBadge.sources) : 0
+		titlePrefix: titlePrefix(counts, prefs),
+		dot: prefs.icon !== 'off' && waiting ? DOT_COLORS[prefs.color] : null,
+		dotCount: prefs.icon === 'number' ? waiting : undefined,
+		badge: prefs.badge ? waiting : 0
 	};
 }
 
-/** "(7)" or "(7 · 3 PR · 2 issue)"; empty when nothing counts. Parts follow the SOURCES order. */
-export function titlePrefix(counts: Counts, t: TabStatusPrefs['title']): string {
-	if (!t.enabled || !total(counts, t.sources)) return '';
-	if (t.style === 'total') return `(${total(counts, t.sources)})`;
-	const parts = SOURCES.filter((s) => t.sources.includes(s.id) && counts[s.id] > 0).map((s) =>
-		s.short ? `${counts[s.id]} ${s.short}` : String(counts[s.id])
-	);
-	return `(${parts.join(' · ')})`;
+/** "(7)" or "(7 unread · 3 PR)"; empty when nothing counts. Parts follow the SOURCES order. */
+export function titlePrefix(
+	counts: Counts,
+	{ count, title }: Pick<TabStatusPrefs, 'count' | 'title'>
+): string {
+	const waiting = total(counts, count);
+	if (title === 'off' || !waiting) return '';
+	if (title === 'total') return `(${waiting})`;
+	const parts = SOURCES.filter((s) => count.includes(s.id) && counts[s.id]);
+	return `(${parts.map((s) => `${counts[s.id]} ${s.short}`).join(' · ')})`;
 }
 
 /** Replace a previous "(…)" prefix on a title. */

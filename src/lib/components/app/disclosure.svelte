@@ -32,7 +32,7 @@
 		></button>
 	{/if}
 	<div
-		class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2.5 [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+		class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2.5 [&_:is(a,button,input,textarea)]:pointer-events-auto"
 	>
 		{@render header()}
 	</div>

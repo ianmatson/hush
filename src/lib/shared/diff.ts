@@ -1,3 +1,5 @@
+import { groupedBy } from './grouped-by';
+
 export const PULL_FILES_PER_PAGE = 100;
 export const PULL_FILES_MAX_PAGES = 30;
 const LARGE_FILE_CHANGES = 400;
@@ -555,12 +557,7 @@ export function placeThreads(threads: ReviewThread[], hunks: DiffHunk[]): Placed
 	return { atLine, atTop };
 }
 
-export function threadsByPath(threads: ReviewThread[]): Map<string, ReviewThread[]> {
-	const byPath = new Map<string, ReviewThread[]>();
-	for (const thread of threads)
-		byPath.set(thread.path, [...(byPath.get(thread.path) ?? []), thread]);
-	return byPath;
-}
+export const threadsByPath = (threads: ReviewThread[]) => groupedBy(threads, (t) => t.path);
 
 export type DiffSide = 'LEFT' | 'RIGHT';
 

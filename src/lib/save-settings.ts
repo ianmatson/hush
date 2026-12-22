@@ -1,9 +1,11 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
+import { attempt } from '$lib/attempt';
 import { cachedSettings, keys, queryClient, updateCachedSettings } from '$lib/queries';
 import type { PushFact } from '$lib/shared/push-facts';
 import { validateSettings, type SettingsPatch } from '$lib/shared/settings-schema';
 import type { Settings } from '$lib/shared/types';
+import { undoable } from '$lib/undo.svelte';
 import {
 	holdUntilAnswered,
 	settingsAfter,
@@ -54,19 +56,20 @@ export async function applySettings(patch: SettingsPatch, replace = false): Prom
 	if (patch.dash || replace) void queryClient.invalidateQueries({ queryKey: keys.items });
 }
 
-export async function saveSettings(
-	patch: SettingsPatch,
-	successToast?: string,
-	replace = false
-): Promise<boolean> {
-	try {
-		await applySettings(patch, replace);
-		if (successToast) toast.success(successToast);
-		return true;
-	} catch (err) {
-		toast.error((err as Error).message);
-		return false;
-	}
+export const saveSettings = (patch: SettingsPatch, successToast?: string, replace = false) =>
+	attempt(() => applySettings(patch, replace), successToast);
+
+export async function resetSettings(defaults: Partial<Settings>, message: string): Promise<void> {
+	const settings = cachedSettings();
+	if (!settings) return;
+	const before = Object.fromEntries(
+		Object.keys(defaults).map((key) => [key, settings[key as keyof Settings]])
+	);
+	if (await saveSettings(defaults))
+		toast(
+			message,
+			undoable(() => saveSettings(before))
+		);
 }
 
 export function togglePushFact(fact: PushFact, on: boolean, message?: string): Promise<boolean> {

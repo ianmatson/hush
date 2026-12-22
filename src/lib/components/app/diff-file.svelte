@@ -47,6 +47,7 @@
 	import { toast } from 'svelte-sonner';
 	import { cn } from '$lib/utils';
 	import { fileLinesQuery, queryClient } from '$lib/queries';
+	import { counted } from '$lib/shared/text';
 	import { highlightHunks } from '$lib/highlight';
 	import { DIFF_LINE_PREFIX, DIFF_NUMBER_TONE, DIFF_ROW_TONE } from '$lib/diff-tones';
 	import type { Tone } from '$lib/tones';
@@ -311,7 +312,7 @@
 	{@const last = g === hunks.length}
 	{#if hidden !== 0}
 		{#if hidden !== null && hidden <= EXPAND_STEP}
-			{@render expandButton(g, 'all', `Show ${hidden} hidden ${hidden === 1 ? 'line' : 'lines'}`)}
+			{@render expandButton(g, 'all', `Show ${counted(hidden, 'hidden line')}`)}
 		{:else}
 			{#if !first}{@render expandButton(g, 'top', `Show ${EXPAND_STEP} more lines below`)}{/if}
 			{#if !last}{@render expandButton(g, 'bottom', `Show ${EXPAND_STEP} more lines above`)}{/if}

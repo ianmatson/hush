@@ -13,7 +13,7 @@ export interface MenuAction {
 	run: () => void;
 }
 
-/** One entry of a built menu (see AppMenu). Pages build these from Settings → Menus. */
+/** One entry of a built menu (see AppMenu). Pages build these from Settings → Shortcuts. */
 export type MenuEntry =
 	| ({ type: 'item'; note?: string; disabled?: boolean } & MenuAction)
 	| { type: 'sep'; key: string }

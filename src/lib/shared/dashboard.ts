@@ -4,6 +4,7 @@ import { closedLabel } from './closed-items';
 import { DAY_MS } from './durations';
 import { sameLogin } from './logins';
 import { readsBoard } from './projects';
+import { counted } from './text';
 import type { DashItem, DashSection, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
 
 export const DEFAULT_DASH: DashSettings = {
@@ -207,12 +208,7 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 		// Approved, but a question is still open: someone waits for an answer, so this comes before
 		// "Ready to merge".
 		if (i.reviewDecision === 'APPROVED' && i.openThreads > 0)
-			return you(
-				`${i.openThreads} open ${i.openThreads === 1 ? 'thread' : 'threads'}`,
-				2,
-				i.updatedAt,
-				'Reply'
-			);
+			return you(counted(i.openThreads, 'open thread'), 2, i.updatedAt, 'Reply');
 		if (i.reviewDecision === 'APPROVED' && !ciRunning(i.ci))
 			return you('Ready to merge', 2, i.updatedAt, 'Merge');
 		if (commentWaitsOnMe && isAfter(commentedAt, i.lastCommitAt))

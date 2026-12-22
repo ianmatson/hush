@@ -5,6 +5,7 @@
 	import { withProgress } from '$lib/progress-toast';
 	import { keys, queryClient } from '$lib/queries';
 	import type { PendingReview, ReviewEvent } from '$lib/shared/diff';
+	import { counted } from '$lib/shared/text';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Segmented } from '$lib/components/ui/segmented';
@@ -31,7 +32,7 @@
 	let summary = $state(untrack(() => loadDraft(draftKey)));
 	$effect(() => saveDraft(draftKey, summary));
 
-	const count = $derived(`${pending.comments} ${pending.comments === 1 ? 'comment' : 'comments'}`);
+	const count = $derived(counted(pending.comments, 'comment'));
 
 	const refresh = () =>
 		Promise.all([

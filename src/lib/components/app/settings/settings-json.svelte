@@ -7,25 +7,19 @@
 	import {
 		defaultOf,
 		SETTINGS_DOCS,
-		SETTINGS_SECTIONS,
+		SETTINGS_PAGES,
 		settingsOverrides,
 		type SettingsPatch
 	} from '$lib/shared/settings-schema';
-	import { Button } from '$lib/components/ui/button';
-	import { commandFor } from '$lib/keys.svelte';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as Card from '$lib/components/ui/card';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-	import { SITE_URL } from '$lib/site';
+	import DocsLink from '$lib/components/app/docs-link.svelte';
+	import SettingsSection from './settings-section.svelte';
+	import UnsavedChanges from './unsaved-changes.svelte';
 
-	/**
-	 * settings.json: your changes from the defaults, as JSON, the same as VS Code. The UI shows the
-	 * common settings; the rest are only here. (Export and import: settings-file.svelte.)
-	 */
-	const me = createQuery(meQuery);
 	const LONG_DEFAULT_CHARS = 40;
 
-	let error = $state<string | null>(null);
+	const me = createQuery(meQuery);
+
+	let refused = $state<{ text: string; reason: string } | null>(null);
 	const editor = createSettingsDraft<string>({
 		saved: () => {
 			const settings = me.data?.settings;
@@ -33,39 +27,24 @@
 		},
 		save: saveText
 	});
+	const error = $derived(refused?.text === editor.draft ? refused?.reason : null);
 
-	function parsePatch(text: string): SettingsPatch | string {
-		let patch: unknown;
-		try {
-			patch = JSON.parse(text || '{}');
-		} catch (err) {
-			return `Not valid JSON: ${(err as Error).message}`;
-		}
-		if (typeof patch !== 'object' || patch === null || Array.isArray(patch))
-			return 'settings.json must be an object: { "key": value }.';
-		return patch as SettingsPatch;
+	function settingsIn(text: string): SettingsPatch {
+		const settings: unknown = JSON.parse(text || '{}');
+		if (typeof settings !== 'object' || settings === null || Array.isArray(settings))
+			throw new Error('settings.json must be an object: { "key": value }.');
+		return settings as SettingsPatch;
 	}
 
 	async function saveText(text: string): Promise<boolean> {
-		const patch = parsePatch(text);
-		if (typeof patch === 'string') {
-			error = patch;
-			return false;
-		}
 		try {
-			await applySettings(patch, true);
-			toast.success('settings.json saved.');
-			error = null;
+			await applySettings(settingsIn(text), true);
+			toast.success('settings.json saved');
 			return true;
 		} catch (err) {
-			error = (err as Error).message;
+			refused = { text, reason: (err as Error).message };
 			return false;
 		}
-	}
-
-	function discard() {
-		editor.discard();
-		error = null;
 	}
 
 	function defaultText(key: string): string {
@@ -77,68 +56,35 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title>settings.json</Card.Title>
-		<Card.Description
-			>Your changes from the defaults. Every setting is here, also the ones the pages do not show.
-			Remove a key to go back to its default. <a
-				class="text-link"
-				href="{SITE_URL}/docs/settings"
-				target="_blank"
-				rel="noreferrer">What each setting does</a
-			></Card.Description
+<SettingsSection id="yours" title="What you changed">
+	{#snippet description()}
+		Remove a key to go back to its default. <DocsLink page="settings"
+			>What each setting does</DocsLink
 		>
-	</Card.Header>
-	<Card.Content class="grid gap-3">
-		<Textarea
-			class="min-h-48 overflow-x-auto font-mono text-xs"
-			wrap="off"
-			spellcheck={false}
-			aria-label="settings.json"
-			value={editor.draft ?? ''}
-			oninput={(e) => {
-				editor.draft = e.currentTarget.value;
-				error = null;
-			}}
-			onkeydown={(e) => {
-				if (commandFor(e, ['editor']) === 'editor.save') {
-					e.preventDefault();
-					if (editor.dirty) editor.save();
-				}
-			}}
-		/>
-		{#if error}
-			<p class="flex items-start gap-1.5 text-xs text-destructive" role="alert">
-				<TriangleAlert class="mt-px size-3.5 shrink-0" />{error}
-			</p>
-		{/if}
-		<div class="flex flex-wrap gap-2">
-			<Button size="sm" disabled={!editor.dirty || editor.saving} onclick={editor.save}>Save</Button
-			>
-			<Button variant="ghost" size="sm" disabled={!editor.dirty || editor.saving} onclick={discard}
-				>Cancel</Button
-			>
-		</div>
+	{/snippet}
+	<textarea
+		class="block field-sizing-content min-h-48 w-full resize-none overflow-x-auto bg-transparent px-4 py-3.5 font-mono text-xs leading-relaxed outline-none pointer-coarse:text-base"
+		wrap="off"
+		spellcheck={false}
+		autocapitalize="off"
+		aria-label="settings.json"
+		value={editor.draft ?? ''}
+		oninput={(e) => (editor.draft = e.currentTarget.value)}></textarea>
+</SettingsSection>
 
-		<details class="group rounded-lg border">
-			<summary class="cursor-pointer px-3 py-2 text-sm font-medium select-none"
-				>All settings</summary
-			>
-			<dl class="grid divide-y border-t text-xs">
-				{#each SETTINGS_DOCS as d (d.key)}
-					<div class="grid gap-0.5 px-3 py-2">
-						<dt class="flex flex-wrap items-baseline gap-x-2">
-							<code class="font-medium">{d.key}</code>
-							<span class="text-muted-foreground"
-								>{d.page ? SETTINGS_SECTIONS[d.page].label : 'JSON only'} · default
-								<code>{defaultText(d.key)}</code></span
-							>
-						</dt>
-						<dd class="text-muted-foreground">{d.description}</dd>
-					</div>
-				{/each}
-			</dl>
-		</details>
-	</Card.Content>
-</Card.Root>
+<SettingsSection id="every" title="Every setting">
+	{#each SETTINGS_DOCS as { key, page, description } (key)}
+		<div class="grid gap-1 px-4 py-3 text-xs">
+			<h3 class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+				<code class="text-ui font-medium wrap-anywhere">{key}</code>
+				<a class="text-muted-foreground hover:text-foreground" href={SETTINGS_PAGES[page].href}
+					>{SETTINGS_PAGES[page].label}</a
+				>
+			</h3>
+			<p class="text-pretty text-muted-foreground">{description}</p>
+			<p class="text-muted-foreground">Default: <code>{defaultText(key)}</code></p>
+		</div>
+	{/each}
+</SettingsSection>
+
+<UnsavedChanges draft={editor} {error} />

@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
 	import { SELECT_TRIGGER_CLASS } from '$lib/components/ui/select/select-trigger.svelte';
@@ -26,7 +27,8 @@
 		labelledby,
 		placeholder = 'Choose…',
 		size = 'default',
-		class: className
+		class: className,
+		children
 	}: {
 		value: string;
 		groups: SearchSelectGroup[];
@@ -36,6 +38,7 @@
 		placeholder?: string;
 		size?: 'sm' | 'default';
 		class?: string;
+		children?: Snippet;
 	} = $props();
 
 	let open = $state(false);
@@ -96,10 +99,12 @@
 		data-placeholder={chosen ? undefined : ''}
 		aria-label={label}
 		aria-labelledby={labelledby}
-		class={cn(SELECT_TRIGGER_CLASS, className)}
+		class={children ? className : cn(SELECT_TRIGGER_CLASS, className)}
 	>
-		<span class="truncate">{chosen?.label ?? placeholder}</span>
-		<ChevronDownIcon class="pointer-events-none size-4 text-muted-foreground" />
+		{#if children}{@render children()}{:else}
+			<span class="truncate">{chosen?.label ?? placeholder}</span>
+			<ChevronDownIcon class="pointer-events-none size-4 text-muted-foreground" />
+		{/if}
 	</Popover.Trigger>
 	<Popover.Content
 		bind:ref={content}

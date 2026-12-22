@@ -1,17 +1,19 @@
 import type { Component } from 'svelte';
 import Bell from '@lucide/svelte/icons/bell';
+import Braces from '@lucide/svelte/icons/braces';
+import CircleUser from '@lucide/svelte/icons/circle-user';
+import Command from '@lucide/svelte/icons/command';
 import LayoutList from '@lucide/svelte/icons/layout-list';
-import Settings2 from '@lucide/svelte/icons/settings-2';
-import Keyboard from '@lucide/svelte/icons/keyboard';
+import Palette from '@lucide/svelte/icons/palette';
 import Shapes from '@lucide/svelte/icons/shapes';
-import Plug from '@lucide/svelte/icons/plug';
-import type { SettingsPage } from '$lib/shared/settings-schema';
+import type { SettingsPageId } from '$lib/shared/settings-schema';
 
-export const SETTINGS_ICONS: Record<SettingsPage, Component> = {
-	general: Settings2,
+export const SETTINGS_ICONS: Record<SettingsPageId, Component> = {
+	appearance: Palette,
 	views: LayoutList,
 	categories: Shapes,
 	notifications: Bell,
-	apps: Plug,
-	keys: Keyboard
+	shortcuts: Command,
+	account: CircleUser,
+	json: Braces
 };

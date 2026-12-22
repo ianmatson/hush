@@ -13,6 +13,7 @@ import { MINUTE_MS } from '$lib/shared/durations';
 import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
+import { mcpApi } from '$lib/mcp-api';
 import { withUnsavedSettings } from '$lib/unsaved-settings';
 import type { DashKind, MeDTO, PeekDTO, Settings } from '$lib/shared/types';
 import type { FieldOption, ItemField } from '$lib/shared/item-fields';
@@ -40,6 +41,7 @@ export const queryClient = new QueryClient({
 const MEMORY_ONLY_KEYS = new Set([
 	'peek',
 	'slack-mentions',
+	'mcp-grants',
 	'pull-files',
 	'pull-compare',
 	'pull-viewed',
@@ -78,6 +80,8 @@ export const keys = {
 	feeds: ['feeds'] as const,
 	sessions: ['sessions'] as const,
 	webhooks: ['webhooks'] as const,
+	orgs: ['orgs'] as const,
+	mcpGrants: ['mcp-grants'] as const,
 	pushDevices: ['push-devices'] as const,
 	slack: ['slack'] as const,
 	slackMentions: (repo: string, number: number, kind: DashKind) =>
@@ -150,6 +154,8 @@ export const itemsQuery = () =>
 		refetchInterval: afterNextPoll(5_000)
 	});
 
+export const knownItemsQuery = () => ({ ...itemsQuery(), enabled: false });
+
 export const rowsOfKind = (data: ItemsResponse | undefined, kind: DashKind) =>
 	(data?.rows ?? []).filter((row) => row.kind === kind);
 
@@ -158,6 +164,9 @@ export const feedsQuery = () =>
 export const sessionsQuery = () => queryOptions({ queryKey: keys.sessions, queryFn: api.sessions });
 export const webhooksQuery = () =>
 	queryOptions({ queryKey: keys.webhooks, queryFn: () => api.webhooks() });
+export const orgsQuery = () => queryOptions({ queryKey: keys.orgs, queryFn: api.orgs });
+export const mcpGrantsQuery = () =>
+	queryOptions({ queryKey: keys.mcpGrants, queryFn: mcpApi.grants });
 export const pushDevicesQuery = () =>
 	queryOptions({ queryKey: keys.pushDevices, queryFn: api.subscriptions });
 export const slackQuery = () => queryOptions({ queryKey: keys.slack, queryFn: api.slack });

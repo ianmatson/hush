@@ -26,11 +26,12 @@
 	}
 </script>
 
-<label class="flex items-center gap-2 text-sm"
+<label class="inline-flex flex-wrap items-center gap-2 text-ui"
 	>{before}
 	<Input
 		type="number"
-		class="h-8 w-16"
+		inputmode="numeric"
+		class="h-7 w-14 px-2 text-center tabular-nums"
 		min={range.min}
 		max={range.max}
 		{value}

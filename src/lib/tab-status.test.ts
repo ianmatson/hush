@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	DEFAULT_PREFS,
 	DOT_COLORS,
+	TAB_STATUS_KEY,
 	countsAsUnread,
 	faviconSvg,
 	loadPrefs,
@@ -10,37 +11,34 @@ import {
 	titlePrefix,
 	total,
 	withPrefix,
-	type CountSource,
 	type Counts,
 	type TabStatusPrefs
 } from './tab-status';
 
 const counts: Counts = { alerts: 0, unread: 7, prYou: 3, prTeam: 8, issueYou: 0 };
-const OLD = {
-	enabled: true,
-	sources: ['unread', 'prYou', 'issueYou'] as CountSource[],
-	style: 'total' as const
-};
 
 describe('title', () => {
-	it('sums the chosen sources', () => {
+	it('sums the chosen counts', () => {
 		expect(total(counts, ['unread', 'prYou', 'issueYou'])).toBe(10);
-		expect(titlePrefix(counts, OLD)).toBe('(10)');
-		expect(titlePrefix({ ...counts, alerts: 4 }, DEFAULT_PREFS.title)).toBe('(4)');
+		expect(titlePrefix(counts, { count: ['unread', 'prYou'], title: 'total' })).toBe('(10)');
+		expect(titlePrefix({ ...counts, alerts: 4 }, DEFAULT_PREFS)).toBe('(4)');
 	});
-	it('breaks down by source and skips zeros', () => {
-		const t = {
-			enabled: true,
-			sources: ['unread', 'prYou', 'issueYou', 'prTeam'] as CountSource[],
-			style: 'breakdown' as const
-		};
-		expect(titlePrefix(counts, t)).toBe('(7 unread · 3 PR · 8 team)');
+
+	it('names each count, in one order, and skips zeros', () => {
+		const each = { count: ['prTeam', 'unread', 'prYou', 'issueYou'], title: 'each' } as const;
+		expect(titlePrefix(counts, { ...each, count: [...each.count] })).toBe(
+			'(7 unread · 3 PR · 8 team)'
+		);
+		expect(titlePrefix({ ...counts, alerts: 2 }, { count: ['alerts'], title: 'each' })).toBe(
+			'(2 new)'
+		);
 	});
-	it('adds nothing when off or zero', () => {
-		expect(titlePrefix(counts, { ...OLD, enabled: false })).toBe('');
-		expect(titlePrefix({ ...counts, unread: 0, prYou: 0 }, OLD)).toBe('');
-		expect(titlePrefix(counts, DEFAULT_PREFS.title)).toBe('');
+
+	it('adds nothing when it is off or nothing waits', () => {
+		expect(titlePrefix(counts, { count: ['unread'], title: 'off' })).toBe('');
+		expect(titlePrefix(counts, DEFAULT_PREFS)).toBe('');
 	});
+
 	it('replaces an old prefix instead of stacking', () => {
 		expect(withPrefix('(3) Pull requests · Hush', '(5)')).toBe('(5) Pull requests · Hush');
 		expect(withPrefix('(3) Hush', '')).toBe('Hush');
@@ -48,99 +46,60 @@ describe('title', () => {
 	});
 });
 
-describe('favicon', () => {
+describe('tab icon', () => {
 	it('draws a dot only when asked', () => {
 		expect(faviconSvg(null)).not.toContain('<circle');
+		expect(faviconSvg(null, 3)).not.toContain('<circle');
 		expect(faviconSvg('#ef4444')).toContain('fill="#ef4444"');
 	});
-});
 
-describe('tab status prefs', () => {
-	const store = new Map<string, string>();
-	vi.stubGlobal('localStorage', {
-		getItem: (k: string) => store.get(k) ?? null,
-		setItem: (k: string, v: string) => store.set(k, v)
-	});
-	afterEach(() => store.clear());
-
-	it('defaults to unread alerts everywhere', () => {
-		const p = loadPrefs();
-		expect(p.title.sources).toEqual(['alerts']);
-		expect(p.favicon).toMatchObject({ sources: ['alerts'], style: 'count' });
-		expect(p.appBadge.sources).toEqual(['alerts']);
-	});
-
-	it('drops the inbox counts from saved lists', () => {
-		store.set(
-			'hush:tab-status',
-			JSON.stringify({
-				title: { enabled: true, sources: ['issueYou', 'inbox', 'prYou'], style: 'breakdown' },
-				favicon: { enabled: false, sources: ['inboxFyi'], color: 'blue' },
-				appBadge: { enabled: true, sources: ['alerts', 'inbox'] },
-				v: 2
-			})
-		);
-		const p = loadPrefs();
-		expect(p.title).toEqual({
-			enabled: true,
-			sources: ['issueYou', 'prYou'],
-			style: 'breakdown'
-		});
-		expect(p.favicon.sources).toEqual([]);
-		expect(p.appBadge.sources).toEqual(['alerts']);
-	});
-});
-
-describe('tab icon', () => {
 	it('puts the number in the dot, up to 9+', () => {
 		expect(faviconSvg('#f00', 3)).toContain('>3</text>');
 		expect(faviconSvg('#f00', 12)).toContain('>9+</text>');
 		expect(faviconSvg('#f00')).not.toContain('<text');
-		expect(faviconSvg(null, 3)).not.toContain('<circle');
-	});
-
-	it('labels unread alerts as "new" in the breakdown title', () => {
-		const counts = { alerts: 2, unread: 5, prYou: 1, prTeam: 0, issueYou: 0 };
-		expect(
-			titlePrefix(counts, {
-				enabled: true,
-				sources: ['alerts', 'unread', 'prYou'],
-				style: 'breakdown'
-			})
-		).toBe('(2 new · 5 unread · 1 PR)');
 	});
 });
 
 describe('tabStatusOf', () => {
 	const prefs: TabStatusPrefs = {
-		title: { enabled: true, sources: ['alerts', 'prYou'], style: 'total' },
-		favicon: { enabled: true, sources: ['prYou'], color: 'blue', style: 'count' },
-		appBadge: { enabled: true, sources: ['unread'] }
+		count: ['alerts', 'prYou'],
+		title: 'total',
+		icon: 'number',
+		color: 'blue',
+		badge: true
 	};
 
-	it('gives the title, the dot, and the badge from one set of counts', () => {
+	it('shows one count in the title, on the icon, and on the app', () => {
 		expect(tabStatusOf(counts, prefs)).toEqual({
 			titlePrefix: '(3)',
 			dot: DOT_COLORS.blue,
 			dotCount: 3,
-			badge: 7
+			badge: 3
 		});
 	});
 
-	it('shows no dot when its counts are zero, and no number for a plain dot', () => {
-		const quiet = { ...counts, prYou: 0 };
-		expect(tabStatusOf(quiet, prefs).dot).toBeNull();
-		const plainDot = { ...prefs, favicon: { ...prefs.favicon, style: 'dot' as const } };
-		expect(tabStatusOf(counts, plainDot).dotCount).toBeUndefined();
+	it('shows no dot when nothing waits, and no number for a plain dot', () => {
+		expect(tabStatusOf({ ...counts, prYou: 0 }, prefs).dot).toBeNull();
+		expect(tabStatusOf(counts, { ...prefs, icon: 'dot' }).dotCount).toBeUndefined();
 	});
 
-	it('shows nothing where it is turned off', () => {
-		const off: TabStatusPrefs = {
-			title: { ...prefs.title, enabled: false },
-			favicon: { ...prefs.favicon, enabled: false },
-			appBadge: { ...prefs.appBadge, enabled: false }
-		};
+	it('shows nothing where it is off', () => {
+		const off: TabStatusPrefs = { ...prefs, title: 'off', icon: 'off', badge: false };
 		expect(tabStatusOf(counts, off)).toMatchObject({ titlePrefix: '', dot: null, badge: 0 });
+	});
+});
+
+describe('saved choices', () => {
+	const store = new Map<string, string>();
+	vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null });
+	afterEach(() => store.clear());
+
+	it('fall back to the defaults, one by one', () => {
+		expect(loadPrefs()).toEqual(DEFAULT_PREFS);
+		store.set(TAB_STATUS_KEY, JSON.stringify({ color: 'green' }));
+		expect(loadPrefs()).toEqual({ ...DEFAULT_PREFS, color: 'green' });
+		store.set(TAB_STATUS_KEY, 'not json');
+		expect(loadPrefs()).toEqual(DEFAULT_PREFS);
 	});
 });
 

@@ -37,13 +37,7 @@ describe('ListDrag', () => {
 		const win = fakeWindow();
 		vi.stubGlobal('window', win);
 		vi.stubGlobal('cancelAnimationFrame', vi.fn());
-		const drag = new ListDrag({
-			enabled: () => true,
-			pick: (id) => [id],
-			isCollapsed: () => false,
-			drop: vi.fn()
-		});
-		return { win, drag };
+		return { win, drag: new ListDrag(vi.fn()) };
 	}
 
 	it('removes the listeners of a press when it is disposed', () => {

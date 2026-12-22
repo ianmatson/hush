@@ -1,7 +1,7 @@
-import type { Component } from 'svelte';
 import { goto } from '$app/navigation';
 import { willMute } from '$lib/item-actions';
-import { buildMenu, type MenuEntry } from '$lib/menu';
+import { buildMenu, type MenuAction, type MenuEntry } from '$lib/menu';
+import { MENU_ICONS } from '$lib/menu-icons';
 import { menuCommands } from '$lib/palette-groups';
 import type { PaletteCommand, PaletteGroup } from '$lib/palette.svelte';
 import type { Selection } from '$lib/selection.svelte';
@@ -9,26 +9,18 @@ import type { CategoryPin } from '$lib/shared/categories';
 import { groupByOptions } from '$lib/shared/grouping';
 import { itemPagePath } from '$lib/shared/item-page';
 import type { SnoozeChoice } from '$lib/shared/item-snooze';
-import { DEFAULT_MENUS } from '$lib/shared/menus';
+import { DEFAULT_MENUS, MENU_ITEMS } from '$lib/shared/menus';
 import { SORT_BY, SORT_BY_ORDER, dirLabel, reversedSort, sortWithBy } from '$lib/shared/sorting';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSort } from '$lib/shared/types';
 import { snoozeMenu } from '$lib/snooze-menu';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
-import BellOff from '@lucide/svelte/icons/bell-off';
 import CheckCheck from '@lucide/svelte/icons/check-check';
-import ExternalLink from '@lucide/svelte/icons/external-link';
-import FolderInput from '@lucide/svelte/icons/folder-input';
-import Link from '@lucide/svelte/icons/link';
 import Mail from '@lucide/svelte/icons/mail';
-import MailOpen from '@lucide/svelte/icons/mail-open';
-import Maximize2 from '@lucide/svelte/icons/maximize-2';
-import PanelRightOpen from '@lucide/svelte/icons/panel-right-open';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Rows3 from '@lucide/svelte/icons/rows-3';
 import Sparkles from '@lucide/svelte/icons/sparkles';
-import SquareCheck from '@lucide/svelte/icons/square-check';
 
 export interface ItemContext {
 	byId(id: string): DashItem | undefined;
@@ -57,7 +49,7 @@ export interface ListContext extends ItemContext {
 	readonly projects: DashProject[];
 	/** The visible items' ids, in list order. */
 	readonly order: string[];
-	/** Your menu order (Settings → Menus). */
+	/** Your menu order (Settings → Shortcuts). */
 	readonly menu: string[] | undefined;
 	readonly sel: Selection;
 	peek(i: DashItem): void;
@@ -67,13 +59,16 @@ export interface ListContext extends ItemContext {
 	toggleShowSnoozed(): void;
 }
 
-const entry = (
-	key: string,
-	label: string,
-	icon: Component,
+const MENU_ITEM = new Map(MENU_ITEMS.dash.map((item) => [item.id, item]));
+
+function entry(
+	id: string,
 	run: () => unknown,
-	command?: string
-): MenuEntry => ({ type: 'item', key, label, icon, command, run });
+	now: Partial<Pick<MenuAction, 'label' | 'icon' | 'command'>> = {}
+): MenuEntry {
+	const { label = id, command } = MENU_ITEM.get(id) ?? {};
+	return { type: 'item', key: id, label, icon: MENU_ICONS[id], command, run, ...now };
+}
 
 function categoryMenu(ctx: ItemContext, items: DashItem[], group: CategoryGroup): MenuEntry {
 	const ids = items.map((i) => i.id);
@@ -86,7 +81,7 @@ function categoryMenu(ctx: ItemContext, items: DashItem[], group: CategoryGroup)
 		type: 'sub',
 		key: `group-${group.id}`,
 		label: group.name,
-		icon: FolderInput,
+		icon: MENU_ICONS.categories,
 		items: [
 			...group.categories.map((c): MenuEntry => ({
 				type: 'item',
@@ -99,7 +94,10 @@ function categoryMenu(ctx: ItemContext, items: DashItem[], group: CategoryGroup)
 			...(pinned
 				? [
 						{ type: 'sep' as const, key: `group-${group.id}-sep` },
-						entry(`group-${group.id}-auto`, 'Choose automatically', Sparkles, pin(null))
+						entry(`group-${group.id}-auto`, pin(null), {
+							label: 'Choose automatically',
+							icon: Sparkles
+						})
 					]
 				: [])
 		]
@@ -122,24 +120,27 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 					.map((group) => categoryMenu(ctx, items, group));
 			case 'snooze':
 				return items.every((i) => i.dismissed)
-					? entry(id, 'Wake up', AlarmClockOff, () => ctx.unsnooze(ids), 'dash.snooze')
+					? entry(id, () => ctx.unsnooze(ids), {
+							label: 'Wake up',
+							icon: AlarmClockOff,
+							command: 'dash.snooze'
+						})
 					: {
 							type: 'sub',
 							key: id,
 							label: 'Snooze',
 							sentence: true,
-							icon: AlarmClock,
+							icon: MENU_ICONS.snooze,
 							items: snoozeMenu(items, (choice) => ctx.snooze(ids, choice))
 						};
-			case 'mute': {
-				const label = willMute(items) ? 'Mute' : 'Unmute';
-				return entry(id, label, BellOff, () => ctx.toggleMute(ids), 'dash.mute');
-			}
+			case 'mute':
+				return entry(id, () => ctx.toggleMute(ids), {
+					label: willMute(items) ? 'Mute' : 'Unmute'
+				});
 			case 'read': {
 				const unread = items.some((i) => i.unread);
-				const label = unread ? 'Mark as read' : 'Mark as unread';
-				const icon = unread ? MailOpen : Mail;
-				return entry(id, label, icon, () => ctx.setRead(ids, unread), 'dash.read');
+				const now = unread ? {} : { label: 'Mark as unread', icon: Mail };
+				return entry(id, () => ctx.setRead(ids, unread), now);
 			}
 		}
 		return null;
@@ -147,17 +148,8 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 
 	return (id) => {
 		if (id === 'copy')
-			return entry(
-				id,
-				one ? 'Copy link' : 'Copy links',
-				Link,
-				() => ctx.copyLinks(ids),
-				'list.copy'
-			);
-		if (id === 'github') {
-			const open = () => ctx.openGitHub(ids[0]);
-			return one ? entry(id, 'Open on GitHub', ExternalLink, open, 'list.openGitHub') : null;
-		}
+			return entry(id, () => ctx.copyLinks(ids), one ? {} : { label: 'Copy links' });
+		if (id === 'github') return one ? entry(id, () => ctx.openGitHub(ids[0])) : null;
 		return items.length ? trackedEntry(id) : null;
 	};
 }
@@ -170,28 +162,23 @@ function listEntries(ctx: ListContext, ids: string[]): EntryOf {
 	const oneEntry = (i: DashItem, id: string): MenuEntry | null => {
 		switch (id) {
 			case 'peek':
-				return entry(id, 'Peek', PanelRightOpen, () => ctx.peek(i), 'list.peek');
-			case 'page': {
-				const open = () => goto(itemPagePath(i.repo, i.number, i.kind));
-				return entry(id, 'Open full page', Maximize2, open, 'list.fullPage');
-			}
-			case 'main': {
-				const open = () => ctx.open(i, i.actionUrl);
+				return entry(id, () => ctx.peek(i));
+			case 'page':
+				return entry(id, () => goto(itemPagePath(i.repo, i.number, i.kind)));
+			case 'main':
 				return i.actionUrl === i.url
 					? null
-					: entry(id, i.actionLabel, ExternalLink, open, 'list.open');
-			}
-			case 'select': {
-				const label = ctx.sel.has(i.id) ? 'Deselect' : 'Select';
-				return entry(id, label, SquareCheck, () => ctx.sel.toggle(i.id), 'list.select');
-			}
+					: entry(id, () => ctx.open(i, i.actionUrl), { label: i.actionLabel });
+			case 'select':
+				return entry(id, () => ctx.sel.toggle(i.id), {
+					label: ctx.sel.has(i.id) ? 'Deselect' : 'Select'
+				});
 		}
 		return null;
 	};
 
 	return (id) => {
-		if (id === 'selectAll')
-			return entry(id, 'Select all', SquareCheck, () => ctx.sel.all(ctx.order), 'list.selectAll');
+		if (id === 'selectAll') return entry(id, () => ctx.sel.all(ctx.order));
 		return (one && oneEntry(one, id)) ?? itemEntry(id);
 	};
 }

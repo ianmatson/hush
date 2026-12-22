@@ -49,6 +49,7 @@
 		threadOfReviewComment,
 		type GitHubDiffAnchor
 	} from '$lib/shared/in-app-links';
+	import { counted } from '$lib/shared/text';
 	import { keepInPlace } from '$lib/scroll-anchor';
 	import { wideScreen } from '$lib/viewport';
 	import { Button } from '$lib/components/ui/button';
@@ -617,10 +618,9 @@
 {/snippet}
 
 {#snippet summary()}
-	{shownFileCount}
-	{shownFileCount === 1 ? 'file' : 'files'}
+	{counted(shownFileCount, 'file')}
 	{#if showingCombined && range?.kind === 'combined'}
-		in {range.commits.length} new {range.commits.length === 1 ? 'commit' : 'commits'}
+		in {counted(range.commits.length, 'new commit')}
 	{:else if showingCommit}
 		in this commit
 	{/if}

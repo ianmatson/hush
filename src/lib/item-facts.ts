@@ -13,6 +13,7 @@ import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
 import { ciBadge } from '$lib/ci-badge';
 import { reasonTone } from '$lib/item-state';
 import { newChanges, saidBy, type Fact as Subject } from '$lib/shared/badges';
+import { counted } from '$lib/shared/text';
 import {
 	EXTERNAL_CONTRIBUTOR_TEXT,
 	externalContributor,
@@ -68,8 +69,6 @@ export const reasonFact = (i: DashItem): FactContent => ({
 export const staleFact = (i: DashItem): FactContent | null =>
 	i.stale ? { label: `Waiting ${since(i.waitingSince)}`, tone: 'warn', icon: Hourglass } : null;
 
-const openThreads = (n: number) => `${n} open ${n === 1 ? 'thread' : 'threads'}`;
-
 export function externalFact(
 	association: string | null | undefined,
 	authorIsBot: boolean
@@ -94,7 +93,7 @@ const FACTS: [part: string, of: (i: DashItem) => FactContent | null | undefined]
 		'threads',
 		(i) =>
 			i.openThreads
-				? { label: openThreads(i.openThreads), tone: 'muted', icon: MessagesSquare }
+				? { label: counted(i.openThreads, 'open thread'), tone: 'muted', icon: MessagesSquare }
 				: null
 	],
 	['draft', (i) => (i.draft ? { label: 'Draft', tone: 'muted', icon: GitPullRequestDraft } : null)],

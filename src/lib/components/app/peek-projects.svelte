@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
 	import { api } from '$lib/api';
+	import { attempt } from '$lib/attempt';
 	import { keys, projectsQuery, queryClient, refetchUnlessLive } from '$lib/queries';
 	import { MARK_DOT } from '$lib/marks';
 	import { cn } from '$lib/utils';
@@ -85,16 +85,11 @@
 
 	async function edit(change: ProjectEdit, done: string) {
 		saving = true;
-		try {
-			await api.editProject(change);
-			toast.success(done);
+		if (await attempt(() => api.editProject(change), done)) {
 			await queryClient.invalidateQueries({ queryKey: keys.projects(repo, number) });
 			refetchUnlessLive(keys.items);
-		} catch (err) {
-			toast.error((err as Error).message);
-		} finally {
-			saving = false;
 		}
+		saving = false;
 	}
 
 	function setStatus(item: ProjectItemDTO, optionId: string) {
@@ -299,7 +294,7 @@
 					{#if !editable}
 						<p class="border-t px-3 py-2 text-xs text-muted-foreground">
 							Your token can read these projects but cannot change them. See
-							<a class="text-link" href="/settings/general#token">GitHub access</a>.
+							<a class="text-link" href="/settings/account#token">GitHub access</a>.
 						</p>
 					{/if}
 				</Command.Root>

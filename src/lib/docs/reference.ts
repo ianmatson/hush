@@ -4,8 +4,6 @@ import { MAX_QUERIES, MAX_TEAMS_PER_SECTION } from '$lib/shared/dashboard';
 import {
 	DEFAULT_VIEWS,
 	MAX_SEARCH_CHARS,
-	MAX_VIEW_NAME_CHARS,
-	MAX_SECTION_NAME_CHARS,
 	MAX_VIEW_SEARCHES,
 	MAX_VIEW_SECTIONS,
 	MAX_VIEWS
@@ -15,8 +13,7 @@ import {
 	MARK_COLORS,
 	MAX_CATEGORIES,
 	MAX_CATEGORY_GROUPS,
-	MAX_DESCRIPTION_CHARS,
-	MAX_MARK_NAME_CHARS
+	MAX_DESCRIPTION_CHARS
 } from '$lib/shared/categories';
 import {
 	COMMAND,
@@ -39,8 +36,8 @@ import { DEFAULT_DAILY_TOKENS } from '../../../worker/decide';
 import {
 	defaultOf,
 	SETTINGS_DOCS,
-	SETTINGS_SECTIONS,
-	type SettingsPage
+	SETTINGS_PAGES,
+	type SettingsPageId
 } from '$lib/shared/settings-schema';
 import { SNOOZE_EVENTS, SNOOZE_EVENT_MAX_MS } from '$lib/shared/snooze';
 import { SESSION_DAYS, SESSION_IDLE_DAYS } from '$lib/shared/session';
@@ -48,6 +45,7 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from '$lib/shared/durations';
 import { THEMES } from '$lib/themes/list';
 import { SORT_BY, SORT_BY_ORDER } from '$lib/shared/sorting';
 import { SWIPE_ACTIONS } from '$lib/shared/swipe';
+import { MAX_NAME_CHARS, upperFirst } from '$lib/shared/text';
 import { DEFAULT_PUSH_FACTS, PUSH_FACTS } from '$lib/shared/push-facts';
 import { DEFAULT_ROWS, ROW_PARTS } from '$lib/shared/row-parts';
 import { DEFAULT_TABLE_COLUMNS, ROW_LAYOUTS, TABLE_COLUMNS } from '$lib/shared/row-layout';
@@ -90,7 +88,8 @@ const table = (head: string[], rows: string[][]) =>
 		...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)
 	].join('\n');
 
-const settingsPageName = (page: SettingsPage) => `Settings → ${SETTINGS_SECTIONS[page].label}`;
+const placeInApp = (page: SettingsPageId) =>
+	page === 'json' ? 'settings.json only' : `Settings → ${SETTINGS_PAGES[page].label}`;
 
 /**
  * What the docs add to each setting: its type, and what it controls in more depth than the
@@ -200,13 +199,13 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 		body: `The views in the top bar, in this order. Up to ${MAX_VIEWS}. A view shows the open PRs and issues that its searches find, and for ${KEEP_CLOSED_HOURS} hours the ones that were merged or closed.
 
 - \`id\`: 1 to 40 lower-case letters, digits, or dashes. Unique. The view's page (\`/v/<id>\`) and feed use it.
-- \`name\`: up to ${MAX_VIEW_NAME_CHARS} characters. The tab label.
+- \`name\`: up to ${MAX_NAME_CHARS} characters. The tab label.
 - \`searches\`: up to ${MAX_VIEW_SEARCHES} searches in the [query language](/docs/query-language#in-a-views-search), 1 to ${MAX_SEARCH_CHARS} characters each. Hush sends the GitHub words to GitHub and checks the Hush words on the results. \`@me\` is you. \`@team\` runs the search once for each team you track. A search with \`is:pr\` (or a PR-only word such as \`review-requested:\`) finds pull requests; with \`is:issue\`, issues; with neither, both. Hush adds \`archived:false\` unless the search says \`archived:\`.
 - \`pushNew\` (optional, \`false\` when left out): push when a pull request or issue shows up in the view for the first time. Items that you opened do not push.
 - \`keepClosed\` (optional, \`true\` when left out): an item that is merged or closed stays in the view for ${KEEP_CLOSED_HOURS} hours, in a **Merged and closed** section at the end. \`false\` takes it out at once. See [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). The **Display** button on the view changes it.
 - \`groupBy\`: how the view puts its list into sections: \`"none"\`, \`"role"\` (your role), \`"status"\`, \`"repo"\`, \`"author"\`, \`"label"\`, \`"assignee"\`, \`"custom"\` (the view's own \`sections\`), \`"category:<group id>"\`, or \`"project:<owner>/<number>"\` (the Status of a GitHub project, such as \`"project:acme/7"\`). See [Group by](/docs/pull-requests-and-issues#group-by). The **Display** button on the view changes it.
 - \`sort\` (optional, whose turn when left out): how the view orders the items in each section, \`{ "by", "dir", "turnFirst" }\`. \`by\` is ${SORT_BY_ORDER.map((by) => `\`"${by}"\` (${SORT_BY[by].label.toLowerCase()})`).join(', ')}. \`dir\` is \`"asc"\` or \`"desc"\`. \`turnFirst\`: \`true\` keeps your turn, then your team's, then theirs, and sorts each part. See [Sort](/docs/pull-requests-and-issues#sort). The **Display** button on the view changes it.
-- \`sections\` (optional): up to ${MAX_VIEW_SECTIONS} custom sections, each \`{ "name", "rule" }\`: a unique name of up to ${MAX_SECTION_NAME_CHARS} characters, and a rule in the [query language](/docs/query-language). An item goes into the first section whose rule matches, then **Everything else**. \`"groupBy": "custom"\` needs at least one. See [Custom sections](/docs/pull-requests-and-issues#custom-sections).
+- \`sections\` (optional): up to ${MAX_VIEW_SECTIONS} custom sections, each \`{ "name", "rule" }\`: a unique name of up to ${MAX_NAME_CHARS} characters, and a rule in the [query language](/docs/query-language). An item goes into the first section whose rule matches, then **Everything else**. \`"groupBy": "custom"\` needs at least one. See [Custom sections](/docs/pull-requests-and-issues#custom-sections).
 A view needs at least one search, and you keep at least one view.
 
 Hush runs each search about every ${SOURCE_EVERY_MS / MINUTE_MS} minutes while it checks GitHub. A notification about a PR or issue that Hush does not track yet runs them again, at most every ${DISCOVERY_GAP_MS / MINUTE_MS} minutes. An item that no search finds any more leaves the view, and Hush stops watching it. When you change \`views\`, the items that no view finds now stop at once.
@@ -246,13 +245,13 @@ ${viewsReference()}`
 Each group has:
 
 - \`id\`: 1 to 40 lower-case letters, digits, or dashes. Unique.
-- \`name\`: up to ${MAX_MARK_NAME_CHARS} characters.
+- \`name\`: up to ${MAX_NAME_CHARS} characters.
 - \`categories\`: up to ${MAX_CATEGORIES} categories, in order.
 
 Each category has:
 
 - \`id\`: 1 to 40 lower-case letters, digits, or dashes. Unique across all groups.
-- \`name\`: up to ${MAX_MARK_NAME_CHARS} characters.
+- \`name\`: up to ${MAX_NAME_CHARS} characters.
 - \`color\`: ${MARK_COLORS.map((c) => `\`"${c}"\``).join(', ')}.
 - \`icon\` (optional): \`"lucide:<name>"\` for a [Lucide](https://lucide.dev/icons) icon, or one emoji.
 - \`rule\`: a [query](/docs/query-language), or \`""\` for none. \`about:"…"\` asks Jev. The rule looks only at the PR or issue.
@@ -335,7 +334,7 @@ Hush adds \`"v"\` (the menu version) next to your menus. Leave it: it tells Hush
 	},
 	'rows.pr': {
 		type: 'array of part ids',
-		body: `The parts that pull request rows do not show. **Settings → General → Row contents** sets it with a preview. The title, the repository and number, the turn, and the main action always show. Parts: ${ROW_PARTS.pr.map((p) => `\`"${p.id}"\` (${p.label})`).join(', ')}. The default hides ${DEFAULT_ROWS.pr.map((id) => `\`"${id}"\``).join(', ')}.
+		body: `The parts that pull request rows do not show. **Settings → Appearance → Lists** sets it with a preview. The title, the repository and number, the turn, and the main action always show. Parts: ${ROW_PARTS.pr.map((p) => `\`"${p.id}"\` (${p.label})`).join(', ')}. The default hides ${DEFAULT_ROWS.pr.map((id) => `\`"${id}"\``).join(', ')}.
 
 \`\`\`json settings
 { "rows": { "pr": ["threads", "labels", "comments"] } }
@@ -347,7 +346,7 @@ Hush adds \`"v"\` (the menu version) next to your menus. Leave it: it tells Hush
 	},
 	rowLayout: {
 		type: 'string',
-		body: `How the lists of pull requests and issues show each item. **Settings → General → Row layout** sets it. ${ROW_LAYOUTS.map((l) => `\`"${l.id}"\`: ${l.description.toLowerCase()}`).join(' ')} With \`"cards"\`, \`rows\` chooses the parts of each row; with \`"table"\`, \`tableColumns\` chooses the columns.
+		body: `How the lists of pull requests and issues show each item. **Settings → Appearance → Lists** sets it. ${ROW_LAYOUTS.map((l) => `\`"${l.id}"\`: ${l.description.toLowerCase()}`).join(' ')} With \`"cards"\`, \`rows\` chooses the parts of each row; with \`"table"\`, \`tableColumns\` chooses the columns.
 
 \`\`\`json settings
 { "rowLayout": "table" }
@@ -355,7 +354,7 @@ Hush adds \`"v"\` (the menu version) next to your menus. Leave it: it tells Hush
 	},
 	openItems: {
 		type: '"peek" or "page"',
-		body: `What a click or a tap on a PR or issue in a list opens. **Settings → General → Row layout** sets it.
+		body: `What a click or a tap on a PR or issue in a list opens. **Settings → Appearance → Lists** sets it.
 
 - \`"peek"\` (default): the peek, a panel next to the list. The list stays usable, and the peek follows the cursor.
 - \`"page"\`: the full page of the PR or issue. Back (or Escape) goes back to the list.
@@ -400,7 +399,7 @@ function settingsReference(): string {
 				`[${code(d.key)}](#${slug(d.key)})`,
 				SETTING_DETAILS[d.key]?.type ?? '',
 				def.length > 40 ? '(see below)' : code(def),
-				d.page ? settingsPageName(d.page) : 'settings.json only'
+				placeInApp(d.page)
 			];
 		})
 	);
@@ -410,7 +409,7 @@ function settingsReference(): string {
 		const detail = SETTING_DETAILS[d.key];
 		return [
 			`### ${d.key}`,
-			`**Type:** ${detail?.type ?? ''} · **Default:** ${text.length > 60 ? 'below' : code(text)} · **In the app:** ${d.page ? settingsPageName(d.page) : 'none (settings.json only)'}`,
+			`**Type:** ${detail?.type ?? ''} · **Default:** ${text.length > 60 ? 'below' : code(text)} · **In the app:** ${placeInApp(d.page)}`,
 			d.description,
 			detail?.body ?? '',
 			text.length > 60 && !d.key.startsWith('dash.') ? `The default:\n\n${pretty(def)}` : ''
@@ -467,8 +466,7 @@ function queryReference(): string {
 			wordWorksIn(w, 'rule') && 'rules',
 			wordWorksIn(w, 'section') && 'sections'
 		].filter(Boolean);
-		const text = places.join(', ');
-		return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+		return upperFirst(places.join(', '));
 	};
 	const words = table(
 		['Word', 'Filters on', 'Works in'],
@@ -502,14 +500,13 @@ function queryReference(): string {
 function menusReference(): string {
 	return (['dash'] as MenuKind[])
 		.map((kind) => {
-			const rows = MENU_ITEMS[kind].map((i) => [
-				code(i.id),
-				i.label,
-				i.note ?? '',
-				DEFAULT_MENUS[kind].includes(i.id) ? 'yes' : 'no'
+			const rows = MENU_ITEMS[kind].map(({ id, label, note, command = '' }) => [
+				code(id),
+				label,
+				note ?? COMMAND.get(command)?.label ?? ''
 			]);
 			const title = 'PRs and issues (menus.dash)';
-			return `### ${title}\n\n${table(['Id', 'Item', 'Shows', 'In the default menu'], rows)}\n\nThe default order: ${code(json(DEFAULT_MENUS[kind]))}`;
+			return `### ${title}\n\n${table(['Id', 'Item', 'What it does'], rows)}\n\nThe default order: ${code(json(DEFAULT_MENUS[kind]))}`;
 		})
 		.join('\n\n');
 }
@@ -631,11 +628,10 @@ export const VALUES: Record<string, string> = {
 	'max-views': String(MAX_VIEWS),
 	'max-view-searches': String(MAX_VIEW_SEARCHES),
 	'max-search-chars': String(MAX_SEARCH_CHARS),
-	'max-view-name-chars': String(MAX_VIEW_NAME_CHARS),
 	'max-view-sections': String(MAX_VIEW_SECTIONS),
 	'max-category-groups': String(MAX_CATEGORY_GROUPS),
 	'max-categories': String(MAX_CATEGORIES),
-	'max-mark-name-chars': String(MAX_MARK_NAME_CHARS),
+	'max-name-chars': String(MAX_NAME_CHARS),
 	'max-description-chars': String(MAX_DESCRIPTION_CHARS),
 	'digest-minutes': between(DIGEST_MINUTES),
 	'limit-count': between(LIMIT_COUNT),

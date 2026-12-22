@@ -3,7 +3,8 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { alertsQuery, pushDevicesQuery } from '$lib/queries';
 	import { alertsSeen, markAlertsSeen } from '$lib/alerts.svelte';
-	import { SETTINGS_SECTIONS } from '$lib/shared/settings-schema';
+	import { groupedBy } from '$lib/shared/grouped-by';
+	import { SETTINGS_PAGES } from '$lib/shared/settings-schema';
 	import { dayName, dayOf } from '$lib/time';
 	import { ui } from '$lib/ui.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -23,8 +24,8 @@
 	 */
 	const alerts = createQuery(alertsQuery);
 	const devices = createQuery(() => ({ ...pushDevicesQuery(), enabled: ui.alertsOpen }));
-	const days = $derived([...Map.groupBy(alerts.data ?? [], (a) => dayOf(a.sentAt))]);
-	const SETTINGS = SETTINGS_SECTIONS.notifications.href;
+	const days = $derived([...groupedBy(alerts.data ?? [], (a) => dayOf(a.sentAt))]);
+	const SETTINGS = SETTINGS_PAGES.notifications.href;
 
 	// Dots mark what was new when you opened the panel; the bell counts from then.
 	let seenBefore = $state(0);

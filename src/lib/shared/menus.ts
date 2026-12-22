@@ -1,5 +1,5 @@
 /**
- * The right-click and "⋯" menu, as a saved list of item ids (Settings → Menus). Ids not in the
+ * The right-click and "⋯" menu, as a saved list of item ids (Settings → Shortcuts). Ids not in the
  * list are hidden. `sep` is a separator. Items that do not apply to an item (the main action
  * when it only opens GitHub) are still left out when the menu opens.
  */
@@ -9,40 +9,28 @@ export const SEP = 'sep';
 export interface MenuItemInfo {
 	id: string;
 	label: string;
-	/** When the item shows, or what it holds. */
 	note?: string;
-	/** "shortcut": a one-click copy of a choice from a submenu. */
-	group: 'main' | 'shortcut';
+	command?: string;
 }
 
 export const MENU_ITEMS: Record<MenuKind, MenuItemInfo[]> = {
 	dash: [
-		{ id: 'peek', label: 'Peek', group: 'main' },
-		{ id: 'page', label: 'Open full page', note: 'Pull requests and issues', group: 'main' },
-		{ id: 'main', label: 'Main action', note: 'Review, Reply, Fix CI…', group: 'main' },
-		{ id: 'github', label: 'Open on GitHub', group: 'main' },
-		{
-			id: 'categories',
-			label: 'Categories',
-			note: 'One submenu for each category group',
-			group: 'main'
-		},
-		{
-			id: 'snooze',
-			label: 'Snooze… / Wake up',
-			note: 'Until new activity, a time, or an event',
-			group: 'main'
-		},
+		{ id: 'peek', label: 'Peek', command: 'list.peek' },
+		{ id: 'page', label: 'Open full page', command: 'list.fullPage' },
+		{ id: 'main', label: 'Main action', note: 'Review, Reply, Fix CI…', command: 'list.open' },
+		{ id: 'github', label: 'Open on GitHub', command: 'list.openGitHub' },
+		{ id: 'categories', label: 'Categories', note: 'One submenu for each category group' },
+		{ id: 'snooze', label: 'Snooze', note: 'Until new activity, a time, or an event' },
 		{
 			id: 'mute',
-			label: 'Mute / Unmute',
+			label: 'Mute',
 			note: 'Out of the list until you unmute it',
-			group: 'main'
+			command: 'dash.mute'
 		},
-		{ id: 'read', label: 'Mark as read / unread', group: 'main' },
-		{ id: 'copy', label: 'Copy link', group: 'main' },
-		{ id: 'select', label: 'Select / Deselect', group: 'main' },
-		{ id: 'selectAll', label: 'Select all', group: 'main' }
+		{ id: 'read', label: 'Mark as read', command: 'dash.read' },
+		{ id: 'copy', label: 'Copy link', command: 'list.copy' },
+		{ id: 'select', label: 'Select', command: 'list.select' },
+		{ id: 'selectAll', label: 'Select all', command: 'list.selectAll' }
 	]
 };
 

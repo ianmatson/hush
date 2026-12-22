@@ -4,6 +4,7 @@
 	import { clearSentDraft, loadDraft, saveDraft } from '$lib/drafts';
 	import { withProgress } from '$lib/progress-toast';
 	import { threadElementId, type ReviewThread } from '$lib/shared/diff';
+	import { counted } from '$lib/shared/text';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -43,7 +44,7 @@
 	const isPending = $derived(thread.comments.some((c) => c.pending));
 	const canToggle = $derived(thread.resolved ? thread.canUnresolve : thread.canResolve);
 	const summary = $derived(
-		`${thread.comments[0]?.author.login ?? 'someone'} · ${thread.totalComments} ${thread.totalComments === 1 ? 'comment' : 'comments'}`
+		`${thread.comments[0]?.author.login ?? 'someone'} · ${counted(thread.totalComments, 'comment')}`
 	);
 
 	const change = (pending: string, done: string, work: () => Promise<unknown>) =>

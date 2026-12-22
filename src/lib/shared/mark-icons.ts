@@ -301,11 +301,8 @@ export function searchIcons(options: MarkIconOption[], query: string): MarkIconO
 }
 
 function curatedFirst(curated: MarkIconOption[], rest: MarkIconOption[]): MarkIconOption[] {
-	const known = new Map(curated.map((o) => [o.id, o.keywords]));
-	return [...curated, ...rest.filter((o) => !known.has(o.id))].map((o) => ({
-		id: o.id,
-		keywords: [known.get(o.id), o.keywords].filter(Boolean).join(' ')
-	}));
+	const known = new Set(curated.map((o) => o.id));
+	return [...curated, ...rest.filter((o) => !known.has(o.id))];
 }
 
 export const allLucideOptions = (ids: string[]) =>

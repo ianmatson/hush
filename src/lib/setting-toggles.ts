@@ -1,5 +1,6 @@
 import type { DashSettings, Settings } from '$lib/shared/types';
 import { PUSH_FACTS, type PushFact } from '$lib/shared/push-facts';
+import { lowerFirstWord } from '$lib/shared/text';
 import { saveSettings, togglePushFact } from '$lib/save-settings';
 
 type BooleanKeys<T> = { [K in keyof T]: T[K] extends boolean ? K : never }[keyof T];
@@ -35,7 +36,7 @@ function dash(key: BooleanKeys<DashSettings>, label: string, keywords: string): 
 function pushFact(f: { id: PushFact; label: string }): SettingToggle {
 	return {
 		key: `pushFacts.${f.id}`,
-		label: `Push: ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}`,
+		label: `Alert when ${lowerFirstWord(f.label)}`,
 		keywords: ['push', 'notifications', 'alerts', ...f.id.split('-')],
 		isOn: (s) => s.pushFacts.includes(f.id),
 		save: (on, message) => togglePushFact(f.id, on, message)
@@ -43,10 +44,10 @@ function pushFact(f: { id: PushFact; label: string }): SettingToggle {
 }
 
 export const SETTING_TOGGLES: SettingToggle[] = [
-	topLevel('smartDecisions', 'Smart decisions', 'jev ai comments categories'),
-	topLevel('pushUrgentNow', 'Push blocking items at once', 'push urgent digest'),
-	topLevel('pushWhileOpen', 'Push while Hush is open', 'push notifications'),
-	dash('hideBots', 'Hide PRs and issues that bots opened', 'bots dependabot renovate apps'),
-	dash('hideOthersDrafts', 'Hide drafts that others opened', 'drafts pull requests'),
+	topLevel('smartDecisions', 'Let Jev decide', 'smart decisions ai comments categories'),
+	topLevel('pushUrgentNow', 'Alert about blockers at once', 'push urgent digest pace'),
+	topLevel('pushWhileOpen', 'Alert also while you use Hush', 'push notifications open'),
+	dash('hideBots', 'Hide what bots open', 'bots dependabot renovate apps'),
+	dash('hideOthersDrafts', 'Hide drafts of others', 'drafts pull requests'),
 	...PUSH_FACTS.map(pushFact)
 ];

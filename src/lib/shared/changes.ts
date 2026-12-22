@@ -1,6 +1,7 @@
 import { ciFailing, ciPassing } from './ci';
 import { requestedByName, sameLogin } from './logins';
 import type { SubjectFacts } from './subject';
+import { counted } from './text';
 import type { Change } from './types';
 
 /**
@@ -34,8 +35,6 @@ export function snapshotOf(s: SubjectFacts, me: string): Snapshot {
 	};
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
 /** What changed from `before` to `now`, most important first. Your own changes do not count. */
 export function changesSince(before: Snapshot, now: SubjectFacts, me: string): Change[] {
 	const after = snapshotOf(now, me);
@@ -59,7 +58,7 @@ export function changesSince(before: Snapshot, now: SubjectFacts, me: string): C
 	if (before.commits > 0 && after.commits > before.commits)
 		out.push({
 			kind: 'commits',
-			text: `+${plural(after.commits - before.commits, 'commit')}`,
+			text: `+${counted(after.commits - before.commits, 'commit')}`,
 			tone: null
 		});
 	if (after.ci !== before.ci && after.ci)
@@ -73,7 +72,7 @@ export function changesSince(before: Snapshot, now: SubjectFacts, me: string): C
 	if (after.comments > before.comments)
 		out.push({
 			kind: 'comments',
-			text: plural(after.comments - before.comments, 'new comment'),
+			text: counted(after.comments - before.comments, 'new comment'),
 			tone: null
 		});
 	// Only the author moves a PR in and out of draft: on your own PR, that was you.

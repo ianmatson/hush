@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fold } from '$lib/motion';
 	import { fileAnchor, type FileTreeNode, type PullFile, type ViewedFiles } from '$lib/shared/diff';
+	import { counted } from '$lib/shared/text';
 	import { TONE_TEXT, type Tone } from '$lib/tones';
 	import { cn } from '$lib/utils';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -100,7 +101,7 @@
 					{#if threads}
 						<span
 							class="flex shrink-0 items-center gap-0.5 text-signal-review tabular-nums"
-							aria-label="{threads} open review {threads === 1 ? 'thread' : 'threads'}"
+							aria-label={counted(threads, 'open review thread')}
 							><MessageSquare class="size-3" />{threads}</span
 						>
 					{/if}

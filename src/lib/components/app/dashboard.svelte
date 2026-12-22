@@ -26,8 +26,9 @@
 	import { toast } from 'svelte-sonner';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
+	import { attempt } from '$lib/attempt';
 	import { itemsQuery, keys, queryClient } from '$lib/queries';
-	import { applySettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { Selection } from '$lib/selection.svelte';
 	import { listKeyboardTarget } from '$lib/list-keyboard-target';
@@ -517,14 +518,11 @@
 
 	async function refresh() {
 		refreshing = true;
-		try {
+		await attempt(async () => {
 			await api.sync();
 			await queryClient.invalidateQueries({ queryKey: keys.items });
-		} catch (err) {
-			toast.error((err as Error).message);
-		} finally {
-			refreshing = false;
-		}
+		});
+		refreshing = false;
 	}
 
 	// (After the effect above, which resets the cursor when the page opens.)
@@ -564,15 +562,10 @@
 	const setSort = (sort: ViewSort) => updateView({ sort });
 	const setKeepClosed = (on: boolean) => updateView({ keepClosed: on ? undefined : false });
 
-	async function updateView(patch: Partial<ItemView>) {
-		const settings = me.data?.settings;
-		if (!settings) return;
-		const views = settings.views.map((v) => (v.id === view.id ? { ...v, ...patch } : v));
-		try {
-			await applySettings({ views });
-		} catch (err) {
-			toast.error((err as Error).message);
-		}
+	function updateView(patch: Partial<ItemView>) {
+		const views = me.data?.settings.views;
+		if (views)
+			void saveSettings({ views: views.map((v) => (v.id === view.id ? { ...v, ...patch } : v)) });
 	}
 
 	function pinCategory(ids: string[], categoryPin: CategoryPin) {
@@ -679,7 +672,7 @@
 		const snoozed = peek.target ? !!action.item?.dismissed : showSnoozed;
 		const views = me.data?.settings.views ?? [];
 		const options = showingOptions(view);
-		// Each command's keys: shared/keymap.ts (and Settings → Keyboard shortcuts).
+		// Each command's keys: shared/keymap.ts (and Settings → Shortcuts).
 		const run: Record<string, () => void> = {
 			'list.next': () => move(1),
 			'list.prev': () => move(-1),
@@ -731,7 +724,7 @@
 	}
 
 	// Menus and ⌘K commands (see dash-actions.ts) read the dashboard through this context.
-	// Swipe actions on touch screens (Settings → General → Swipe actions; shared/swipe.ts).
+	// Swipe actions on touch screens (Settings → Shortcuts; shared/swipe.ts).
 	function swipeSide(side: 'left' | 'right', i: DashItem): SwipeSide | null {
 		switch (me.data?.settings.swipe.dash[side] ?? 'none') {
 			case 'snooze':
@@ -891,7 +884,7 @@
 			<Notice title={help.title} class="mx-3 mb-3">
 				{help.body}
 				{#snippet actions()}
-					<Button size="xs" variant="outline" href="/settings/general#token"
+					<Button size="xs" variant="outline" href="/settings/account#token"
 						>GitHub access settings</Button
 					>
 					<Button size="xs" variant="ghost" onclick={() => dismissNote(help.title)}

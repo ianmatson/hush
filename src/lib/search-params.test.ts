@@ -33,7 +33,7 @@ describe('takeSearchParams', () => {
 	});
 
 	it('leaves the address alone when none of the params is there', () => {
-		vi.stubGlobal('location', { href: 'https://app.test/settings/general' });
+		vi.stubGlobal('location', { href: 'https://app.test/settings/account' });
 		expect(takeSearchParams('token_error')).toEqual({ token_error: null });
 		vi.runAllTimers();
 		expect(navigation.replaceState).not.toHaveBeenCalled();

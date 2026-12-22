@@ -14,16 +14,26 @@ export interface PushLimit {
 	minutes: number;
 }
 
-export const PUSH_REPEAT_OPTIONS: { id: PushRepeat; label: string }[] = [
-	{ id: 'once', label: 'Once, until you open Hush' },
-	{ id: 'reason', label: 'Again when the reason changes' },
-	{ id: 'every', label: 'Each update' }
+interface PolicyOption<Id> {
+	id: Id;
+	label: string;
+	description: string;
+}
+
+export const PUSH_REPEAT_OPTIONS: PolicyOption<PushRepeat>[] = [
+	{ id: 'once', label: 'Once', description: 'It alerts you again after you open Hush.' },
+	{
+		id: 'reason',
+		label: 'Per reason',
+		description: 'It alerts you again when the reason changes.'
+	},
+	{ id: 'every', label: 'Each time', description: 'It alerts you at each update.' }
 ];
 
-export const CLEAR_NOTIFICATIONS_OPTIONS: { id: ClearNotifications; label: string }[] = [
-	{ id: 'open', label: 'All, when Hush opens' },
-	{ id: 'item', label: 'Each one, when you open its item' },
-	{ id: 'never', label: 'Never' }
+export const CLEAR_NOTIFICATIONS_OPTIONS: PolicyOption<ClearNotifications>[] = [
+	{ id: 'open', label: 'All at once', description: 'Your devices clear when you open Hush.' },
+	{ id: 'item', label: 'One by one', description: 'Each alert clears when you open its item.' },
+	{ id: 'never', label: 'Never', description: 'They stay on your devices until you clear them.' }
 ];
 
 export const DIGEST_MINUTES = { min: 5, max: 240 } as const;

@@ -28,31 +28,47 @@ import type { Settings } from './types';
 
 /**
  * Every setting, for the settings.json editor and the docs: one entry per key (and per key of
- * the `dash` and `menus` groups). `page` is where the UI shows it; null means JSON only.
+ * the `dash` and `menus` groups). `page` is where the UI shows it.
  */
-export type SettingsPage = 'views' | 'categories' | 'notifications' | 'general' | 'keys' | 'apps';
+export type SettingsPageId =
+	'appearance' | 'views' | 'categories' | 'notifications' | 'shortcuts' | 'account' | 'json';
 
-export interface SettingsSection {
+export interface SettingsPage {
 	label: string;
 	href: string;
+	description: string;
 	keywords: string[];
-	needsKeyboard?: boolean;
+	parent?: SettingsPageId;
 }
 
-export const SETTINGS_SECTIONS: Record<SettingsPage, SettingsSection> = {
-	general: {
-		label: 'General',
-		href: '/settings/general',
-		keywords: ['appearance', 'menus', 'account', 'export', 'import']
+export const SETTINGS_PAGES: Record<SettingsPageId, SettingsPage> = {
+	appearance: {
+		label: 'Appearance',
+		href: '/settings/appearance',
+		description: 'The theme, the lists, and the browser tab.',
+		keywords: [
+			'theme',
+			'dark',
+			'light',
+			'mode',
+			'rows',
+			'table',
+			'cards',
+			'columns',
+			'tab',
+			'badge'
+		]
 	},
 	views: {
 		label: 'Views',
 		href: '/settings/views',
-		keywords: ['views', 'searches', 'sources', 'tracked', 'teams', 'dashboards']
+		description: 'Your tabs, and the searches behind them.',
+		keywords: ['views', 'searches', 'sources', 'tracked', 'teams', 'dashboards', 'filters', 'start']
 	},
 	categories: {
 		label: 'Categories',
 		href: '/settings/categories',
+		description: 'Your own ways to sort pull requests and issues.',
 		keywords: [
 			'categories',
 			'groups',
@@ -68,24 +84,46 @@ export const SETTINGS_SECTIONS: Record<SettingsPage, SettingsSection> = {
 	notifications: {
 		label: 'Notifications',
 		href: '/settings/notifications',
-		keywords: ['push', 'quiet']
+		description: 'What Hush tells you, where, and how often.',
+		keywords: ['push', 'quiet', 'slack', 'devices', 'digest', 'alerts']
 	},
-	apps: {
-		label: 'Authorized apps',
-		href: '/settings/apps',
-		keywords: ['apps', 'mcp', 'assistant', 'consent', 'access', 'revoke']
+	shortcuts: {
+		label: 'Shortcuts',
+		href: '/settings/shortcuts',
+		description: 'The menu, the swipes, and the keys.',
+		keywords: ['keyboard', 'keybindings', 'hotkeys', 'keys', 'menus', 'swipe', 'right-click']
 	},
-	keys: {
-		label: 'Keyboard shortcuts',
-		href: '/settings/keys',
-		keywords: ['keyboard', 'shortcuts', 'keybindings', 'hotkeys', 'keys'],
-		needsKeyboard: true
+	account: {
+		label: 'Account',
+		href: '/settings/account',
+		description: 'Your GitHub access, browsers, apps, and data.',
+		keywords: [
+			'token',
+			'orgs',
+			'webhooks',
+			'sessions',
+			'apps',
+			'mcp',
+			'assistant',
+			'revoke',
+			'export',
+			'import',
+			'delete',
+			'sign out'
+		]
+	},
+	json: {
+		label: 'settings.json',
+		href: '/settings/json',
+		description: 'Every setting that you changed, as text.',
+		keywords: ['json', 'settings.json', 'file', 'editor', 'config', 'raw'],
+		parent: 'account'
 	}
 };
 
 export interface SettingInfo {
 	key: string;
-	page: SettingsPage | null;
+	page: SettingsPageId;
 	description: string;
 }
 
@@ -168,7 +206,7 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	},
 	{
 		key: 'dash.staleDays',
-		page: null,
+		page: 'json',
 		description: 'An item whose turn is older than this many days is marked stale (1 to 60).'
 	},
 	{
@@ -184,47 +222,47 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	},
 	{
 		key: 'menus.dash',
-		page: 'general',
+		page: 'shortcuts',
 		description:
 			'The right-click and “⋯” menu of PRs and issues: item ids in order; "sep" is a line.'
 	},
 	{
 		key: 'swipe.dash',
-		page: 'general',
+		page: 'shortcuts',
 		description: 'On touch screens: what a swipe on a PR or issue does, { "left": …, "right": … }.'
 	},
 	{
 		key: 'rows.pr',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'Parts to hide on pull request rows, such as ["threads", "labels"]. Parts: time, author, external, comments, size, stack, ci, review, threads, conflicts, draft, changes, categories, categoryNames, labels.'
 	},
 	{
 		key: 'rows.issue',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'Parts to hide on issue rows. Parts: time, author, external, comments, changes, categories, categoryNames, labels.'
 	},
 	{
 		key: 'rowLayout',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'How lists show each PR and issue: "cards" (several lines, with badges) or "table" (one line, in columns).'
 	},
 	{
 		key: 'openItems',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'What a click on a PR or issue in a list opens: "peek" (a panel next to the list) or "page" (a full page). Space always opens the peek, and F the full page.'
 	},
 	{
 		key: 'tableColumns',
-		page: 'general',
+		page: 'appearance',
 		description: `The columns of the table layout, such as ["reason", "time"]. Columns: ${TABLE_COLUMNS.map((c) => c.id).join(', ')}.`
 	},
 	{
 		key: 'keys',
-		page: 'keys',
+		page: 'shortcuts',
 		description:
 			'Keyboard shortcuts you changed: { "command id": ["key", …] }, for example { "dash.snooze": ["d"] }. [] turns a shortcut off. Keys: "j", "Shift+j", "Mod+k" (⌘ or Ctrl), "Enter", "Space", "?".'
 	}

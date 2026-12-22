@@ -2,7 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { meQuery } from '$lib/queries';
 	import { toast } from 'svelte-sonner';
-	import { applySettings, saveSettings } from '$lib/save-settings';
+	import { saveSettings } from '$lib/save-settings';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { FAST_MS, rise } from '$lib/motion';
 	import { ui } from '$lib/ui.svelte';
@@ -23,14 +23,9 @@
 
 	async function useTable() {
 		dismissNote(TABLE_LAYOUT_OFFER);
-		try {
-			await applySettings({ rowLayout: 'table' });
-		} catch (err) {
-			toast.error((err as Error).message);
-			return;
-		}
+		if (!(await saveSettings({ rowLayout: 'table' }))) return;
 		toast.success('Table layout on', {
-			description: 'Change it at any time in Settings → General.',
+			description: 'Change it at any time in Settings → Appearance.',
 			duration: UNDO_TOAST_MS,
 			...undoable(() => saveSettings({ rowLayout: 'cards' }, 'Back to cards'))
 		});

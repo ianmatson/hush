@@ -1,7 +1,7 @@
 /**
  * Every keyboard shortcut in Hush, in one table. Handlers ask "which command is this key?"
- * (commandFor in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Keyboard
- * shortcuts read the keys from here. Your changes are the `keys` setting: for each command id,
+ * (commandFor in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Shortcuts
+ * read the keys from here. Your changes are the `keys` setting: for each command id,
  * the keys that replace its defaults ([] turns it off).
  *
  * How a key is written: letters are lower case, with Shift as a modifier ("Shift+j", not "J").

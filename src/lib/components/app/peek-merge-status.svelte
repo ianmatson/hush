@@ -6,6 +6,7 @@
 	import { ciWord } from '$lib/shared/ci';
 	import { profileUrl, teamUrl } from '$lib/shared/github-links';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
+	import { counted } from '$lib/shared/text';
 	import type { CheckState, PeekDTO } from '$lib/shared/types';
 	import { TONE_TEXT, type Tone } from '$lib/tones';
 	import { cn } from '$lib/utils';
@@ -58,8 +59,6 @@
 		CHANGES_REQUESTED: { icon: CircleX, tone: 'bad', title: 'Changes requested' },
 		REVIEW_REQUIRED: { icon: CircleDot, tone: 'warn', title: 'Review required' }
 	};
-
-	const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 	const isOpen = $derived(p.state === 'open');
 	const filesPath = $derived(`${itemPagePath(p.repo, p.number, 'pr')}/${FILES_TAB}`);

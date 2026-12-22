@@ -2,6 +2,7 @@ import { cyrb53, type DecisionChoice } from './decisions';
 import { CATEGORY_SEPARATOR, queryError } from './query';
 import { parseMarkIcon } from './mark-icons';
 import { ruleFactsOf } from './subject';
+import { MAX_NAME_CHARS } from './text';
 import type {
 	CategoryGroup,
 	DashItem,
@@ -15,7 +16,6 @@ import type {
 export const MAX_CATEGORY_GROUPS = 10;
 export const MAX_CATEGORIES = 20;
 export const MAX_DESCRIPTION_CHARS = 200;
-export const MAX_MARK_NAME_CHARS = 40;
 const MIN_JEV_OPTIONS = 2;
 
 export const MARK_COLORS: MarkColor[] = [
@@ -217,14 +217,14 @@ export const markQueries = (settings: Pick<Settings, 'categoryGroups'>) =>
 const ID_PATTERN = /^[a-z0-9-]{1,40}$/;
 
 const validName = (name: unknown) =>
-	typeof name === 'string' && !!name.trim() && name.length <= MAX_MARK_NAME_CHARS;
+	typeof name === 'string' && !!name.trim() && name.length <= MAX_NAME_CHARS;
 
 function validateCategory(c: Partial<ItemCategory> | null, ids: Set<string>): string | null {
 	if (typeof c?.id !== 'string' || !ID_PATTERN.test(c.id)) return 'Each category needs a short id.';
 	if (ids.has(c.id)) return `Two categories use the id "${c.id}".`;
 	ids.add(c.id);
 	if (!validName(c.name))
-		return `Each category needs a name (${MAX_MARK_NAME_CHARS} characters or fewer).`;
+		return `Each category needs a name (${MAX_NAME_CHARS} characters or fewer).`;
 	if (!MARK_COLORS.includes(c.color as MarkColor)) return `"${c.name}": unknown color.`;
 	if (typeof c.rule !== 'string') return `"${c.name}": the rule must be text.`;
 	const err = c.rule.trim() ? queryError(c.rule) : null;
@@ -246,7 +246,7 @@ function validateGroup(
 	if (groupIds.has(g.id)) return `Two category groups use the id "${g.id}".`;
 	groupIds.add(g.id);
 	if (!validName(g.name))
-		return `Each category group needs a name (${MAX_MARK_NAME_CHARS} characters or fewer).`;
+		return `Each category group needs a name (${MAX_NAME_CHARS} characters or fewer).`;
 	if (!Array.isArray(g.categories)) return `"${g.name}": categories must be a list.`;
 	if (g.categories.length > MAX_CATEGORIES)
 		return `"${g.name}": up to ${MAX_CATEGORIES} categories are allowed.`;
