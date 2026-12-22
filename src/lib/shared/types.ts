@@ -468,6 +468,11 @@ export interface PeekTimelinePage {
 	before: string | null;
 }
 
+export type AlertItem = Pick<
+	TurnedItem,
+	'repo' | 'number' | 'kind' | 'title' | 'author' | 'authorAvatar'
+>;
+
 /** One alert from the history (the bell). */
 export interface AlertDTO {
 	id: string;
@@ -476,7 +481,7 @@ export interface AlertDTO {
 	body: string;
 	/** Where the alert went (the main action). */
 	url: string;
-	item: { repo: string; number: number; kind: DashKind } | null;
+	item: AlertItem | null;
 }
 
 export interface PeekDTO {

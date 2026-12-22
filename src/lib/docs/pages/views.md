@@ -57,7 +57,7 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 - At the top, when a view finds both types, a menu has **Pull requests** and **Issues**, with a count each: check one or both. A new view shows both. {{key:dash.kind}} changes it. This browser remembers the choice for each view.
 - The list puts the items into sections, by the view's Group by. See [Pull requests and issues](/docs/pull-requests-and-issues#group-by).
 - The pencil button next to the switch opens the view in **Settings → Views**.
-- A view has no filter box. To find an item, press {{key:palette}} or {{key:list.search}} to search.
+- A view has no filter box. To find an item, press {{key:palette}} to search.
 - The number on a tab counts the unread items in the view that are not snoozed, muted, or in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). See [Unread](/docs/pull-requests-and-issues#unread).
 - {{key:dash.view.1}} to {{key:dash.view.9}} open your first nine views.
 - On a narrow window, views that do not fit go in **More**. On a phone, the top bar is one menu.

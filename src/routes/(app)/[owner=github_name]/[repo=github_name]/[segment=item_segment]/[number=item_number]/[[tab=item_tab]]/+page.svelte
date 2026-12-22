@@ -4,28 +4,28 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { commandFor, ignoreKey, keysOf } from '$lib/keys.svelte';
+	import { commandFor, ignoreKey } from '$lib/keys.svelte';
 	import { itemsQuery, meQuery, peekQuery, reviewThreadsQuery } from '$lib/queries';
 	import { setAttachTarget } from '$lib/attachments.svelte';
 	import { setCommentSubject } from '$lib/comment-suggest.svelte';
 	import { canAttach } from '$lib/shared/attachments';
-	import { noteOpened } from '$lib/recheck';
+	import { noteOpened, openOnGitHub } from '$lib/recheck';
 	import { clearNotificationsFor } from '$lib/notification-clear';
-	import { itemCommands, type ItemActionContext } from '$lib/dash-actions';
+	import { pageCommands, type ItemContext } from '$lib/item-commands';
 	import { compose, focusComposer } from '$lib/gh-act.svelte';
 	import {
 		UNTIL_NEW_ACTIVITY,
 		copyLinks,
 		markItemsSeen,
+		pinItems,
 		setItemsRead,
 		snoozeItems,
 		toggleMuteItems,
 		unsnoozeItems
 	} from '$lib/item-actions';
 	import { palette } from '$lib/palette.svelte';
+	import { PAGE_SCOPES } from '$lib/shared/keymap';
 	import { START_PAGE_KEY, startPath } from '$lib/start-page';
-	import { shortcutsFor, shortcutsOf, type Shortcut } from '$lib/shortcuts';
-	import type { KeyScope } from '$lib/shared/keymap';
 	import type { DashItem } from '$lib/shared/types';
 	import {
 		FILES_TAB,
@@ -36,6 +36,7 @@
 	} from '$lib/shared/item-page';
 	import { subjectKey } from '$lib/shared/subject';
 	import { findStacks, stackByMember, type StackMember } from '$lib/shared/stacks';
+	import { untilTomorrow } from '$lib/snooze-menu';
 	import { cn } from '$lib/utils';
 	import { SlidingPill } from '$lib/components/ui/sliding-pill';
 	import Dock from '$lib/components/app/dock.svelte';
@@ -45,7 +46,6 @@
 	import PeekBody from '$lib/components/app/peek-body.svelte';
 	import PullFiles from '$lib/components/app/pull-files.svelte';
 	import ScrollToBottom from '$lib/components/app/scroll-to-bottom.svelte';
-	import ShortcutsDialog from '$lib/components/app/shortcuts-dialog.svelte';
 	import SnoozeButton from '$lib/components/app/snooze-button.svelte';
 	import StackStrip from '$lib/components/app/stack-strip.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -53,7 +53,6 @@
 	import Link from '@lucide/svelte/icons/link';
 
 	const SEEN_AFTER_MS = 1500;
-	const PAGE_KEY_SCOPES: KeyScope[] = ['list', 'item', 'page'];
 
 	const repo = $derived(`${page.params.owner}/${page.params.repo}`);
 	const number = $derived(Number(page.params.number));
@@ -85,7 +84,6 @@
 	const stack = $derived(
 		stackByMember(findStacks(items.data?.rows.filter((i) => i.kind === 'pr') ?? [])).get(itemKey)
 	);
-	let helpOpen = $state(false);
 	let pageContent = $state<HTMLElement | null>(null);
 
 	function showTab(files: boolean) {
@@ -186,23 +184,22 @@
 		return setItemsRead(ids, read);
 	}
 
-	const itemActions: ItemActionContext = {
+	const itemActions: ItemContext = {
 		byId: (id) => (id === dashItem?.id ? dashItem : undefined),
+		openGitHub: () => openOnGitHub(githubUrl),
+		copyLinks: () => copyLinks([githubUrl]),
 		snooze: snoozeItems,
 		unsnooze: unsnoozeItems,
 		toggleMute: toggleMuteItems,
 		setRead: setReadHere,
-		copyLinks: () => copyLinks([githubUrl])
+		get categoryGroups() {
+			return me.data?.settings.categoryGroups ?? [];
+		},
+		pinCategory: (ids, pin) => pinItems(ids, pin, itemActions.categoryGroups)
 	};
 
 	$effect(() =>
-		palette.register(() =>
-			itemCommands(itemActions, [itemKey], {
-				snoozed: !!dashItem?.dismissed,
-				detail: `${repo}#${number}`,
-				keyScopes: PAGE_KEY_SCOPES
-			})
-		)
+		palette.register(() => [{ heading: itemTitle, commands: pageCommands(itemActions, itemKey) }])
 	);
 
 	function ifInYourViews(act: (item: DashItem) => unknown) {
@@ -215,32 +212,23 @@
 		};
 	}
 
-	const helpShortcuts = $derived<Shortcut[]>([
-		...shortcutsFor(['global']),
-		[[...keysOf('list.escape'), ...keysOf('list.fullPage')].join(' / '), 'Back'],
-		...shortcutsOf(['list.openGitHub', 'list.search', 'list.help']),
-		...shortcutsFor(kind === 'pr' ? ['item', 'peek', 'page'] : ['item', 'peek'])
-	]);
-
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e)) return;
-		const cmd = commandFor(e, PAGE_KEY_SCOPES);
+		const cmd = commandFor(e, PAGE_SCOPES);
 		const run: Record<string, () => void> = {
 			'page.conversation': () => showTab(false),
 			'page.files': () => showTab(true),
 			'list.escape': back,
 			'list.fullPage': back,
-			'list.openGitHub': () => {
-				window.open(githubUrl, '_blank', 'noopener');
-				noteOpened(githubUrl);
-			},
-			'list.search': () => (palette.open = true),
-			'list.help': () => (helpOpen = true),
+			'list.openGitHub': () => itemActions.openGitHub(itemKey),
 			'list.copy': () => itemActions.copyLinks([itemKey]),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
 			'dash.snooze': ifInYourViews((i) =>
 				i.dismissed ? itemActions.unsnooze([i.id]) : itemActions.snooze([i.id], UNTIL_NEW_ACTIVITY)
+			),
+			'dash.snoozeTomorrow': ifInYourViews(
+				(i) => !i.dismissed && itemActions.snooze([i.id], untilTomorrow().choice)
 			),
 			'dash.mute': ifInYourViews((i) => itemActions.toggleMute([i.id])),
 			'dash.read': ifInYourViews((i) => itemActions.setRead([i.id], !!i.unread))
@@ -317,7 +305,7 @@
 </div>
 
 <Dock label="Page">
-	<IconButton icon={ArrowLeft} label="Back" keys={keysOf('list.escape')[0]} onclick={back} />
+	<IconButton icon={ArrowLeft} label="Back" command="list.escape" onclick={back} />
 	<hr />
 	{#if kind === 'pr'}
 		<nav aria-label="Pull request" class="relative isolate flex items-center gap-0.5">
@@ -345,14 +333,14 @@
 		<IconButton
 			icon={Link}
 			label="Copy link"
-			keys={keysOf('list.copy')[0]}
+			command="list.copy"
 			class="max-sm:hidden"
 			onclick={() => copyLinks([githubUrl])}
 		/>
 		<IconButton
 			icon={ExternalLink}
 			label="Open on GitHub"
-			keys={keysOf('list.openGitHub')[0]}
+			command="list.openGitHub"
 			href={githubUrl}
 			target="_blank"
 			rel="noreferrer"
@@ -366,5 +354,3 @@
 		{/key}
 	{/if}
 </Dock>
-
-<ShortcutsDialog bind:open={helpOpen} shortcuts={helpShortcuts} />

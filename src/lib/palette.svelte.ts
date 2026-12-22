@@ -1,30 +1,32 @@
-import { untrack, type Component } from 'svelte';
+import { untrack } from 'svelte';
+import type { MenuAction } from '$lib/menu';
 import type { DashKind } from '$lib/shared/types';
+import type { Tone } from '$lib/tones';
 
-export interface PaletteCommand {
-	/** Stable id, used for "Recent". */
-	id: string;
-	label: string;
-	/** Shown after the label, muted (e.g. the thread an action applies to). */
-	detail?: string;
-	icon?: Component;
-	shortcut?: string;
+export interface PaletteCommand extends MenuAction {
 	keywords?: string[];
-	run: () => void;
+	tone?: Tone;
+	url?: string;
+	whenSearched?: boolean;
+}
+
+export interface PaletteGroup {
+	heading: string;
+	commands: PaletteCommand[];
 }
 
 /** Where a palette item lives, so the page can open it in the peek after navigation. */
-export type PeekRequest = { id: string; page: 'view'; view: string; kind: DashKind };
+type PeekRequest = { id: string; view: string; kind: DashKind };
 
 const RECENT_KEY = 'hush:palette-recent';
-const RECENT_MAX = 6;
+const RECENT_MAX = 4;
 
 class Palette {
 	open = $state(false);
 	/** Set by the palette; the page that shows the item opens it in the peek and clears this. */
 	peekRequest = $state<PeekRequest | null>(null);
 	/** Actions from the current page (on the cursor row or the selection). */
-	#sources = $state.raw<(() => PaletteCommand[])[]>([]);
+	#sources = $state.raw<(() => PaletteGroup[])[]>([]);
 	recent = $state<string[]>([]);
 
 	constructor() {
@@ -37,15 +39,22 @@ class Palette {
 	}
 
 	/** Call in an $effect: `$effect(() => palette.register(() => [...]))`. Returns the cleanup. */
-	register(source: () => PaletteCommand[]) {
+	register(source: () => PaletteGroup[]) {
 		// Untracked: the caller's $effect must not depend on the list it changes.
 		untrack(() => (this.#sources = [...this.#sources, source]));
 		return () => untrack(() => (this.#sources = this.#sources.filter((s) => s !== source)));
 	}
 
 	/** Read inside a reactive context: sources read page state when called. */
-	get pageCommands(): PaletteCommand[] {
-		return this.#sources.flatMap((s) => s());
+	get pageGroups(): PaletteGroup[] {
+		const byHeading = Map.groupBy(
+			this.#sources.flatMap((source) => source()),
+			(group) => group.heading
+		);
+		return [...byHeading].map(([heading, same]) => ({
+			heading,
+			commands: same.flatMap((group) => group.commands)
+		}));
 	}
 
 	remember(id: string) {

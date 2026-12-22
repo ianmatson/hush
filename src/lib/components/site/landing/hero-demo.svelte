@@ -4,7 +4,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { cx } from './demo-ui';
 	import { demoKey } from './demo-keys';
-	import { bindings, chordOf, commandIn, type KeyScope } from '$lib/shared/keymap';
+	import { bindings, chordOf, commandIn, VIEW_SCOPES } from '$lib/shared/keymap';
 	import Search from '@lucide/svelte/icons/search';
 	import Bell from '@lucide/svelte/icons/bell';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -43,7 +43,6 @@
 	const GROUP_BY_TOUR: DemoGroupBy[] = ['role', 'status', 'custom'];
 	const ALERT_ITEM = 'p-20508';
 	const DEMO_BINDINGS = bindings();
-	const DEMO_KEY_SCOPES: KeyScope[] = ['list', 'item', 'dash'];
 	const KINDS: { id: Kind; label: string }[] = [
 		{ id: 'pulls', label: 'Pull requests' },
 		{ id: 'issues', label: 'Issues' }
@@ -269,7 +268,7 @@
 		if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
 		if ((e.target as HTMLElement).closest('textarea, input')) return;
 		const chord = chordOf(e);
-		const command = chord && commandIn(DEMO_BINDINGS, chord, DEMO_KEY_SCOPES);
+		const command = chord && commandIn(DEMO_BINDINGS, chord, VIEW_SCOPES);
 		if (command === 'list.next') moveCursor(1);
 		else if (command === 'list.prev') moveCursor(-1);
 		else if (command === 'dash.snooze' && current) snooze(current);

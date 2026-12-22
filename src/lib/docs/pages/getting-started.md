@@ -41,9 +41,9 @@ On iPhone and iPad, first add Hush to your Home Screen (Share → Add to Home Sc
 
 ## 5. Learn a few keys
 
-{{ref:keys list.next list.prev list.peek list.open dash.snooze dash.read palette list.help}}
+{{ref:keys list.next list.prev list.peek list.open dash.snooze dash.read palette help}}
 
-You can change every key. See [Keybinds](/docs/keybinds).
+You can change every key. See [Keyboard shortcuts](/docs/keybinds).
 
 ## 6. Make it yours
 

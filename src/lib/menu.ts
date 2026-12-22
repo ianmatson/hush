@@ -2,23 +2,29 @@ import type { Component } from 'svelte';
 import type { MarkColor } from '$lib/shared/types';
 import { SEP, tidySeparators } from '$lib/shared/menus';
 
+export interface MenuAction {
+	key: string;
+	label: string;
+	icon?: Component;
+	mark?: { color: MarkColor; icon?: string };
+	detail?: string;
+	command?: string;
+	checked?: boolean;
+	run: () => void;
+}
+
 /** One entry of a built menu (see AppMenu). Pages build these from Settings → Menus. */
 export type MenuEntry =
+	| ({ type: 'item'; note?: string; disabled?: boolean } & MenuAction)
+	| { type: 'sep'; key: string }
 	| {
-			type: 'item';
+			type: 'sub';
 			key: string;
 			label: string;
 			icon?: Component;
-			detail?: string;
-			note?: string;
-			shortcut?: string;
-			disabled?: boolean;
-			checked?: boolean;
-			mark?: { color: MarkColor; icon?: string };
-			run: () => void;
-	  }
-	| { type: 'sep'; key: string }
-	| { type: 'sub'; key: string; label: string; icon?: Component; items: MenuEntry[] };
+			items: MenuEntry[];
+			sentence?: boolean;
+	  };
 
 export const joinGroups = (groups: MenuEntry[][]): MenuEntry[] =>
 	groups

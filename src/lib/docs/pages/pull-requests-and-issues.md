@@ -166,7 +166,7 @@ An item opened by someone who is not a member or collaborator of the repository 
 
 ## Find an item
 
-A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}} or {{key:list.search}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
+A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
 
 ## Actions
 

@@ -32,17 +32,17 @@ export const stateTone = (i: StateFacts): Tone =>
 export const reasonTone = (i: StateFacts & Pick<DashItem, 'turn'>): Tone =>
 	i.state === 'open' ? TURN_TONE[i.turn] : stateTone(i);
 
-export function stateIcon(i: StateFacts): Component {
-	const s = shownStateOf(i);
-	if (i.kind === 'issue') return s === 'closed' ? CircleCheck : CircleDot;
-	return s === 'merged'
-		? GitMerge
-		: s === 'closed'
-			? GitPullRequestClosed
-			: s === 'draft'
-				? GitPullRequestDraft
-				: GitPullRequest;
-}
+const PR_ICON: Record<ShownState, Component> = {
+	open: GitPullRequest,
+	draft: GitPullRequestDraft,
+	merged: GitMerge,
+	closed: GitPullRequestClosed
+};
+
+export const iconOfState = (kind: DashKind, state: ShownState): Component =>
+	kind === 'pr' ? PR_ICON[state] : state === 'closed' ? CircleCheck : CircleDot;
+
+export const stateIcon = (i: StateFacts): Component => iconOfState(i.kind, shownStateOf(i));
 
 const LIGHT_LABEL_LUMA = 0.6;
 

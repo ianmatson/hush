@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { keysOf } from '$lib/keys.svelte';
 	import type { MenuEntry } from '$lib/menu';
 	import MarkIcon from './marks/mark-icon.svelte';
 	import { phoneWidth } from '$lib/viewport';
@@ -43,7 +44,8 @@
 				{#if e.detail}<span class="ml-auto pl-4 text-xs text-muted-foreground tabular-nums"
 						>{e.detail}</span
 					>
-				{:else if e.shortcut}<M.Shortcut class="pointer-coarse:hidden">{e.shortcut}</M.Shortcut
+				{:else if e.command}<M.Shortcut class="pointer-coarse:hidden"
+						>{keysOf(e.command)[0]}</M.Shortcut
 					>{/if}
 			</M.Item>
 		{:else if e.type === 'sub' && phoneWidth.current}

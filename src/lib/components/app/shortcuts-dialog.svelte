@@ -1,24 +1,55 @@
 <script lang="ts">
 	import * as Dialog from '$lib/components/ui/dialog';
-	import { Kbd } from '$lib/components/ui/kbd';
-	import type { Shortcut } from '$lib/shortcuts';
+	import { SETTINGS_SECTIONS } from '$lib/shared/settings-schema';
+	import { commandFor } from '$lib/keys.svelte';
+	import { shortcutGroups } from '$lib/shortcuts';
+	import { ui } from '$lib/ui.svelte';
+	import Keys from './keys.svelte';
 
-	/** The "?" dialog: a page's keyboard shortcuts. */
-	let { open = $bindable(false), shortcuts }: { open?: boolean; shortcuts: Shortcut[] } = $props();
+	let scroller = $state<HTMLElement | null>(null);
+	const close = () => (ui.shortcutsOpen = false);
 </script>
 
-<Dialog.Root bind:open>
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] sm:max-w-sm">
+<Dialog.Root bind:open={ui.shortcutsOpen}>
+	<Dialog.Content
+		class="max-h-[calc(100dvh-2rem)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] sm:max-w-2xl lg:max-w-5xl"
+		onOpenAutoFocus={(e) => {
+			e.preventDefault();
+			scroller?.focus();
+		}}
+		onkeydown={(e) => commandFor(e, ['global']) === 'help' && close()}
+	>
 		<Dialog.Header>
 			<Dialog.Title>Keyboard shortcuts</Dialog.Title>
+			<Dialog.Description>
+				Change any key in <a class="text-link" href={SETTINGS_SECTIONS.keys.href} onclick={close}
+					>Settings</a
+				>.
+			</Dialog.Description>
 		</Dialog.Header>
-		<dl
-			class="-mr-4 grid min-h-0 grid-cols-[auto_1fr] gap-x-4 gap-y-2 overflow-y-auto pr-4 text-sm"
+		<div
+			bind:this={scroller}
+			tabindex="-1"
+			class="-mx-5 -mb-5 gap-10 overflow-y-auto overscroll-contain px-5 pb-1 outline-none sm:columns-2 lg:columns-3"
 		>
-			{#each shortcuts as [k, d] (k)}
-				<dt><Kbd>{k}</Kbd></dt>
-				<dd class="text-muted-foreground">{d}</dd>
+			{#each shortcutGroups() as group (group.heading)}
+				<section class="mb-5 break-inside-avoid" aria-label={group.heading}>
+					<h3 class="mb-1 text-2xs font-medium text-muted-foreground">{group.heading}</h3>
+					<dl>
+						{#each group.shortcuts as { label, keys } (label)}
+							<div class="flex min-h-7 items-center gap-4 text-ui">
+								<dt class="min-w-0 flex-1">{label}</dt>
+								<dd class="flex items-center gap-1.5">
+									{#each keys as chord, k (chord)}
+										{#if k}<span class="text-xs text-muted-foreground/60">or</span>{/if}
+										<Keys text={chord} />
+									{/each}
+								</dd>
+							</div>
+						{/each}
+					</dl>
+				</section>
 			{/each}
-		</dl>
+		</div>
 	</Dialog.Content>
 </Dialog.Root>

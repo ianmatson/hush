@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { keysOf } from '$lib/keys.svelte';
 	import type { DashItem } from '$lib/shared/types';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
@@ -37,7 +36,7 @@
 </script>
 
 {#snippet action(label: string, command: string, Icon: Component, act: Act)}
-	<Tip text={label} keys={keysOf(command)[0]}>
+	<Tip text={label} {command}>
 		{#snippet children(props)}
 			<Button
 				{...props}
@@ -66,7 +65,7 @@
 	{@render action(i.muted ? 'Unmute' : 'Mute', 'dash.mute', i.muted ? Bell : BellOff, onmute)}
 	{@render action('Copy link', 'list.copy', Link, oncopy)}
 	{#if onopen}
-		<Tip text="{i.actionLabel} on GitHub" keys={keysOf('list.open')[0]}>
+		<Tip text="{i.actionLabel} on GitHub" command="list.open">
 			{#snippet children(props)}
 				<Button
 					{...props}

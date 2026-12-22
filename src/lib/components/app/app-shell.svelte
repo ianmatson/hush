@@ -11,12 +11,15 @@
 	import CommandPalette from './command-palette.svelte';
 	import ItemHoverCard from './item-hover-card.svelte';
 	import AlertsPanel from './alerts-panel.svelte';
+	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import { watchReturns } from '$lib/recheck';
 	import { connectLive } from '$lib/live.svelte';
 	import { clearNotificationsFor, clearNotificationsWhileAppIsOpen } from '$lib/notification-clear';
 	import { subjectKey } from '$lib/shared/subject';
 	import { openOrgNote } from '$lib/org-note.svelte';
 	import { commandFor, ignoreKey, setKeyChanges } from '$lib/keys.svelte';
+	import { palette } from '$lib/palette.svelte';
+	import { ui } from '$lib/ui.svelte';
 	import { undo } from '$lib/undo.svelte';
 	import OrgNote from './org-note.svelte';
 	import NavigationProgress from './navigation-progress.svelte';
@@ -77,6 +80,7 @@
 	});
 	const signedOut = $derived(me.error instanceof ApiError && me.error.status === 401);
 	const onLogin = $derived(page.url.pathname === '/login');
+	const signedIn = $derived(!!me.data && !signedOut && !onLogin);
 
 	$effect(() => {
 		if (signedOut && !onLogin) leaveTo('/login');
@@ -89,9 +93,18 @@
 	);
 	const unreachable = $derived(me.isError && !signedOut && !onLogin);
 
+	const RUN: Record<string, () => unknown> = {
+		palette: () => void (palette.open = !palette.open),
+		undo: undo.last,
+		help: () => (ui.shortcutsOpen = true)
+	};
+
 	function onkeydown(e: KeyboardEvent) {
-		if (ignoreKey(e) || commandFor(e, ['global']) !== 'undo') return;
-		if (undo.last()) e.preventDefault();
+		const command = commandFor(e, ['global']);
+		if (!command || !signedIn) return;
+		const worksWhileTyping = command === 'palette' && (e.metaKey || e.ctrlKey);
+		if (worksWhileTyping ? e.defaultPrevented : ignoreKey(e)) return;
+		if (RUN[command]() !== false) e.preventDefault();
 	}
 </script>
 
@@ -102,13 +115,14 @@
 <div class="min-h-dvh" data-sveltekit-preload-code="eager">
 	<NavigationProgress />
 	{#if ready}
-		{#if me.data && !signedOut && !onLogin}
+		{#if signedIn}
 			<AppHeader />
 			<OrgNote />
 			<TabStatus />
 			<CommandPalette />
 			<ItemHoverCard />
 			<AlertsPanel />
+			<ShortcutsDialog />
 		{/if}
 		{#if unreachable}
 			<div class="mx-auto max-w-4xl px-4 pt-3">

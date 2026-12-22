@@ -27,15 +27,12 @@
 	import { palette } from '$lib/palette.svelte';
 	import Face from './face.svelte';
 	import Keys from './keys.svelte';
+	import NewDot from './new-dot.svelte';
 	import Tip from './tip.svelte';
 
 	const me = createQuery(meQuery);
 
-	const preloadAccountMenuPages = () =>
-		Promise.all([
-			preloadCode(SETTINGS_SECTIONS.general.href),
-			preloadCode(SETTINGS_SECTIONS.keys.href)
-		]).catch(() => {});
+	const preloadSettings = () => preloadCode(SETTINGS_SECTIONS.general.href).catch(() => {});
 	const items = createQuery(itemsQuery);
 	const unreadIn = (viewId: string) =>
 		(items.data?.rows ?? []).filter((i) => countsAsUnread(i) && i.views.includes(viewId)).length;
@@ -116,7 +113,7 @@
 
 {#snippet moreLabel(waiting: boolean)}
 	<span class="hidden sm:inline">More</span>
-	{#if waiting}<span class="size-1.5 rounded-full bg-signal-review"></span>{/if}
+	{#if waiting}<NewDot />{/if}
 	<ChevronDown class="size-3.5" />
 {/snippet}
 
@@ -206,7 +203,7 @@
 			</nav>
 		</div>
 		<div class="ml-auto flex items-center gap-1 pointer-coarse:gap-2.5">
-			<Tip text="Search and commands" keys={keysOf('palette')[0]}>
+			<Tip text="Search and commands" command="palette">
 				{#snippet children(props)}
 					<button
 						{...props}
@@ -216,7 +213,7 @@
 						onclick={() => (palette.open = true)}
 					>
 						<Search class="size-4 md:size-3.5" /><span class="hidden md:inline">Search</span>
-						<Keys text={keysOf('palette')[0]} class="hidden md:inline-flex" />
+						<Keys command="palette" class="hidden md:inline-flex" />
 					</button>
 				{/snippet}
 			</Tip>
@@ -244,7 +241,7 @@
 				{/snippet}
 			</Tip>
 			{#if me.data}
-				<DropdownMenu.Root onOpenChange={(open) => open && preloadAccountMenuPages()}>
+				<DropdownMenu.Root onOpenChange={(open) => open && preloadSettings()}>
 					<DropdownMenu.Trigger
 						aria-label="Account menu"
 						class="touch-target relative pressable cursor-pointer rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:ml-1"
@@ -272,14 +269,10 @@
 							{/snippet}
 						</DropdownMenu.Item>
 						{#if !touchScreen.current}
-							<DropdownMenu.Item>
-								{#snippet child({ props })}
-									<a {...props} href={SETTINGS_SECTIONS.keys.href}
-										><Keyboard /> Keyboard shortcuts<DropdownMenu.Shortcut
-											>{keysOf('list.help')[0] ?? ''}</DropdownMenu.Shortcut
-										></a
-									>
-								{/snippet}
+							<DropdownMenu.Item onclick={() => (ui.shortcutsOpen = true)}>
+								<Keyboard /> Keyboard shortcuts<DropdownMenu.Shortcut
+									>{keysOf('help')[0]}</DropdownMenu.Shortcut
+								>
 							</DropdownMenu.Item>
 						{/if}
 						<DropdownMenu.Item>

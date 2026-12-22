@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { keysOf } from '$lib/keys.svelte';
 	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { noteOpened } from '$lib/recheck';
 	import { itemPagePathFromGitHubUrl } from '$lib/shared/item-page';
@@ -40,7 +39,7 @@
 	}}
 	label="peek"
 	title={target?.title ?? 'Peek'}
-	closeKeys={keysOf('list.peek')[0]}
+	closeCommand="list.peek"
 	contentKey={target?.id}
 	scrollToBottom
 >
@@ -49,14 +48,14 @@
 			<IconButton
 				icon={ChevronUp}
 				label="Previous"
-				keys={keysOf('list.prev')[0]}
+				command="list.prev"
 				disabled={place.position <= 1}
 				onclick={() => page.move(-1)}
 			/>
 			<IconButton
 				icon={ChevronDown}
 				label="Next"
-				keys={keysOf('list.next')[0]}
+				command="list.next"
 				disabled={place.position >= place.size}
 				onclick={() => page.move(1)}
 			/>
@@ -71,13 +70,13 @@
 			<IconButton
 				icon={Maximize2}
 				label="Open full page"
-				keys={keysOf('list.fullPage')[0]}
+				command="list.fullPage"
 				href={itemPagePathFromGitHubUrl(url) ?? url}
 			/>
 			<IconButton
 				icon={ExternalLink}
 				label="Open on GitHub"
-				keys={keysOf('list.openGitHub')[0]}
+				command="list.openGitHub"
 				href={url}
 				target="_blank"
 				rel="noreferrer"

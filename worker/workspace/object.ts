@@ -651,7 +651,16 @@ export class Workspace extends DurableObject<Env> {
 					title: alert.title,
 					body: alert.body,
 					url: alert.url,
-					item: item ? { repo: item.repo, number: item.number, kind: item.kind } : null
+					item: item
+						? {
+								repo: item.repo,
+								number: item.number,
+								kind: item.kind,
+								title: item.title,
+								author: item.author,
+								authorAvatar: item.authorAvatar
+							}
+						: null
 				};
 			});
 	}

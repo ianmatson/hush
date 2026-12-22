@@ -1,8 +1,8 @@
 import { UNTIL_NEW_ACTIVITY } from '$lib/item-actions';
-import { keysOf } from '$lib/keys.svelte';
 import { joinGroups, type MenuEntry } from '$lib/menu';
 import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
 import { eventsAhead, type Snoozable } from '$lib/shared/snooze';
+import { clockTime, dayAndClock } from '$lib/time';
 
 const HOUR_MS = 3_600_000;
 const MORNING_HOUR = 9;
@@ -23,22 +23,19 @@ function morningIn(days: number): number {
 
 const daysToMonday = () => (8 - new Date().getDay()) % 7 || 7;
 
-const clockOf = (at: number, weekday?: 'short') =>
-	new Date(at).toLocaleString(undefined, { weekday, hour: 'numeric', minute: '2-digit' });
-
 const forHours = (hours: number): SnoozeOption => {
 	const until = Date.now() + hours * HOUR_MS;
 	return {
 		id: `${hours}h`,
 		label: hours === 1 ? 'For 1 hour' : `For ${hours} hours`,
-		clock: clockOf(until),
+		clock: clockTime(until),
 		choice: { until }
 	};
 };
 
 const untilMorning = (id: string, label: string, days: number): SnoozeOption => {
 	const until = morningIn(days);
-	return { id, label, clock: clockOf(until, 'short'), choice: { until } };
+	return { id, label, clock: dayAndClock(until), choice: { until } };
 };
 
 export const untilTomorrow = (): SnoozeOption => ({
@@ -79,7 +76,7 @@ export const snoozeMenu = (
 				key: `snooze-${o.id}`,
 				label: o.label,
 				detail: o.clock,
-				shortcut: o.command && keysOf(o.command)[0],
+				command: o.command,
 				run: () => void pick(o.choice)
 			}))
 		)

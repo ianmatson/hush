@@ -10,7 +10,7 @@
 		icon: Icon,
 		label,
 		tip = label,
-		keys,
+		command,
 		side,
 		size = 'icon-sm',
 		class: className,
@@ -19,12 +19,12 @@
 		icon: Component;
 		label: string;
 		tip?: string;
-		keys?: string;
+		command?: string;
 		side?: 'top' | 'right' | 'bottom' | 'left';
 	} = $props();
 </script>
 
-<Tip text={tip} {keys} {side}>
+<Tip text={tip} {command} {side}>
 	{#snippet children(props)}
 		<Button
 			bind:ref

@@ -1,12 +1,7 @@
 <script lang="ts">
 	import { closeRowMenus } from '$lib/row-menus.svelte';
 	import { untrack } from 'svelte';
-	import {
-		VIEW_KEY_SCOPES,
-		dashCommands,
-		dashMenu,
-		type DashActionContext
-	} from '$lib/dash-actions';
+	import { listCommands, listMenu, type ListContext } from '$lib/item-commands';
 	import {
 		UNTIL_NEW_ACTIVITY,
 		copyLinks,
@@ -21,10 +16,9 @@
 	import type { SnoozeChoice } from '$lib/shared/item-snooze';
 	import { untilTomorrow } from '$lib/snooze-menu';
 	import SnoozeButton from './snooze-button.svelte';
-	import ShortcutsDialog from '$lib/components/app/shortcuts-dialog.svelte';
-	import { LIST_MOUSE, shortcutsFor } from '$lib/shortcuts';
-	import { commandFor, ignoreKey, keyActivatesFocusedControl, keysOf } from '$lib/keys.svelte';
+	import { commandFor, ignoreKey, keyActivatesFocusedControl } from '$lib/keys.svelte';
 	import { itemPagePath } from '$lib/shared/item-page';
+	import { VIEW_SCOPES } from '$lib/shared/keymap';
 	import { goto } from '$app/navigation';
 	import { flipGroup, flipInGroup, recordPlacesInGroups } from '$lib/group-flip';
 	import { fade } from 'svelte/transition';
@@ -166,7 +160,6 @@
 	let categoryFilter = $state<CategoryFilter[]>([]);
 	let showSnoozed = $state(false);
 	let selectedId = $state<string | null>(null);
-	let helpOpen = $state(false);
 	const DEFAULT_COLLAPSED = new Set(['drafts']);
 	const collapsedKey = (v: ItemView) => `hush:collapsed:${v.id}:${v.groupBy}`;
 	// Collapsed sections are read at once (not after the first paint), and they slide only after
@@ -539,7 +532,7 @@
 	// group) and peek it.
 	$effect(() => {
 		const r = palette.peekRequest;
-		if (!r || r.page !== 'view' || r.view !== view.id) return;
+		if (r?.view !== view.id) return;
 		if (!kinds.includes(r.kind)) {
 			if (viewKinds(view).includes(r.kind)) untrack(() => (showing = r.kind));
 			return;
@@ -664,7 +657,7 @@
 
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e) || keyActivatesFocusedControl(e)) return;
-		const cmd = commandFor(e, VIEW_KEY_SCOPES);
+		const cmd = commandFor(e, VIEW_SCOPES);
 		if (!cmd) return;
 		const i = navigable[selectedIndex];
 		const action = listKeyboardTarget(peek.target, i, targets(), itemsQ.data?.rows ?? []);
@@ -686,7 +679,7 @@
 		const snoozed = peek.target ? !!action.item?.dismissed : showSnoozed;
 		const views = me.data?.settings.views ?? [];
 		const options = showingOptions(view);
-		// Each command's keys: shared/keymap.ts (and Settings → Keybinds).
+		// Each command's keys: shared/keymap.ts (and Settings → Keyboard shortcuts).
 		const run: Record<string, () => void> = {
 			'list.next': () => move(1),
 			'list.prev': () => move(-1),
@@ -701,8 +694,6 @@
 			'list.fullPage': () => action.fullPagePath && goto(action.fullPagePath),
 			'list.copy': () => copyLinks(action.urls),
 			'list.refresh': () => refresh(),
-			'list.search': () => (palette.open = true),
-			'list.help': () => (helpOpen = true),
 			'dash.snooze': () =>
 				actOnItems((ids) => (snoozed ? unsnooze(ids) : snooze(ids, UNTIL_NEW_ACTIVITY))),
 			'dash.snoozeTomorrow': () =>
@@ -771,10 +762,7 @@
 		return null;
 	}
 
-	const actions: DashActionContext = {
-		get noun() {
-			return noun;
-		},
+	const actions: ListContext = {
 		get showSnoozed() {
 			return showSnoozed;
 		},
@@ -809,6 +797,10 @@
 		byId,
 		peek: peekThis,
 		open,
+		openGitHub: (id) => {
+			const item = byId(id);
+			if (item) open(item, item.url);
+		},
 		toggleMute,
 		copyLinks: copyItemLinks,
 		refresh,
@@ -818,8 +810,8 @@
 		setRead: setItemsRead,
 		markAllRead
 	};
-	const menuFor = (ids: string[]) => dashMenu(actions, ids);
-	$effect(() => palette.register(() => dashCommands(actions, targets())));
+	const menuFor = (ids: string[]) => listMenu(actions, ids);
+	$effect(() => palette.register(() => listCommands(actions, targets())));
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -835,7 +827,7 @@
 			{#if snoozedCount || showSnoozed}
 				<Tip
 					text={showSnoozed ? 'Back to the list' : 'Show snoozed and muted items'}
-					keys={keysOf('dash.showSnoozed')[0]}
+					command="dash.showSnoozed"
 				>
 					{#snippet children(props)}
 						<ToolbarButton
@@ -1013,13 +1005,13 @@
 	<IconButton
 		icon={MailOpen}
 		label="Mark as read or unread"
-		keys={keysOf('dash.read')[0]}
+		command="dash.read"
 		onclick={() => toggleItemsRead(targets())}
 	/>
 	<IconButton
 		icon={Link}
 		label="Copy links"
-		keys={keysOf('list.copy')[0]}
+		command="list.copy"
 		onclick={() => copyItemLinks(targets())}
 	/>
 </BulkBar>
@@ -1097,14 +1089,9 @@
 	<IconButton
 		icon={Link}
 		label="Copy link"
-		keys={keysOf('list.copy')[0]}
+		command="list.copy"
 		onclick={() => copyItemLinks([i.id])}
 	/>
 {/snippet}
-
-<ShortcutsDialog
-	bind:open={helpOpen}
-	shortcuts={shortcutsFor(['global', ...VIEW_KEY_SCOPES, 'peek'], LIST_MOUSE)}
-/>
 
 <Peek />

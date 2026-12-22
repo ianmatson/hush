@@ -6,14 +6,14 @@
 
 	let {
 		text,
-		keys,
+		command,
 		side,
 		focusable = true,
 		onlyWhenTruncated = false,
 		children
 	}: {
 		text: string | null | undefined;
-		keys?: string;
+		command?: string;
 		side?: 'top' | 'right' | 'bottom' | 'left';
 		focusable?: boolean;
 		onlyWhenTruncated?: boolean;
@@ -66,7 +66,7 @@
 				{@render children(triggerProps(props))}
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content collisionPadding={8} {side}>{text}<Keys text={keys} /></Tooltip.Content>
+		<Tooltip.Content collisionPadding={8} {side}>{text}<Keys {command} /></Tooltip.Content>
 	</Tooltip.Root>
 {:else}
 	{@render children({})}

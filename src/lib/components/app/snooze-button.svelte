@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { keysOf } from '$lib/keys.svelte';
 	import type { SnoozeChoice } from '$lib/shared/item-snooze';
 	import type { Snoozable } from '$lib/shared/snooze';
 	import { snoozeMenu } from '$lib/snooze-menu';
@@ -32,7 +31,7 @@
 
 {#snippet button(props: Record<string, unknown>)}
 	{#if iconOnly}
-		<IconButton {...props} {icon} {label} keys={keysOf('dash.snooze')[0]} />
+		<IconButton {...props} {icon} {label} command="dash.snooze" />
 	{:else}
 		{@const Icon = icon}
 		<Button {...props} variant="ghost" size="sm" class="touch-target relative" aria-label={label}>

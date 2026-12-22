@@ -23,7 +23,7 @@
 		onclose,
 		label,
 		title,
-		closeKeys,
+		closeCommand,
 		start,
 		actions,
 		children,
@@ -38,7 +38,7 @@
 		label: string;
 		/** The sheet's accessible title (narrow screens). */
 		title: string;
-		closeKeys?: string;
+		closeCommand?: string;
 		start?: Snippet;
 		/** Buttons before the close button. */
 		actions?: Snippet;
@@ -83,7 +83,13 @@
 		{@render start?.()}
 		<div class="ml-auto flex items-center gap-1 pointer-coarse:gap-2.5">
 			{@render actions?.()}
-			<IconButton icon={X} label="Close {label}" tip="Close" keys={closeKeys} onclick={onclose} />
+			<IconButton
+				icon={X}
+				label="Close {label}"
+				tip="Close"
+				command={closeCommand}
+				onclick={onclose}
+			/>
 		</div>
 	</div>
 	<div class="relative flex min-h-0 flex-1 flex-col">

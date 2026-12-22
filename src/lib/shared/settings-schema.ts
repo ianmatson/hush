@@ -76,7 +76,7 @@ export const SETTINGS_SECTIONS: Record<SettingsPage, SettingsSection> = {
 		keywords: ['apps', 'mcp', 'assistant', 'consent', 'access', 'revoke']
 	},
 	keys: {
-		label: 'Keybinds',
+		label: 'Keyboard shortcuts',
 		href: '/settings/keys',
 		keywords: ['keyboard', 'shortcuts', 'keybindings', 'hotkeys', 'keys'],
 		needsKeyboard: true

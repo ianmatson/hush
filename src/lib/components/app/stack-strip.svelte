@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { keysOf } from '$lib/keys.svelte';
 	import {
 		STACK_ROWS_BEFORE_COLLAPSE,
 		collapsedStackWindow,
@@ -93,7 +92,7 @@
 			>
 		{/if}
 		<span class="ml-auto flex items-center gap-0.5 pointer-coarse:hidden">
-			<Keys text={keysOf('dash.stackUp')[0]} /><Keys text={keysOf('dash.stackDown')[0]} />
+			<Keys command="dash.stackUp" /><Keys command="dash.stackDown" />
 		</span>
 	</div>
 	{@render hiddenRows(shownRange.hiddenAbove, 'above')}

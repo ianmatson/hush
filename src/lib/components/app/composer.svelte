@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { DROP_TARGET_CLASS, Uploads, getAttachTarget } from '$lib/attachments.svelte';
 	import { CommentSuggest } from '$lib/comment-suggest.svelte';
-	import { commandFor, keysOf } from '$lib/keys.svelte';
+	import { commandFor } from '$lib/keys.svelte';
 	import { fold } from '$lib/motion';
 	import { MAX_COMMENT_LENGTH } from '$lib/shared/actions';
 	import { markdownEditor } from '$lib/textarea-edit';
@@ -118,7 +118,7 @@
 						<Button size="sm" variant="ghost" disabled={blocked} onclick={oncancel}>Cancel</Button>
 					{/if}
 					{@render actions?.(blocked)}
-					<Tip text={send} keys={keysOf('editor.send')[0]}>
+					<Tip text={send} command="editor.send">
 						{#snippet children(props)}
 							<Button {...props} size="sm" disabled={!sendable} onclick={onsend}>
 								{#if sending}<LoaderCircle class="animate-spin" />{/if}{send}

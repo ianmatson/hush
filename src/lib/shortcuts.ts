@@ -1,44 +1,40 @@
-import { COMMAND, COMMANDS, type KeyCommand, type KeyScope } from './shared/keymap';
-import { keysOf } from './keys.svelte';
+import { isMac, keysOf } from './keys.svelte';
+import { COMMANDS, SCOPE_LABEL, keyText, type KeyScope } from './shared/keymap';
 
-/** Keyboard shortcuts, as [keys, what they do], for the "?" dialog. */
-export type Shortcut = [keys: string, does: string];
+interface Shortcut {
+	label: string;
+	keys: string[];
+}
 
-/** Numbered commands (views, sections) show as one line: "1 – 9". */
-const NUMBERED: Record<string, string> = {
-	'dash.view': 'Open a view'
-};
+interface ShortcutGroup {
+	heading: string;
+	shortcuts: Shortcut[];
+}
 
-/** Mouse actions next to the keys (not keyboard shortcuts, so not editable). */
-export const LIST_MOUSE: Shortcut[] = [
-	['⌘ / Ctrl + click', 'Add to selection'],
-	['Shift + click', 'Select a range']
+const VIEW_COMMAND = /^dash\.view\.\d$/;
+
+function viewKeys(): Shortcut[] {
+	const keys = COMMANDS.filter((c) => VIEW_COMMAND.test(c.id)).flatMap(
+		(c) => keysOf(c.id)[0] ?? []
+	);
+	return keys.length ? [{ label: 'Open a view', keys: [`${keys[0]} – ${keys.at(-1)}`] }] : [];
+}
+
+const mouseShortcuts = (): Shortcut[] => [
+	{ label: 'Add to the selection', keys: [keyText('Mod+click', isMac)] },
+	{ label: 'Select a range', keys: [keyText('Shift+click', isMac)] }
 ];
-/** The shortcuts of these scopes, with your keys (Settings → Keybinds). */
-export function shortcutsFor(scopes: KeyScope[], extra: Shortcut[] = []): Shortcut[] {
-	return [...shortcutLines(COMMANDS.filter((c) => scopes.includes(c.scope))), ...extra];
-}
 
-export function shortcutsOf(ids: string[]): Shortcut[] {
-	return shortcutLines(ids.flatMap((id) => COMMAND.get(id) ?? []));
-}
+const commandKeys = (scope: KeyScope): Shortcut[] =>
+	COMMANDS.filter((c) => c.scope === scope && !VIEW_COMMAND.test(c.id))
+		.map((c) => ({ label: c.label, keys: keysOf(c.id) }))
+		.filter((shortcut) => shortcut.keys.length);
 
-function shortcutLines(commands: KeyCommand[]): Shortcut[] {
-	const out: Shortcut[] = [];
-	const done = new Set<string>();
-	for (const c of commands) {
-		const group = c.id.match(/^(dash\.view)\.\d+$/)?.[1];
-		if (group) {
-			if (done.has(group)) continue;
-			done.add(group);
-			const keys = COMMANDS.filter((x) => x.id.startsWith(`${group}.`))
-				.map((x) => keysOf(x.id)[0])
-				.filter(Boolean);
-			if (keys.length) out.push([`${keys[0]} – ${keys.at(-1)}`, NUMBERED[group]]);
-			continue;
-		}
-		const keys = keysOf(c.id);
-		if (keys.length) out.push([keys.join(' / '), c.label]);
-	}
-	return out;
-}
+export const shortcutGroups = (): ShortcutGroup[] =>
+	(Object.keys(SCOPE_LABEL) as KeyScope[]).map((scope) => ({
+		heading: SCOPE_LABEL[scope],
+		shortcuts: [
+			...(scope === 'list' ? [...viewKeys(), ...mouseShortcuts()] : []),
+			...commandKeys(scope)
+		]
+	}));

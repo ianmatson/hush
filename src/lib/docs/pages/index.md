@@ -31,7 +31,7 @@ Hush is a web app for your GitHub pull requests and issues. It is open source, a
 - An org's repositories are missing: [GitHub access](/docs/github-access).
 - Too many pushes, or not enough: [Notifications](/docs/notifications).
 - An item is missing, or in the wrong section: [Troubleshooting](/docs/troubleshooting).
-- You like the keyboard: [Keybinds](/docs/keybinds).
+- You like the keyboard: [Keyboard shortcuts](/docs/keybinds).
 - You want every option: [settings.json](/docs/settings).
 
 ## For agents

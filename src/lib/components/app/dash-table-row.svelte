@@ -19,6 +19,7 @@
 	import DiffStat from './diff-stat.svelte';
 	import Face from './face.svelte';
 	import MarkList from './marks/mark-list.svelte';
+	import NewDot from './new-dot.svelte';
 	import RowActions from './row-actions.svelte';
 	import RowMenu from './row-menu.svelte';
 	import RowTime from './row-time.svelte';
@@ -94,8 +95,7 @@
 	</SelectMark>
 
 	<span class="flex min-w-0 flex-1 items-center gap-1.5">
-		{#if i.unread}<span class="size-1.5 shrink-0 rounded-full bg-signal-review" aria-label="Unread"
-			></span>{/if}
+		{#if i.unread}<NewDot label="Unread" />{/if}
 		<a
 			href={i.url}
 			target="_blank"

@@ -3,8 +3,10 @@
 	import { foldSideways } from '$lib/motion';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { peekQuery } from '$lib/queries';
+	import { ghActionIcon } from '$lib/gh-action-icons';
 	import { palette } from '$lib/palette.svelte';
-	import { commandFor, ignoreKey, keysOf } from '$lib/keys.svelte';
+	import { menuCommands } from '$lib/palette-groups';
+	import { commandFor, ignoreKey } from '$lib/keys.svelte';
 	import { joinGroups, type MenuEntry } from '$lib/menu';
 	import { acting, focusComposer, sendAction } from '$lib/gh-act.svelte';
 	import { preferDeleteBranch, preferMergeMethod, preferredMerge } from '$lib/merge-method.svelte';
@@ -27,6 +29,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import MessageSquareCheck from '@lucide/svelte/icons/message-square-check';
 
 	let {
 		repo,
@@ -63,10 +66,6 @@
 		preferMergeMethod(m);
 	}
 	const label = (id: GhActionId) => (id === 'merge' ? MERGE_LABEL[method] : GH_ACTIONS[id].label);
-	const hint = (id: GhActionId) => {
-		const c = GH_ACTIONS[id].command;
-		return c ? keysOf(c)[0] : undefined;
-	};
 
 	let mergeDialogOpen = $state(false);
 
@@ -90,30 +89,31 @@
 		type: 'item',
 		key: 'approve-with-comment',
 		label: 'Approve with a comment…',
+		icon: MessageSquareCheck,
 		run: () => focusComposer('approve')
 	};
 	const asksForMore = (id: GhActionId) =>
 		GH_ACTIONS[id].confirm || GH_ACTIONS[id].body === 'required';
 
-	function menuEntries(s: GhActionState): MenuEntry[] {
-		const entry: MenuEntry = {
-			type: 'item',
-			key: s.id,
-			label: asksForMore(s.id) ? `${label(s.id)}…` : label(s.id),
-			note: s.blocked,
-			disabled: !!s.blocked,
-			shortcut: hint(s.id),
-			run: () => run(s.id)
-		};
-		const own = s.id === main?.id ? [] : [entry];
-		return s.id === 'approve' && !s.blocked ? [...own, APPROVE_WITH_COMMENT] : own;
-	}
+	const entry = (s: GhActionState): MenuEntry => ({
+		type: 'item',
+		key: s.id,
+		label: asksForMore(s.id) ? `${label(s.id)}…` : label(s.id),
+		icon: p && ghActionIcon(s.id, p.kind),
+		note: s.blocked,
+		disabled: !!s.blocked,
+		command: GH_ACTIONS[s.id].command,
+		run: () => run(s.id)
+	});
+	const entriesIn = (group: GhActionGroup) =>
+		states
+			.filter((s) => !s.outOfReach && GH_ACTIONS[s.id].group === group)
+			.flatMap((s) =>
+				s.id === 'approve' && !s.blocked ? [entry(s), APPROVE_WITH_COMMENT] : [entry(s)]
+			);
+	const isElsewhere = (e: MenuEntry) => e.key === main?.id || e.key === 'comment';
 	const menu = $derived(
-		joinGroups(
-			MENU_GROUPS.map((group) =>
-				bar.filter((s) => GH_ACTIONS[s.id].group === group).flatMap(menuEntries)
-			)
-		)
+		joinGroups(MENU_GROUPS.map((group) => entriesIn(group).filter((e) => !isElsewhere(e))))
 	);
 
 	function onKey(e: KeyboardEvent) {
@@ -128,16 +128,7 @@
 	// The same actions in the command palette (⌘K).
 	$effect(() =>
 		palette.register(() =>
-			states
-				.filter((s) => !s.blocked)
-				.map((s) => ({
-					id: `gh:${s.id}`,
-					label: label(s.id),
-					detail: p ? `${p.repo}#${p.number}` : undefined,
-					keywords: ['github', p?.kind === 'pr' ? 'pull request' : 'issue'],
-					shortcut: hint(s.id),
-					run: () => run(s.id)
-				}))
+			p ? [{ heading: p.title, commands: menuCommands(MENU_GROUPS.flatMap(entriesIn)) }] : []
 		)
 	);
 </script>

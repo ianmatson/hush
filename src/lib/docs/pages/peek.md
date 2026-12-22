@@ -23,7 +23,7 @@ The full page shows the same pull request or issue as the peek, in a wider colum
 - With **Click opens** set to **Full page** (in **Settings → General → Row layout**), a click on a row and Enter in {{key:palette}} open the full page. {{key:list.peek}} still opens the peek.
 - {{key:list.escape}} or {{key:list.fullPage}} goes back to the page that you came from, or to your start view. If the peek was open when you left the list, it is still open on the same item there.
 - The keys for an item work here too: {{key:list.copy}} copies its GitHub link, {{key:dash.snooze}} snoozes it until new activity (or wakes it up), {{key:dash.mute}} mutes or unmutes it, and {{key:dash.read}} marks it as read or unread. Snooze, mute, and unread work only for items in your views. {{key:palette}} has the same actions, and the other snooze times.
-- {{key:list.help}} shows the keys of the full page.
+- {{key:help}} shows every key.
 - The address is the same as on GitHub: `https://app.hush-gh.com/PostHog/posthog/pull/123`. To open a GitHub link in Hush, change `github.com` to `app.hush-gh.com`.
 
 #### Links in descriptions and comments
@@ -144,7 +144,7 @@ Hush shows only the actions that you can do now. An action that GitHub would ref
 
 After an action, Hush checks the item again at once, so the lists update without a sync.
 
-The keys work while the peek is open, and on the full page. Change them in [Keybinds](/docs/keybinds) (the “Peek” group).
+The keys work while the peek is open, and on the full page. Change them in [Settings → Keyboard shortcuts](/docs/keybinds#change-a-key) (the “Actions on GitHub” group).
 
 ## The comment box
 

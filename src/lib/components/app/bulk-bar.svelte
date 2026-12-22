@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { keysOf } from '$lib/keys.svelte';
 	import X from '@lucide/svelte/icons/x';
 	import Dock from './dock.svelte';
 	import IconButton from './icon-button.svelte';
@@ -16,11 +15,6 @@
 		</span>
 		{@render children()}
 		<hr />
-		<IconButton
-			icon={X}
-			label="Clear selection"
-			keys={keysOf('list.escape')[0]}
-			onclick={onclear}
-		/>
+		<IconButton icon={X} label="Clear selection" command="list.escape" onclick={onclear} />
 	</Dock>
 {/if}

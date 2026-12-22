@@ -1,5 +1,5 @@
 import { snoozeEvent, type SnoozeEvent } from './snooze';
-
+import { lowerFirstWord } from './text';
 import type { Change } from './types';
 
 export interface SnoozeChoice {
@@ -12,9 +12,6 @@ const READ_WORTHY = (c: Change) => !NOT_READ_WORTHY.has(c.kind);
 
 export const isUnread = (seenAt: number | null | undefined, changes: Change[] | undefined) =>
 	seenAt == null || (changes ?? []).some(READ_WORTHY);
-
-export const lowerFirstWord = (label: string) =>
-	/^[A-Z][a-z ]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 
 export function snoozeLabel(choice: SnoozeChoice): string {
 	if (choice.event)

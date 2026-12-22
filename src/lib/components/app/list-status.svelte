@@ -2,7 +2,6 @@
 	import { ago } from '$lib/time';
 	import { cn } from '$lib/utils';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { keysOf } from '$lib/keys.svelte';
 	import Tip from './tip.svelte';
 
 	let {
@@ -20,7 +19,7 @@
 	);
 </script>
 
-<Tip text="Refresh from GitHub" keys={keysOf('list.refresh')[0]}>
+<Tip text="Refresh from GitHub" command="list.refresh">
 	{#snippet children(props)}
 		<button
 			{...props}

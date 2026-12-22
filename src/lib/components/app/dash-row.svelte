@@ -40,6 +40,7 @@
 	import GhLabel from './gh-label.svelte';
 	import GhLink from './gh-link.svelte';
 	import MarkList from './marks/mark-list.svelte';
+	import NewDot from './new-dot.svelte';
 	import RowActions from './row-actions.svelte';
 	import RowMenu from './row-menu.svelte';
 	import RowTime from './row-time.svelte';
@@ -94,9 +95,7 @@
 					<span {...props} class={cn('relative', ci.tone !== 'good' && TONE_TEXT[ci.tone])}>
 						<ci.icon class="size-3.5" aria-label={ci.label} />
 						{#if ciIsNew}
-							<span
-								class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-signal-review ring-1 ring-(--row-bg)"
-							></span>
+							<NewDot class="absolute -top-0.5 -right-0.5 ring-1 ring-(--row-bg)" />
 						{/if}
 					</span>
 				{/snippet}
@@ -123,12 +122,7 @@
 >
 	<SelectMark {checked} {selecting} label="Select {i.title}" class="mt-0.5" {ontoggle}>
 		<Face src={i.authorAvatar} name={i.author} class="size-8" />
-		{#if i.unread}
-			<span
-				class="absolute -top-px -right-px size-2.5 rounded-full bg-signal-review ring-2 ring-(--row-bg)"
-				aria-label="Unread"
-			></span>
-		{/if}
+		{#if i.unread}<NewDot onFace label="Unread" />{/if}
 	</SelectMark>
 
 	<div class="grid min-w-0 flex-1 gap-1">

@@ -1,7 +1,7 @@
 /**
  * The right-click and "⋯" menu, as a saved list of item ids (Settings → Menus). Ids not in the
- * list are hidden. `sep` is a separator. Items that do not apply to an item ("Open on GitHub"
- * when it equals the main action) are still left out when the menu opens.
+ * list are hidden. `sep` is a separator. Items that do not apply to an item (the main action
+ * when it only opens GitHub) are still left out when the menu opens.
  */
 export type MenuKind = 'dash';
 export const SEP = 'sep';
@@ -20,12 +20,7 @@ export const MENU_ITEMS: Record<MenuKind, MenuItemInfo[]> = {
 		{ id: 'peek', label: 'Peek', group: 'main' },
 		{ id: 'page', label: 'Open full page', note: 'Pull requests and issues', group: 'main' },
 		{ id: 'main', label: 'Main action', note: 'Review, Reply, Fix CI…', group: 'main' },
-		{
-			id: 'github',
-			label: 'Open on GitHub',
-			note: 'When it differs from the main action',
-			group: 'main'
-		},
+		{ id: 'github', label: 'Open on GitHub', group: 'main' },
 		{
 			id: 'categories',
 			label: 'Categories',
