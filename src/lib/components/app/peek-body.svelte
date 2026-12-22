@@ -178,7 +178,7 @@
 	{@const st = STATE[shownStateOf(p)]}
 	{@const Icon = stateIcon(p)}
 	<article class="grid gap-5 p-4 pb-6" data-item-ready={subjectKey(repo, number)}>
-		<header class="grid gap-2">
+		<header class="grid grid-cols-1 gap-2">
 			<div class="flex flex-wrap items-center gap-2 text-xs">
 				<span class={cn('flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', st.tone)}
 					><Icon class="size-3.5" />{st.label}</span
