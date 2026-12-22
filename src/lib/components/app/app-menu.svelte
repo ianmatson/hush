@@ -4,7 +4,7 @@
 	import type { MenuEntry } from '$lib/menu';
 	import SnoozeItems from './snooze-items.svelte';
 	import MarkIcon from './marks/mark-icon.svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { phoneWidth } from '$lib/viewport';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -15,11 +15,10 @@
 	 */
 	let { entries, kind }: { entries: MenuEntry[]; kind: 'context' | 'dropdown' } = $props();
 	const M = $derived(kind === 'context' ? ContextMenu : DropdownMenu);
-	const narrow = new MediaQuery('max-width: 639px');
 
 	let openedKey = $state<string | null>(null);
 	const opened = $derived(
-		narrow.current && openedKey
+		phoneWidth.current && openedKey
 			? entries.find(
 					(e): e is Extract<MenuEntry, { type: 'sub' }> => e.type === 'sub' && e.key === openedKey
 				)
@@ -39,7 +38,7 @@
 				{#if e.checked}<Check class="ml-auto" aria-label="Current" />{/if}
 				{#if e.shortcut && kind === 'context'}<M.Shortcut>{e.shortcut}</M.Shortcut>{/if}
 			</M.Item>
-		{:else if e.type === 'sub' && narrow.current}
+		{:else if e.type === 'sub' && phoneWidth.current}
 			<M.Item closeOnSelect={false} onclick={() => (openedKey = e.key)}>
 				{#if e.icon}<e.icon />{/if}{e.label}
 				<ChevronRight class="ml-auto text-muted-foreground" />
@@ -51,7 +50,7 @@
 				>
 				<M.SubContent class="w-56">{@render list(e.items)}</M.SubContent>
 			</M.Sub>
-		{:else if kind === 'dropdown' || narrow.current}
+		{:else if kind === 'dropdown' || phoneWidth.current}
 			<M.Item onclick={e.sheet}
 				>{#if e.icon}<e.icon />{/if}{e.label}…</M.Item
 			>

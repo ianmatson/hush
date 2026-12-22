@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
+	import { touchScreen } from '$lib/viewport';
 	import { commandFor } from '$lib/keys.svelte';
 	import type { Component } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -48,7 +48,6 @@
 		where?: string;
 	}
 
-	const touchOnly = new MediaQuery('pointer: coarse');
 	const me = createQuery(meQuery);
 	const items = createQuery(itemsQuery);
 
@@ -96,7 +95,7 @@
 			run: () => goto(`/v/${v.id}`)
 		})),
 		...[...Object.entries(SETTINGS_SECTIONS), [SETTINGS_JSON_SLUG, SETTINGS_JSON] as const]
-			.filter(([, section]) => !section.needsKeyboard || !touchOnly.current)
+			.filter(([, section]) => !section.needsKeyboard || !touchScreen.current)
 			.map(([slug, section]) => ({
 				id: `go:settings/${slug}`,
 				label: `Settings: ${section.label}`,

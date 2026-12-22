@@ -26,12 +26,12 @@
 	import SnoozeSheet from './snooze-sheet.svelte';
 	import ShortcutsDialog from '$lib/components/app/shortcuts-dialog.svelte';
 	import { LIST_MOUSE, shortcutsFor } from '$lib/shortcuts';
-	import { commandFor, ignoreKey, keyActivatesFocusedControl } from '$lib/keys.svelte';
+	import { commandFor, ignoreKey, keyActivatesFocusedControl, keysOf } from '$lib/keys.svelte';
 	import { itemPagePath } from '$lib/shared/item-page';
 	import { goto } from '$app/navigation';
 	import { flipGroup, flipInGroup, recordPlacesInGroups } from '$lib/group-flip';
-	import { fade, fly, slide } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
+	import { fade } from 'svelte/transition';
+	import { BASE_MS, FAST_MS, easeOut, fold, rise, unlessCalm } from '$lib/motion';
 	import { toast } from 'svelte-sonner';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
@@ -57,7 +57,6 @@
 	} from '$lib/shared/grouping';
 	import { closedSectionLabel, keepsClosed } from '$lib/shared/closed-items';
 	import { projectAccessOf, statusColor } from '$lib/shared/projects';
-	import { MARK_DOT } from '$lib/marks';
 	import {
 		findStacks,
 		rotateToFront,
@@ -78,8 +77,6 @@
 		ViewSort
 	} from '$lib/shared/types';
 	import { viewKinds } from '$lib/shared/item-views';
-	import { ago } from '$lib/time';
-	import { cn } from '$lib/utils';
 	import {
 		matchesCategoryFilter,
 		type CategoryFilter,
@@ -89,7 +86,6 @@
 	import MarkFilter from './marks/mark-filter.svelte';
 	import KindSelect from './kind-select.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
 	import * as Alert from '$lib/components/ui/alert';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import DashRow from './dash-row.svelte';
@@ -105,17 +101,20 @@
 	import { changesSinceOpening } from '$lib/changes-since-opening.svelte';
 	import SwipeRow, { type SwipeSide } from './swipe-row.svelte';
 	import BulkBar from './bulk-bar.svelte';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 	import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Mail from '@lucide/svelte/icons/mail';
 	import MailOpen from '@lucide/svelte/icons/mail-open';
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import Check from '@lucide/svelte/icons/check';
 	import FunnelX from '@lucide/svelte/icons/funnel-x';
 	import Link from '@lucide/svelte/icons/link';
+	import EmptyState from './empty-state.svelte';
+	import ListStatus from './list-status.svelte';
+	import RowsSkeleton from './rows-skeleton.svelte';
+	import SectionHeader from './section-header.svelte';
 	import Tip from './tip.svelte';
+	import ToolbarButton from './toolbar-button.svelte';
 
 	let { view }: { view: ItemView } = $props();
 	type Showing = DashKind | 'both';
@@ -139,11 +138,9 @@
 	const noun = $derived(
 		showing === 'both' ? 'pull requests and issues' : showing === 'pr' ? 'pull requests' : 'issues'
 	);
-	const FLIP = { duration: 260, easing: cubicOut };
-	const SECTION_SLIDE = { duration: 220, easing: cubicOut };
-	const LIST_SWAP = { duration: 160, easing: cubicOut };
-	const ROW_OUT = { duration: 200, easing: cubicOut };
-	const EMPTY_LIST_FALLBACK_MS = ROW_OUT.duration + 100;
+	const FLIP = { duration: BASE_MS, easing: easeOut };
+	const LIST_SWAP = { duration: FAST_MS, easing: easeOut };
+	const EMPTY_LIST_FALLBACK_MS = BASE_MS + 100;
 
 	const itemsQ = createQuery(itemsQuery);
 	const queryOf = (_kind: DashKind) => itemsQ;
@@ -158,7 +155,6 @@
 			errors: [...new Set(health.flatMap((source) => source.error ?? []))],
 			skipped: summary?.skipped ? [summary.skipped] : [],
 			fetchedAt: me.data?.lastPollAt ?? answer.evaluatedAt,
-			refreshing: false,
 			projects: answer.projects
 		};
 	});
@@ -461,6 +457,11 @@
 	const positionIn = (stack: Stack, key: string) =>
 		stack.membersBottomFirst.findIndex((m) => m.key === key);
 
+	const placeIn = (stack: Stack, key: string) => ({
+		position: positionIn(stack, key) + 1,
+		size: stack.membersBottomFirst.length
+	});
+
 	function showStackMember(stack: Stack, m: StackMember, direction: number) {
 		rotationDirection = direction;
 		stackFront[stack.bottomKey] = m.key;
@@ -501,10 +502,9 @@
 		take();
 	}
 
-	const ROTATION = { duration: 260, easing: cubicOut };
 	const rotationSlide = (offsetSign: number) => ({
-		...ROTATION,
-		duration: offsetSign ? ROTATION.duration : 0,
+		easing: easeOut,
+		duration: offsetSign ? unlessCalm(BASE_MS) : 0,
 		css: (t: number, u: number) => `transform: translateY(${offsetSign * u * 100}%); opacity: ${t}`
 	});
 	const rotateIn = (_node: Element, direction: number) => rotationSlide(-direction);
@@ -832,41 +832,32 @@
 
 <svelte:window onkeydown={onKey} />
 
-<main data-page class="mx-auto max-w-4xl px-2 pt-3 pb-24 sm:px-4 sm:pt-4">
-	<div class="mb-2 flex items-center gap-2">
-		<p
-			class="flex min-w-0 flex-1 items-center px-1 text-xs whitespace-nowrap text-muted-foreground"
-		>
-			{#if data && (refreshing || data.refreshing || revalidatingAfterOpen)}
-				<span class="inline-flex items-center gap-1"
-					><RefreshCw class="size-3 animate-spin" />Updating…</span
+<main data-page class="mx-auto max-w-4xl px-2 pt-2 pb-24 sm:px-4 sm:pt-3">
+	<div class="mb-1 flex h-9 items-center justify-between gap-2 px-1">
+		<ListStatus
+			updatedAt={data?.fetchedAt ?? null}
+			updating={refreshing || revalidatingAfterOpen}
+			onrefresh={refresh}
+		/>
+		<div class="flex items-center gap-0.5 pointer-coarse:gap-2">
+			{#if snoozedCount || showSnoozed}
+				<Tip
+					text={showSnoozed ? 'Back to the list' : 'Show snoozed and muted items'}
+					keys={keysOf('dash.showSnoozed')[0]}
 				>
-			{:else if data}
-				Updated {ago(data.fetchedAt)}
-				<Tip text="Refresh from GitHub">
 					{#snippet children(props)}
-						<button
+						<ToolbarButton
 							{...props}
-							type="button"
-							class="ml-1 rounded p-0.5 hover:bg-muted hover:text-foreground"
-							aria-label="Refresh from GitHub"
-							onclick={refresh}><RefreshCw class="size-3" /></button
-						>
+							icon={AlarmClock}
+							label="Hidden"
+							count={snoozedCount || undefined}
+							active={showSnoozed}
+							aria-pressed={showSnoozed}
+							aria-label="Hidden, {snoozedCount}"
+							onclick={() => (showSnoozed = !showSnoozed)}
+						/>
 					{/snippet}
 				</Tip>
-			{:else}Loading from GitHub…{/if}
-		</p>
-		<div class="ml-auto flex items-center gap-1">
-			{#if snoozedCount || showSnoozed}
-				<Button
-					variant={showSnoozed ? 'secondary' : 'ghost'}
-					size="sm"
-					aria-pressed={showSnoozed}
-					onclick={() => (showSnoozed = !showSnoozed)}
-				>
-					<AlarmClock /><span class="hidden sm:inline">Hidden</span>
-					{#if snoozedCount}<span class="tabular-nums opacity-70">{snoozedCount}</span>{/if}
-				</Button>
 			{/if}
 			<DisplayMenu
 				{groupBy}
@@ -940,57 +931,24 @@
 	{/each}
 
 	{#if pending}
-		<div class="grid grid-cols-[minmax(0,1fr)] gap-0.5" aria-hidden="true">
-			{#each [0, 1, 2, 3, 4] as k (k)}
-				{#if tableLayout}
-					<div class="flex h-9 items-center gap-2 border-b border-border/50 px-2">
-						<Skeleton class="size-5 shrink-0 rounded-full" />
-						<Skeleton class="h-3 flex-1" />
-						<Skeleton class="h-3 w-8 shrink-0" />
-					</div>
-				{:else}
-					<div
-						class="flex items-start gap-2.5 rounded-xl border border-transparent px-2 py-2.5 sm:gap-3 sm:px-3 sm:py-3"
-					>
-						<Skeleton class="size-7 shrink-0 rounded-full sm:size-8" />
-						<div class="min-w-0 flex-1">
-							<div class="flex h-5 items-center"><Skeleton class="h-3.5 w-2/3" /></div>
-							<div class="mt-0.5 flex h-4 items-center"><Skeleton class="h-3 w-1/3" /></div>
-							<div class="mt-1 flex h-5 items-center sm:mt-1.5">
-								<Skeleton class="h-4 w-24 rounded-md" />
-							</div>
-						</div>
-					</div>
-				{/if}
-			{/each}
-		</div>
+		<RowsSkeleton table={tableLayout} />
 	{:else if !filtered.length && !listKept}
 		{#if categoryFilter.length && shownPopulation.length}
-			<div
-				class="flex flex-col items-center justify-center rounded-2xl border border-dashed py-20 text-center"
-				in:fade={LIST_SWAP}
-			>
-				<FunnelX class="mb-3 size-8 text-muted-foreground" />
-				<p class="font-medium">No items match these filters.</p>
+			<EmptyState icon={FunnelX} title="Nothing in these categories">
 				<Button variant="outline" size="sm" class="mt-3" onclick={() => (categoryFilter = [])}
-					>Clear filters</Button
+					>Show every category</Button
 				>
-			</div>
+			</EmptyState>
+		{:else if everyKindAnswered && showSnoozed}
+			<EmptyState icon={AlarmClock} title="Nothing is snoozed or muted" />
 		{:else if everyKindAnswered}
-			<div
-				class="flex flex-col items-center justify-center rounded-2xl border border-dashed py-20 text-center"
-				in:fade={LIST_SWAP}
-			>
-				<CircleCheck class="mb-3 size-8 text-signal-merge" />
-				{#if showSnoozed}
-					<p class="font-medium">Nothing is snoozed or muted.</p>
-				{:else}
-					<p class="font-medium">No open {noun} in {view.name}.</p>
-					<p class="mt-1 text-sm text-muted-foreground">
-						<a class="underline" href="/settings/views#view-{view.id}">Edit its searches</a> to find more.
-					</p>
-				{/if}
-			</div>
+			<EmptyState icon={Check} title="All quiet" drawn>
+				No open {noun} in {view.name}.
+				<a
+					class="underline underline-offset-2 hover:text-foreground"
+					href="/settings/views#view-{view.id}">Edit its searches</a
+				>
+			</EmptyState>
 		{/if}
 	{:else}
 		<ContextMenu.Root bind:open={contextOpen}>
@@ -998,53 +956,34 @@
 				{#snippet child({ props })}
 					<div {...props} oncontextmenucapture={onContextMenu}>
 						{#key listShape}
-							<div class="grid gap-5" in:fade={LIST_SWAP} bind:this={groupsEl}>
+							<div in:fade={LIST_SWAP} bind:this={groupsEl}>
 								{#each listed as section (section.key)}
 									{@const closed = isCollapsed(section.key)}
 									<section
 										animate:flipGroup={FLIP}
-										out:slide={ROW_OUT}
+										out:fold
 										onoutrostart={outroStarted}
 										onoutroend={outroEnded}
+										class="pb-4"
 									>
 										{#if section.label}
-											<button
-												class="mb-1 flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left"
-												onclick={() => {
+											<SectionHeader
+												label={section.label}
+												count={section.units.length}
+												dot={section.color ? statusColor(section.color) : undefined}
+												{closed}
+												ontoggle={() => {
 													groupMotion = true;
 													setCollapsed(section.key, !closed);
 												}}
-												aria-expanded={!closed}
-											>
-												<ChevronDown
-													class={cn(
-														'size-3.5 text-muted-foreground',
-														groupMotion && 'transition-transform',
-														closed && '-rotate-90'
-													)}
-												/>
-												{#if section.color}
-													<span
-														class={cn(
-															'size-2 shrink-0 rounded-full',
-															MARK_DOT[statusColor(section.color)]
-														)}
-													></span>
-												{/if}
-												<h2 class="truncate text-xs font-semibold tracking-wide uppercase">
-													{section.label}
-												</h2>
-												<span class="text-xs text-muted-foreground tabular-nums"
-													>{section.units.length}</span
-												>
-											</button>
+											/>
 										{/if}
 										{#if !closed}
 											<!-- Opening or closing a section slides it; the rows' own transitions are local,
 									     so they do not also play. -->
 											<ul
-												transition:slide={groupMotion ? SECTION_SLIDE : { duration: 0 }}
-												class="relative grid grid-cols-[minmax(0,1fr)] gap-0.5"
+												transition:fold={{ duration: groupMotion ? BASE_MS : 0 }}
+												class="relative grid grid-cols-1"
 												role="listbox"
 												aria-multiselectable="true"
 												aria-label={section.label || view.name}
@@ -1052,10 +991,11 @@
 												{#each section.units as unit (unit.key)}
 													<li
 														animate:flipInGroup={FLIP}
-														in:fly={{ y: -8, duration: 200 }}
-														out:slide={ROW_OUT}
+														in:rise={{ y: -8 }}
+														out:fold
 														onoutrostart={outroStarted}
 														onoutroend={outroEnded}
+														class="min-w-0 pb-0.5"
 													>
 														{#if unit.stack}
 															{@render stackRow(unit.stack)}
@@ -1117,10 +1057,7 @@
 			onrowclick: (e: MouseEvent) => onRowClick(e, i),
 			ontoggle: (e: MouseEvent) => onToggle(e, i),
 			menu: () => menuFor([i.id]),
-			stack: stack && {
-				position: positionIn(stack, i.id) + 1,
-				size: stack.membersBottomFirst.length
-			}
+			stack: stack && placeIn(stack, i.id)
 		}}
 		{#if tableLayout}
 			<DashTableRow {...rowProps} columns={tableColumns} />
@@ -1136,8 +1073,7 @@
 	{:else}
 		<StackOutsideRow
 			member={m}
-			position={positionIn(stack, m.key) + 1}
-			size={stack.membersBottomFirst.length}
+			place={placeIn(stack, m.key)}
 			table={tableLayout}
 			selected={peekedOutsideMember?.key === m.key || (cursorIsIn(stack) && !peekedOutsideMember)}
 			onclick={() => peekOutside(stack, m)}

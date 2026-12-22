@@ -6,17 +6,18 @@ import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 import GitPullRequestClosed from '@lucide/svelte/icons/git-pull-request-closed';
 import GitPullRequestDraft from '@lucide/svelte/icons/git-pull-request-draft';
 import type { DashKind } from '$lib/shared/types';
+import type { Tone } from '$lib/tones';
 
 export type ShownState = 'open' | 'draft' | 'merged' | 'closed';
 
-export const STATE: Record<ShownState, { label: string; tone: string }> = {
-	open: { label: 'Open', tone: 'bg-signal-merge/12 text-signal-merge' },
-	draft: { label: 'Draft', tone: 'bg-muted text-muted-foreground' },
-	merged: { label: 'Merged', tone: 'bg-signal-reply/12 text-signal-reply' },
-	closed: { label: 'Closed', tone: 'bg-signal-fail/12 text-signal-fail' }
+export const STATE: Record<ShownState, { label: string; tone: Tone }> = {
+	open: { label: 'Open', tone: 'good' },
+	draft: { label: 'Draft', tone: 'muted' },
+	merged: { label: 'Merged', tone: 'done' },
+	closed: { label: 'Closed', tone: 'bad' }
 };
 
-interface StateFacts {
+export interface StateFacts {
 	kind: DashKind;
 	state: 'open' | 'closed' | 'merged';
 	draft: boolean;

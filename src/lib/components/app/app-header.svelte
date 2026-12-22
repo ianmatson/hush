@@ -18,7 +18,7 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { touchScreen } from '$lib/viewport';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import { SITE_URL } from '$lib/site';
 	import Search from '@lucide/svelte/icons/search';
@@ -30,7 +30,6 @@
 	import Tip from './tip.svelte';
 
 	const me = createQuery(meQuery);
-	const touchOnly = new MediaQuery('pointer: coarse');
 
 	const preloadAccountMenuPages = () =>
 		Promise.all([
@@ -272,7 +271,7 @@
 								<a {...props} href={SETTINGS_SECTIONS.general.href}><Settings /> Settings</a>
 							{/snippet}
 						</DropdownMenu.Item>
-						{#if !touchOnly.current}
+						{#if !touchScreen.current}
 							<DropdownMenu.Item>
 								{#snippet child({ props })}
 									<a {...props} href={SETTINGS_SECTIONS.keys.href}

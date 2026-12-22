@@ -5,7 +5,7 @@
 	import { eventsFor, type SnoozeEvent } from '$lib/shared/snooze';
 	import { snoozeOptions } from '$lib/time';
 	import Zap from '@lucide/svelte/icons/zap';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { phoneWidth } from '$lib/viewport';
 
 	/**
 	 * Snooze choices for any menu: times, then "until something happens" (only the events that
@@ -27,7 +27,6 @@
 	const M = $derived(menu === 'context' ? ContextMenu : DropdownMenu);
 	const events = $derived(eventsFor(subjects));
 	// A submenu beside a phone-wide menu has no room: list the conditions under a heading instead.
-	const narrow = new MediaQuery('max-width: 639px');
 </script>
 
 {#snippet eventItems()}
@@ -46,7 +45,7 @@
 {/each}
 {#if events.length}
 	<M.Separator />
-	{#if narrow.current}
+	{#if phoneWidth.current}
 		<M.Group>
 			<M.GroupHeading class="flex items-center gap-2 text-xs text-muted-foreground"
 				><Zap class="size-3.5" />Until something happens</M.GroupHeading

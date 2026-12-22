@@ -39,6 +39,9 @@
 	--chart-4: oklch(0.371 0 0);
 	--chart-5: oklch(0.269 0 0);
 	--radius: 0.625rem;
+	--header-h: 3rem;
+	--row-hover: 2.5%;
+	--row-selected: 4.5%;
 	--hairline: color-mix(in oklab, var(--foreground) 9%, transparent);
 	--panel: var(--background);
 	--thumb: var(--background);
@@ -85,6 +88,8 @@
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
+	--row-hover: 5%;
+	--row-selected: 8%;
 	--hairline: color-mix(in oklab, var(--foreground) 12%, transparent);
 	--panel: color-mix(in oklab, var(--card) 45%, var(--background));
 	--thumb: color-mix(in oklab, var(--foreground) 16%, var(--background));
@@ -299,6 +304,37 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		scale: none !important;
+	}
+}
+
+@utility list-row {
+	--row-base: var(--surface, var(--background));
+	--row-bg: var(--row-base);
+	background-color: var(--row-bg);
+	@media (hover: hover) {
+		&:hover {
+			--row-bg: color-mix(in oklab, var(--foreground) var(--row-hover), var(--row-base));
+		}
+	}
+	@media (any-pointer: fine) {
+		&[data-selected] {
+			--row-bg: color-mix(in oklab, var(--foreground) var(--row-selected), var(--row-base));
+		}
+	}
+	&:active {
+		--row-bg: color-mix(in oklab, var(--foreground) var(--row-selected), var(--row-base));
+	}
+	&[data-checked] {
+		--row-bg: color-mix(in oklab, var(--primary) 9%, var(--row-base));
+	}
+}
+
+@utility dot-separated {
+	& > * + *::before {
+		content: '·';
+		display: inline-block;
+		margin-inline: 0.375rem;
+		opacity: 0.6;
 	}
 }
 

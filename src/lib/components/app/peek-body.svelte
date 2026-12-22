@@ -20,11 +20,10 @@
 	import { canAttach } from '$lib/shared/attachments';
 	import { threadsByReview } from '$lib/shared/diff';
 	import { reviewThreadPath } from '$lib/shared/in-app-links';
-	import { externalContributor } from '$lib/shared/contributors';
 	import { rowShows } from '$lib/shared/row-parts';
 	import { subjectKey } from '$lib/shared/subject';
 	import { sanitize } from '$lib/html';
-	import { STATE, shownStateOf, stateIcon } from '$lib/item-state';
+	import { externalFact } from '$lib/item-facts';
 	import { ago } from '$lib/time';
 	import { cn } from '$lib/utils';
 	import type { PeekDTO, PeekEntry } from '$lib/shared/types';
@@ -36,7 +35,7 @@
 	import PeekFields from './peek-fields.svelte';
 	import ReactionBar from './reaction-bar.svelte';
 	import ReviewThread from './review-thread.svelte';
-	import ExternalBadge from './external-badge.svelte';
+	import Fact from './fact.svelte';
 	import GhLink from './gh-link.svelte';
 	import { branchUrl, profileUrl } from '$lib/shared/github-links';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
@@ -44,6 +43,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import StateBadge from './state-badge.svelte';
 	import Tip from './tip.svelte';
 
 	/** The contents of the peek panel: one PR or issue, fetched when shown. */
@@ -71,7 +71,7 @@
 	}
 	const external = $derived(
 		q.data && rowShows(me.data?.settings.rows, q.data.kind, 'external')
-			? externalContributor(q.data.authorAssociation, q.data.author.bot)
+			? externalFact(q.data.authorAssociation, q.data.author.bot)
 			: null
 	);
 	let composerEnd = $state<HTMLElement | null>(null);
@@ -175,14 +175,10 @@
 	</div>
 {:else if q.data}
 	{@const p = q.data}
-	{@const st = STATE[shownStateOf(p)]}
-	{@const Icon = stateIcon(p)}
 	<article class="grid gap-5 p-4 pb-6" data-item-ready={subjectKey(repo, number)}>
 		<header class="grid grid-cols-1 gap-2">
 			<div class="flex flex-wrap items-center gap-2 text-xs">
-				<span class={cn('flex items-center gap-1 rounded-full px-2 py-0.5 font-medium', st.tone)}
-					><Icon class="size-3.5" />{st.label}</span
-				>
+				<StateBadge item={p} />
 				<a
 					class="font-mono text-muted-foreground hover:text-foreground hover:underline"
 					href={p.url}
@@ -202,7 +198,7 @@
 					class="flex items-center gap-1.5 text-foreground"
 					>{@render avatar(p.author.avatar, 'size-4')}{p.author.login}</GhLink
 				>
-				{#if external}<ExternalBadge contributor={external} class="py-0 text-[0.7rem]" />{/if}
+				{#if external}<Fact {...external} />{/if}
 				<span>opened {ago(p.createdAt)}</span>
 				{#if p.pr}
 					<span class="opacity-50">·</span>

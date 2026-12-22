@@ -4,17 +4,18 @@ import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 import CircleX from '@lucide/svelte/icons/circle-x';
 import { ciWord } from '$lib/shared/ci';
 import type { CiState, CiWord } from '$lib/shared/types';
+import type { Tone } from '$lib/tones';
 
 export interface CiBadge {
 	icon: Component;
-	tone: string;
+	tone: Tone;
 	label: string;
 }
 
 const BADGE_OF_WORD: Record<CiWord, CiBadge> = {
-	success: { icon: CircleCheck, tone: 'text-signal-merge', label: 'Checks pass' },
-	failure: { icon: CircleX, tone: 'text-signal-fail', label: 'Checks fail' },
-	pending: { icon: CircleDashed, tone: 'text-signal-warn', label: 'Checks running' }
+	success: { icon: CircleCheck, tone: 'good', label: 'Checks pass' },
+	failure: { icon: CircleX, tone: 'bad', label: 'Checks fail' },
+	pending: { icon: CircleDashed, tone: 'warn', label: 'Checks running' }
 };
 
 export function ciBadge(ci: CiState | null | undefined): CiBadge | null {
