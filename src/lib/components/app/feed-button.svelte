@@ -4,12 +4,11 @@
 	import { keys, queryClient } from '$lib/queries';
 	import type { FeedDTO } from '$lib/shared/types';
 	import { cn } from '$lib/utils';
-	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import Rss from '@lucide/svelte/icons/rss';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import X from '@lucide/svelte/icons/x';
-	import Tip from './tip.svelte';
+	import IconButton from './icon-button.svelte';
 
 	/**
 	 * The Atom feed of one view or category: make it (and copy its secret URL), get a new address,
@@ -57,33 +56,28 @@
 
 {#if feed}
 	<DropdownMenu.Root>
-		<Tip text="Feed on">
-			{#snippet children(tipProps)}
-				<DropdownMenu.Trigger {...tipProps}>
-					{#snippet child({ props })}
-						<Button {...props} variant="ghost" size="icon-sm" aria-label="Feed of {name}"
-							><Rss class="text-orange-500" /></Button
-						>
-					{/snippet}
-				</DropdownMenu.Trigger>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<IconButton
+					{...props}
+					icon={Rss}
+					label="Feed of {name}"
+					tip="Feed is on"
+					class="text-orange-500 hover:text-orange-500"
+				/>
 			{/snippet}
-		</Tip>
+		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end">
 			<DropdownMenu.Item onclick={() => make(true)}><RefreshCw />New feed URL</DropdownMenu.Item>
 			<DropdownMenu.Item variant="destructive" onclick={off}><X />Turn off feed</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {:else}
-	<Tip text="Make a feed">
-		{#snippet children(props)}
-			<Button
-				{...props}
-				variant="ghost"
-				size="icon-sm"
-				aria-label="Make a feed of {name}"
-				class={cn(!feeds && 'invisible')}
-				onclick={() => make(false)}><Rss class="opacity-50" /></Button
-			>
-		{/snippet}
-	</Tip>
+	<IconButton
+		icon={Rss}
+		label="Make a feed of {name}"
+		tip="Make a feed"
+		class={cn(!feeds && 'invisible')}
+		onclick={() => make(false)}
+	/>
 {/if}
