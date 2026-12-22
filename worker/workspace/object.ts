@@ -49,6 +49,7 @@ import { sendSlackAlerts } from '../slack-alerts';
 import { slackConnection } from '../slack-store';
 import { slackIsConfigured } from '../slack';
 import { sendPush, vapidFromEnv, type PushMessage } from '../webpush';
+import { historyEntryOf } from './deliver';
 import { evaluationOf, type Command, type Config, type WorkspaceData } from './commit';
 import {
 	SLACK_REQUESTS_PER_MESSAGE,
@@ -643,26 +644,7 @@ export class Workspace extends DurableObject<Env> {
 		return this.store
 			.alertHistory(ALERT_HISTORY_SHOWN)
 			.filter((alert) => alert.delivery.status !== 'superseded')
-			.map((alert) => {
-				const item = engine.snapshot.items.get(alert.itemId)?.facts;
-				return {
-					id: alert.id,
-					sentAt: alert.createdAt,
-					title: alert.title,
-					body: alert.body,
-					url: alert.url,
-					item: item
-						? {
-								repo: item.repo,
-								number: item.number,
-								kind: item.kind,
-								title: item.title,
-								author: item.author,
-								authorAvatar: item.authorAvatar
-							}
-						: null
-				};
-			});
+			.map((alert) => historyEntryOf(alert, engine.snapshot.items.get(alert.itemId)?.facts));
 	}
 
 	async alertChannelsChanged(): Promise<void> {

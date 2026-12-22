@@ -9,22 +9,21 @@
 	import { ui } from '$lib/ui.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import Bell from '@lucide/svelte/icons/bell';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import CloudAlert from '@lucide/svelte/icons/cloud-alert';
 	import Settings from '@lucide/svelte/icons/settings';
 	import AlertRow from './alert-row.svelte';
 	import EmptyState from './empty-state.svelte';
 	import IconButton from './icon-button.svelte';
+	import RetryButton from './retry-button.svelte';
 	import RowsSkeleton from './rows-skeleton.svelte';
 	import SectionHeader from './section-header.svelte';
 	import SidePanel from './side-panel.svelte';
 
-	/**
-	 * The alert history: every push Hush sent in the last 30 days. A PR or issue opens on its full
-	 * page; other alerts open where the push went.
-	 */
+	/** The alert history of the last 30 days. */
 	const alerts = createQuery(alertsQuery);
 	const devices = createQuery(() => ({ ...pushDevicesQuery(), enabled: ui.alertsOpen }));
 	const days = $derived([...groupedBy(alerts.data ?? [], (a) => dayOf(a.sentAt))]);
+	const hasNoDevice = $derived(devices.data?.length === 0);
 	const SETTINGS = SETTINGS_PAGES.notifications.href;
 
 	// Dots mark what was new when you opened the panel; the bell counts from then.
@@ -49,6 +48,10 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet turnOnPush()}
+	<Button variant="outline" size="sm" href={SETTINGS} onclick={close}>Turn on push</Button>
+{/snippet}
+
 <SidePanel open={ui.alertsOpen} onclose={close} label="alerts" title="Alerts">
 	{#snippet start()}
 		<h2 class="px-1 text-sm font-semibold">Alerts</h2>
@@ -72,28 +75,13 @@
 			{/each}
 		</div>
 	{:else if alerts.isError}
-		<EmptyState icon={CircleAlert} title="Could not load your alerts">
+		<EmptyState icon={CloudAlert} title="Could not load your alerts">
 			{alerts.error.message}
-			<Button
-				variant="outline"
-				size="sm"
-				class="mx-auto mt-4 flex"
-				disabled={alerts.isFetching}
-				onclick={() => alerts.refetch()}>Try again</Button
-			>
+			{#snippet action()}<RetryButton query={alerts} />{/snippet}
 		</EmptyState>
 	{:else}
-		<EmptyState icon={Bell} title="No alerts yet">
+		<EmptyState icon={Bell} title="No alerts yet" action={hasNoDevice ? turnOnPush : undefined}>
 			Hush keeps each alert here for 30 days.
-			{#if devices.data?.length === 0}
-				<Button
-					variant="outline"
-					size="sm"
-					class="mx-auto mt-4 w-fit"
-					href={SETTINGS}
-					onclick={close}>Turn on push</Button
-				>
-			{/if}
 		</EmptyState>
 	{/if}
 </SidePanel>

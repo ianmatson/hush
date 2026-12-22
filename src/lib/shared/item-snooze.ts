@@ -7,6 +7,8 @@ export interface SnoozeChoice {
 	event?: SnoozeEvent;
 }
 
+export const UNTIL_NEW_ACTIVITY: SnoozeChoice = {};
+
 const NOT_READ_WORTHY = new Set<Change['kind']>(['labels', 'ci']);
 const READ_WORTHY = (c: Change) => !NOT_READ_WORTHY.has(c.kind);
 

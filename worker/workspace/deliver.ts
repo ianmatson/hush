@@ -6,7 +6,9 @@ import {
 	type DeliveryState,
 	type PushMark
 } from '../../src/lib/shared/push-policy';
-import type { Settings } from '../../src/lib/shared/types';
+import { parseGitHubItemUrl } from '../../src/lib/shared/item-page';
+import type { SubjectFacts } from '../../src/lib/shared/subject';
+import type { AlertDTO, AlertItem, Settings } from '../../src/lib/shared/types';
 import type { ItemId } from '../../src/lib/model/types';
 import type { PushMessage } from '../webpush';
 import type { StoredAlert } from './store';
@@ -58,6 +60,22 @@ const messageOf = (alert: StoredAlert, ctx: DeliveryContext): PushMessage => ({
 	url: alert.url,
 	tag: ctx.tagOf(alert.itemId)
 });
+
+const itemInAlert = ({ url, body }: StoredAlert): AlertItem => {
+	const { repo, number, kind } = parseGitHubItemUrl(url)!;
+	const [title] = body.split('\n');
+	return { repo, number, kind, title };
+};
+
+export function historyEntryOf(alert: StoredAlert, facts?: SubjectFacts): AlertDTO {
+	const { repo, number, kind, title, author, authorAvatar } = facts ?? itemInAlert(alert);
+	return {
+		id: alert.id,
+		sentAt: alert.createdAt,
+		title: alert.title,
+		item: { repo, number, kind, title, author, authorAvatar }
+	};
+}
 
 export function digestOf(alerts: StoredAlert[], duringQuiet: boolean, origin: string): PushMessage {
 	const noun = alerts.length === 1 ? 'alert' : 'alerts';

@@ -3,16 +3,16 @@ import type { Snapshot } from './changes';
 import type { SnoozeChoice } from './item-snooze';
 // Types shared by the Worker (worker/) and the SPA (src/).
 
-export type ActionKind =
+export type Ask =
 	| 'review'
+	| 're_review'
 	| 'fix_ci'
 	| 'address_review'
 	| 'resolve_conflict'
 	| 'merge'
 	| 'reply'
 	| 'triage'
-	| 'security'
-	| 'none';
+	| 'open';
 
 export type CiState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED';
 
@@ -310,7 +310,7 @@ export interface TurnedItem {
 	/** When the current turn started, best estimate. */
 	waitingSince: string;
 	stale: boolean;
-	actionLabel: string;
+	ask: Ask;
 	actionUrl: string;
 	/** Lower sorts first inside a turn group. */
 	priority: number;
@@ -468,20 +468,15 @@ export interface PeekTimelinePage {
 	before: string | null;
 }
 
-export type AlertItem = Pick<
-	TurnedItem,
-	'repo' | 'number' | 'kind' | 'title' | 'author' | 'authorAvatar'
->;
+export type AlertItem = Pick<TurnedItem, 'repo' | 'number' | 'kind' | 'title'> &
+	Partial<Pick<TurnedItem, 'author' | 'authorAvatar'>>;
 
 /** One alert from the history (the bell). */
 export interface AlertDTO {
 	id: string;
 	sentAt: number;
 	title: string;
-	body: string;
-	/** Where the alert went (the main action). */
-	url: string;
-	item: AlertItem | null;
+	item: AlertItem;
 }
 
 export interface PeekDTO {

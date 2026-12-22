@@ -4,7 +4,6 @@ import {
 	SETTINGS_DOCS,
 	defaultOf,
 	mergeSettings,
-	settingsChanges,
 	settingsFile,
 	settingsFromFile,
 	settingsOverrides,
@@ -140,30 +139,6 @@ describe('swipe settings', () => {
 		expect(check({ dash: { left: 'merge', right: 'snooze' } })).toMatch(/swipe.dash.left/);
 		expect(check({ dash: { up: 'snooze' } })).toMatch(/left.*right/);
 		expect(check({ inbox: {} })).toMatch(/swipe.inbox/);
-	});
-});
-
-describe('settingsChanges', () => {
-	it('has only the settings that changed', () => {
-		const base = { pushWhileOpen: false, views: DEFAULT_SETTINGS.views };
-		expect(settingsChanges(base, { ...base, pushWhileOpen: true })).toEqual({
-			pushWhileOpen: true
-		});
-		expect(settingsChanges(base, base)).toEqual({});
-	});
-
-	it('has only the keys of a group that changed, so other changes to the group stay', () => {
-		const base = { dash: DEFAULT_SETTINGS.dash };
-		const next = { dash: { ...DEFAULT_SETTINGS.dash, excludedTeams: ['acme/everyone'] } };
-		const patch = settingsChanges(base, next);
-		expect(patch).toEqual({ dash: { excludedTeams: ['acme/everyone'] } });
-		const changedElsewhere = mergeSettings(DEFAULT_SETTINGS, {
-			dash: { hideBots: !DEFAULT_SETTINGS.dash.hideBots }
-		});
-		expect(mergeSettings(changedElsewhere, patch).dash).toEqual({
-			...changedElsewhere.dash,
-			excludedTeams: ['acme/everyone']
-		});
 	});
 });
 

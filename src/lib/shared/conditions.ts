@@ -220,7 +220,7 @@ export const fieldsFor = (place: QueryPlace) =>
 
 export const emptyCondition = (word: string): Condition => ({ word, negate: false, values: [] });
 
-export const NO_CONDITIONS: Conditions = { mode: 'all', items: [] };
+const NO_CONDITIONS: Conditions = { mode: 'all', items: [] };
 
 export const isComplete = (c: Condition) => c.values.some((v) => v.trim());
 

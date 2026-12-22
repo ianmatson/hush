@@ -322,24 +322,6 @@ export function mergeSettings(base: Settings, patch: SettingsPatch): Settings {
 	return next as unknown as Settings;
 }
 
-function changedGroupKeys(base: object, next: object): object {
-	const was = base as Record<string, unknown>;
-	return Object.fromEntries(Object.entries(next).filter(([key, value]) => !same(value, was[key])));
-}
-
-export function settingsChanges(base: Partial<Settings>, next: Partial<Settings>): SettingsPatch {
-	const changes: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(next)) {
-		const was = base[key as keyof Settings];
-		if (same(value, was)) continue;
-		changes[key] =
-			GROUPS.has(key as keyof Settings) && was
-				? changedGroupKeys(was as object, value as object)
-				: value;
-	}
-	return changes as SettingsPatch;
-}
-
 const bool = (k: string) => (v: unknown) =>
 	typeof v === 'boolean' ? null : `"${k}" must be true or false.`;
 function validateAlertChannels(v: unknown): string | null {

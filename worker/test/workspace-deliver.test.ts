@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MINUTE_MS } from '../../src/lib/shared/durations';
-import { NOW } from '../../src/lib/model/testing';
-import { planDelivery, type DeliveryContext } from '../workspace/deliver';
+import { facts, NOW } from '../../src/lib/model/testing';
+import { historyEntryOf, planDelivery, type DeliveryContext } from '../workspace/deliver';
 import type { StoredAlert } from '../workspace/store';
 
 const alert = (n: number, reasons: StoredAlert['reasons'] = ['review-requested']): StoredAlert => ({
@@ -168,5 +168,33 @@ describe('planDelivery', () => {
 		expect(room.send).toEqual([
 			expect.objectContaining({ digest: true, alertIds: [alert(1).id, alert(2).id] })
 		]);
+	});
+});
+
+describe('historyEntryOf', () => {
+	it('shows the pull request as it is now', () => {
+		const now = facts(7, { title: 'A better title', author: 'octocat', authorAvatar: 'cat.png' });
+		expect(historyEntryOf(alert(7), now)).toEqual({
+			id: alert(7).id,
+			sentAt: NOW,
+			title: 'Alert 7',
+			item: {
+				repo: now.repo,
+				number: 7,
+				kind: 'pr',
+				title: 'A better title',
+				author: 'octocat',
+				authorAvatar: 'cat.png'
+			}
+		});
+	});
+
+	it('keeps what the alert said when the pull request left your views', () => {
+		expect(historyEntryOf(alert(7)).item).toEqual({
+			repo: 'PostHog/posthog',
+			number: 7,
+			kind: 'pr',
+			title: 'Change 7'
+		});
 	});
 });

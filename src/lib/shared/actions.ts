@@ -1,4 +1,4 @@
-import type { ActionKind, MergeMethod, PeekDTO } from './types';
+import type { Ask, MergeMethod, PeekDTO } from './types';
 
 /**
  * Actions on GitHub from Hush (the peek, its keys, and the command palette). One table: the
@@ -19,6 +19,8 @@ export type GhActionId =
 	| 'draft'
 	| 'close'
 	| 'reopen';
+
+export type ComposeIntent = Extract<GhActionId, 'comment' | 'approve' | 'request_changes'>;
 
 export type GhActionGroup = 'review' | 'merge' | 'state';
 
@@ -232,19 +234,17 @@ export function ghActions(p: PeekDTO): GhActionState[] {
 	return out;
 }
 
-/** The action that fits what the thread asks of you (the main button), if it applies. */
-export function mainAction(kind: ActionKind | null, states: GhActionState[]): GhActionState | null {
-	const pick: Partial<Record<ActionKind, GhActionId>> = {
-		review: 'approve',
-		fix_ci: 'rerun',
-		merge: 'merge',
-		reply: 'comment'
-	};
-	const want = kind ? pick[kind] : undefined;
-	return (
-		states.find((s) => s.id === want && !s.blocked) ??
-		states.find((s) => s.id === 'ready') ??
-		states.find((s) => s.id === 'comment') ??
-		null
-	);
+const ANSWER: Partial<Record<Ask, GhActionId>> = {
+	review: 'approve',
+	re_review: 'approve',
+	fix_ci: 'rerun',
+	merge: 'merge'
+};
+
+export function mainAction(
+	ask: Ask | undefined,
+	states: GhActionState[]
+): GhActionState | undefined {
+	const answer = ask && ANSWER[ask];
+	return states.find((s) => s.id === answer && !s.blocked) ?? states.find((s) => s.id === 'ready');
 }

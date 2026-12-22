@@ -123,7 +123,7 @@ describe('actions on GitHub', () => {
 		expect(ids(draft)).toContain('ready');
 		expect(ids(draft)).not.toContain('draft');
 		expect(ids(pr())).not.toContain('draft');
-		expect(mainAction(null, ghActions(draft))?.id).toBe('ready');
+		expect(mainAction('open', ghActions(draft))?.id).toBe('ready');
 		expect(mainAction('review', ghActions(pr({ can: editable })))?.id).toBe('approve');
 	});
 
@@ -139,11 +139,17 @@ describe('actions on GitHub', () => {
 		expect(ids(pr({ state: 'merged' }))).toEqual(['comment']);
 	});
 
-	it('picks the main action from what the thread asks of you', () => {
+	it('picks the main action from what the item asks of you', () => {
 		expect(mainAction('review', ghActions(pr()))?.id).toBe('approve');
-		expect(mainAction('merge', ghActions(pr({}, { mergeState: 'DIRTY' })))?.id).toBe('comment');
+		expect(mainAction('merge', ghActions(pr()))?.id).toBe('merge');
 		expect(mainAction('fix_ci', ghActions(pr({}, { failedRuns: [1] })))?.id).toBe('rerun');
-		expect(mainAction(null, ghActions(pr()))?.id).toBe('comment');
+	});
+
+	it('has no main action when GitHub would refuse it, or when the item asks for none', () => {
+		expect(mainAction('merge', ghActions(pr({}, { mergeState: 'DIRTY' })))).toBeUndefined();
+		expect(mainAction('fix_ci', ghActions(pr()))).toBeUndefined();
+		expect(mainAction('reply', ghActions(pr()))).toBeUndefined();
+		expect(mainAction(undefined, ghActions(pr()))).toBeUndefined();
 	});
 });
 

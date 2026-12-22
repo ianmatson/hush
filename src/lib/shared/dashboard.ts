@@ -5,7 +5,7 @@ import { DAY_MS } from './durations';
 import { sameLogin } from './logins';
 import { readsBoard } from './projects';
 import { counted } from './text';
-import type { DashItem, DashSection, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
+import type { Ask, DashItem, DashSection, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
 
 export const DEFAULT_DASH: DashSettings = {
 	excludedTeams: [],
@@ -94,21 +94,14 @@ export function expandSections(
 
 export type DashFacts = Omit<
 	TurnedItem,
-	| 'turn'
-	| 'turnReason'
-	| 'waitingSince'
-	| 'stale'
-	| 'actionLabel'
-	| 'actionUrl'
-	| 'dismissed'
-	| 'priority'
+	'turn' | 'turnReason' | 'waitingSince' | 'stale' | 'ask' | 'actionUrl' | 'dismissed' | 'priority'
 >;
 
 export interface TurnResult {
 	turn: Turn;
 	turnReason: string;
 	waitingSince: string;
-	actionLabel: string;
+	ask: Ask;
 	actionUrl: string;
 	/** Lower sorts first inside a turn group. */
 	priority: number;
@@ -143,6 +136,18 @@ export type TurnFacts = Pick<
 	| 'commentsNeedMe'
 >;
 
+export const ASK_LABEL: Record<Ask, string> = {
+	review: 'Review',
+	re_review: 'Re-review',
+	fix_ci: 'Fix CI',
+	address_review: 'Address',
+	resolve_conflict: 'Resolve',
+	merge: 'Merge',
+	reply: 'Reply',
+	triage: 'Triage',
+	open: 'Open'
+};
+
 const NEW_COMMITS_REASON = 'New commits since your review';
 const FOLLOWING = 'Involves you';
 
@@ -161,31 +166,31 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 		turnReason: string,
 		priority: number,
 		waitingSince: string | null,
-		actionLabel = 'Open',
+		ask: Ask = 'open',
 		actionUrl = i.url
 	): TurnResult => ({
 		turn,
 		turnReason,
 		priority,
 		waitingSince: waitingSince || i.updatedAt,
-		actionLabel,
+		ask,
 		actionUrl
 	});
 	const you = (
 		turnReason: string,
 		priority: number,
 		waitingSince: string | null,
-		actionLabel: string,
+		ask: Ask,
 		actionUrl = i.url
-	) => r('you', turnReason, priority, waitingSince, actionLabel, actionUrl);
+	) => r('you', turnReason, priority, waitingSince, ask, actionUrl);
 
 	if (i.state === 'merged') return r('none', 'Merged', 0, i.closedAt ?? null);
 	if (i.state === 'closed') return r('none', closedLabel(i.closeReason), 0, i.closedAt ?? null);
 
 	if (i.kind === 'issue') {
-		if (assigned && commentWaitsOnMe) return you(`@${commenter} replied`, 1, commentedAt, 'Reply');
-		if (assigned) return you('Assigned to you', 3, i.createdAt, 'Triage');
-		if (mine && commentWaitsOnMe) return you(`@${commenter} replied`, 2, commentedAt, 'Reply');
+		if (assigned && commentWaitsOnMe) return you(`@${commenter} replied`, 1, commentedAt, 'reply');
+		if (assigned) return you('Assigned to you', 3, i.createdAt, 'triage');
+		if (mine && commentWaitsOnMe) return you(`@${commenter} replied`, 2, commentedAt, 'reply');
 		if (mine && commentNeedsNothing)
 			return r('them', `@${commenter} replied, no reply needed`, 0, commentedAt);
 		if (mine)
@@ -201,18 +206,19 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 
 	if (mine) {
 		if (i.draft) return r('none', 'Draft', 0, i.updatedAt);
-		if (ciFailing(i.ci)) return you('CI failing', 0, i.lastCommitAt, 'Fix CI', `${i.url}/checks`);
+		if (ciFailing(i.ci)) return you('CI failing', 0, i.lastCommitAt, 'fix_ci', `${i.url}/checks`);
 		if (i.reviewDecision === 'CHANGES_REQUESTED')
-			return you('Changes requested', 1, i.updatedAt, 'Address');
-		if (i.mergeable === 'CONFLICTING') return you('Merge conflict', 1, i.updatedAt, 'Resolve');
+			return you('Changes requested', 1, i.updatedAt, 'address_review');
+		if (i.mergeable === 'CONFLICTING')
+			return you('Merge conflict', 1, i.updatedAt, 'resolve_conflict');
 		// Approved, but a question is still open: someone waits for an answer, so this comes before
 		// "Ready to merge".
 		if (i.reviewDecision === 'APPROVED' && i.openThreads > 0)
-			return you(counted(i.openThreads, 'open thread'), 2, i.updatedAt, 'Reply');
+			return you(counted(i.openThreads, 'open thread'), 2, i.updatedAt, 'reply');
 		if (i.reviewDecision === 'APPROVED' && !ciRunning(i.ci))
-			return you('Ready to merge', 2, i.updatedAt, 'Merge');
+			return you('Ready to merge', 2, i.updatedAt, 'merge');
 		if (commentWaitsOnMe && isAfter(commentedAt, i.lastCommitAt))
-			return you(`@${commenter} commented`, 2, commentedAt, 'Reply');
+			return you(`@${commenter} commented`, 2, commentedAt, 'reply');
 		if (commentNeedsNothing && isAfter(commentedAt, i.lastCommitAt))
 			return r('them', `@${commenter} commented, no reply needed`, 0, commentedAt);
 		if (ciRunning(i.ci)) return r('them', 'CI running', 0, i.lastCommitAt);
@@ -223,18 +229,18 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 	if (botPr && !i.requestedMe) return r('none', 'Bot PR', 0, i.updatedAt);
 	if (i.requestedMe)
 		return i.myLastReviewAt
-			? you('Re-review requested', 0, i.requestedAt, 'Review', `${i.url}/files`)
-			: you('Review requested', 0, i.requestedAt || i.createdAt, 'Review', `${i.url}/files`);
-	if (assigned) return you('Assigned to you', 1, i.updatedAt, 'Open');
+			? you('Re-review requested', 0, i.requestedAt, 'review', `${i.url}/files`)
+			: you('Review requested', 0, i.requestedAt || i.createdAt, 'review', `${i.url}/files`);
+	if (assigned) return you('Assigned to you', 1, i.updatedAt, 'open');
 	if (i.myLastReviewAt && isAfter(i.lastCommitAt, i.myLastReviewAt))
-		return you(NEW_COMMITS_REASON, 2, i.lastCommitAt, 'Re-review', `${i.url}/files`);
+		return you(NEW_COMMITS_REASON, 2, i.lastCommitAt, 're_review', `${i.url}/files`);
 	if (i.requestedTeams.length)
 		return r(
 			'team',
 			`Review for ${i.requestedTeams[0]}`,
 			0,
 			i.requestedAt || i.createdAt,
-			'Review',
+			'review',
 			`${i.url}/files`
 		);
 	if (i.myLastReviewAt)

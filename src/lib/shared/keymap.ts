@@ -69,7 +69,7 @@ export const COMMANDS: KeyCommand[] = [
 		scope: 'list' as const,
 		keys: [String(n)]
 	})),
-	{ id: 'list.refresh', label: 'Sync with GitHub now', scope: 'list', keys: ['r'] },
+	{ id: 'list.refresh', label: 'Refresh from GitHub', scope: 'list', keys: ['r'] },
 
 	{
 		id: 'list.escape',
@@ -123,7 +123,7 @@ export const COMMANDS: KeyCommand[] = [
 		keys: ['Enter', 'Tab']
 	},
 	{ id: 'editor.suggestClose', label: 'Suggestions: close', scope: 'editor', keys: ['Escape'] },
-	{ id: 'editor.save', label: 'Save settings.json', scope: 'editor', keys: ['Mod+s'] }
+	{ id: 'editor.save', label: 'Save settings', scope: 'editor', keys: ['Mod+s'] }
 ];
 
 export const COMMAND = new Map(COMMANDS.map((c) => [c.id, c]));
