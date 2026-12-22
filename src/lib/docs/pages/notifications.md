@@ -80,9 +80,8 @@ In settings.json this is [`quietHours`](/docs/settings#quiethours).
 
 ## Alert history
 
-The bell in the header lists every alert from the last 30 days, by day, newest first, also those that waited during quiet hours. A dot marks the alerts that are new since you last opened the list.
+The bell in the header lists your last 100 alerts from the last 30 days, by day, newest first, also those that waited during quiet hours. A dot marks the alerts that are new since you last opened the list.
 
-- Choose an alert about a pull request or issue to open its [full page](/docs/peek#full-page). The alert history closes.
-- Other alerts, such as a digest, open where the alert went.
+Choose an alert to open the [full page](/docs/peek#full-page) of its pull request or issue.
 
 A count of the new alerts can also show on the browser tab and on the app icon. See [Browser tab](/docs/appearance-and-menus#browser-tab).

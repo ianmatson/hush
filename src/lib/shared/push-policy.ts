@@ -1,6 +1,4 @@
 import { MINUTE_MS } from './durations';
-import { inQuietHours } from './quiet';
-import type { Settings } from './types';
 
 export const APP_FOCUS_MESSAGE = 'focus';
 export const APP_BLUR_MESSAGE = 'blur';
@@ -59,34 +57,6 @@ export function mayBuzzAgain(
 export interface DeliveryState {
 	recentSends: number[];
 	lastDigestAt: number;
-}
-
-type DeliverySettings = Pick<Settings, 'quietHours' | 'pushDigestMinutes' | 'pushLimit'>;
-
-export type HoldReason = 'quiet' | 'digest' | 'limit';
-
-function sendsInLimitWindow(limit: PushLimit, now: number, recentSends: number[]): number {
-	const windowStart = now - limit.minutes * MINUTE_MS;
-	return recentSends.filter((at) => at > windowStart).length;
-}
-
-export function limitRoom(settings: DeliverySettings, now: number, state: DeliveryState): number {
-	if (!settings.pushLimit) return Number.POSITIVE_INFINITY;
-	const used = sendsInLimitWindow(settings.pushLimit, now, state.recentSends);
-	return Math.max(0, settings.pushLimit.count - used);
-}
-
-export function holdReason(
-	settings: DeliverySettings,
-	now: number,
-	state: DeliveryState,
-	urgent = false
-): HoldReason | null {
-	if (inQuietHours(settings.quietHours, now)) return 'quiet';
-	if (urgent) return null;
-	if (settings.pushDigestMinutes !== null) return 'digest';
-	if (limitRoom(settings, now, state) === 0) return 'limit';
-	return null;
 }
 
 export function keptSends(recentSends: number[], now: number, limit: PushLimit | null): number[] {
