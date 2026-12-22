@@ -45,6 +45,7 @@ const range = (from: number, to: number) =>
 
 export const COMMANDS: KeyCommand[] = [
 	{ id: 'palette', label: 'Search and commands', scope: 'global', keys: ['Mod+k'] },
+	{ id: 'undo', label: 'Undo the last action', scope: 'global', keys: ['Mod+z'] },
 
 	{ id: 'list.next', label: 'Next', scope: 'list', keys: ['j', 'ArrowDown'] },
 	{ id: 'list.prev', label: 'Previous', scope: 'list', keys: ['k', 'ArrowUp'] },

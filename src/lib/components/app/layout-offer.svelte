@@ -6,6 +6,7 @@
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { FAST_MS, rise } from '$lib/motion';
 	import { ui } from '$lib/ui.svelte';
+	import { undoable } from '$lib/undo.svelte';
 	import { Button } from '$lib/components/ui/button';
 
 	const TABLE_LAYOUT_OFFER = 'table-layout-offer';
@@ -31,10 +32,7 @@
 		toast.success('Table layout on', {
 			description: 'Change it at any time in Settings → General.',
 			duration: UNDO_TOAST_MS,
-			action: {
-				label: 'Undo',
-				onClick: () => void saveSettings({ rowLayout: 'cards' }, 'Back to cards')
-			}
+			...undoable(() => saveSettings({ rowLayout: 'cards' }, 'Back to cards'))
 		});
 	}
 </script>

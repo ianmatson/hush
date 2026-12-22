@@ -45,7 +45,7 @@ export async function sendAction(
 		else if (res.branchError)
 			progress.info(BRANCH_KEPT, { description: `${p.pr?.head}: ${res.branchError}` });
 		else if (res.deletedBranch) progress.success(MERGED_AND_DELETED);
-		else progress.success(GH_ACTIONS[id].done, undoFor(p, id, opts));
+		else progress.success(GH_ACTIONS[id].done, undoOf(p, id, opts));
 		return true;
 	} catch (err) {
 		progress.error(`${GH_ACTIONS[id].label}: ${(err as Error).message}`);
@@ -55,9 +55,9 @@ export async function sendAction(
 	}
 }
 
-function undoFor(p: PeekDTO, id: GhActionId, opts: { method?: MergeMethod }) {
+function undoOf(p: PeekDTO, id: GhActionId, opts: { method?: MergeMethod }) {
 	const undo = GH_ACTIONS[id].undo;
-	return undo ? { action: { label: 'Undo', onClick: () => void sendAction(p, undo, opts) } } : {};
+	return undo && (() => sendAction(p, undo, opts));
 }
 
 function appendToPeekTimeline(repo: string, number: number, entry: PeekEntry) {

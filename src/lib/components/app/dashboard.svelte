@@ -611,12 +611,11 @@
 	const toggleSnooze = (ids: string[]) =>
 		showSnoozed ? unsnooze(ids) : snooze(ids, UNTIL_NEW_ACTIVITY);
 
-	function markAllRead() {
-		const ids = visibleItems.filter((i) => i.unread).map((i) => i.id);
-		if (!ids.length) return;
-		setItemsRead(ids, true);
-		toast(`Marked ${ids.length} as read`);
-	}
+	const markAllRead = () =>
+		setItemsRead(
+			visibleItems.filter((i) => i.unread).map((i) => i.id),
+			true
+		);
 
 	function open(i: DashItem, url: string) {
 		openOnGitHub(url);

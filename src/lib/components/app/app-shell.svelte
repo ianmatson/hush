@@ -16,11 +16,13 @@
 	import { clearNotificationsFor, clearNotificationsWhileAppIsOpen } from '$lib/notification-clear';
 	import { subjectKey } from '$lib/shared/subject';
 	import { openOrgNote } from '$lib/org-note.svelte';
-	import { setKeyChanges } from '$lib/keys.svelte';
+	import { commandFor, ignoreKey, setKeyChanges } from '$lib/keys.svelte';
+	import { undo } from '$lib/undo.svelte';
 	import OrgNote from './org-note.svelte';
 	import NavigationProgress from './navigation-progress.svelte';
+	import Notice from './notice.svelte';
 	import { peek } from '$lib/peek.svelte';
-	import { cn } from '$lib/utils';
+	import { Button } from '$lib/components/ui/button';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -86,7 +88,14 @@
 		!isRestoring.current && (me.data !== undefined || signedOut || onLogin || me.isError)
 	);
 	const unreachable = $derived(me.isError && !signedOut && !onLogin);
+
+	function onkeydown(e: KeyboardEvent) {
+		if (ignoreKey(e) || commandFor(e, ['global']) !== 'undo') return;
+		if (undo.last()) e.preventDefault();
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <!-- Links load their page's code as soon as they are on screen (not on hover), so a first
      visit opens at once, also from a shortcut or the palette. -->
@@ -102,24 +111,26 @@
 			<AlertsPanel />
 		{/if}
 		{#if unreachable}
-			<p
-				role="alert"
-				class={cn(
-					'mx-auto flex max-w-4xl flex-wrap items-baseline gap-x-2 px-3 text-sm text-destructive sm:px-4',
-					me.data ? 'pt-2' : 'pt-6'
-				)}
-			>
-				<span>Hush cannot reach its server: {me.error?.message}</span>
-				<button
-					type="button"
-					class="text-link"
-					disabled={me.isFetching}
-					onclick={() => me.refetch()}>Retry</button
-				>
-			</p>
+			<div class="mx-auto max-w-4xl px-4 pt-3">
+				<Notice tone="bad" title="Hush cannot reach its server">
+					{me.error?.message}
+					{#snippet actions()}
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={me.isFetching}
+							onclick={() => me.refetch()}>Try again</Button
+						>
+					{/snippet}
+				</Notice>
+			</div>
 		{/if}
 		{#if !unreachable || me.data}
 			{@render children()}
 		{/if}
+	{:else}
+		<div role="status" class="grid min-h-dvh animate-late place-items-center">
+			<img src="/icon.svg" alt="Loading Hush" class="size-12 animate-pulse rounded-2xl" />
+		</div>
 	{/if}
 </div>

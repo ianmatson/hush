@@ -1,7 +1,8 @@
 import { toast, type ExternalToast } from 'svelte-sonner';
+import { undoable } from '$lib/undo.svelte';
 
 export interface ProgressToast {
-	success: (message: string, data?: ExternalToast) => void;
+	success: (message: string, undo?: () => unknown) => void;
 	info: (message: string, data?: ExternalToast) => void;
 	error: (message: string, data?: ExternalToast) => void;
 }
@@ -9,7 +10,8 @@ export interface ProgressToast {
 export function progressToast(pending: string, data: ExternalToast = {}): ProgressToast {
 	const id = toast.loading(pending, data);
 	return {
-		success: (message, more) => void toast.success(message, { ...data, ...more, id }),
+		success: (message, undo) =>
+			void toast.success(message, { ...data, ...(undo && undoable(undo, id)), id }),
 		info: (message, more) => void toast(message, { ...data, ...more, id }),
 		error: (message, more) => void toast.error(message, { ...data, ...more, id })
 	};
