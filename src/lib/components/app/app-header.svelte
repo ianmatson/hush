@@ -13,6 +13,7 @@
 	import { cn } from '$lib/utils';
 	import * as Avatar from '$lib/components/ui/avatar';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { SlidingPill } from '$lib/components/ui/sliding-pill';
 	import Settings from '@lucide/svelte/icons/settings';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -25,6 +26,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { palette } from '$lib/palette.svelte';
+	import Keys from './keys.svelte';
 	import Tip from './tip.svelte';
 
 	const me = createQuery(meQuery);
@@ -84,8 +86,21 @@
 	const badgeText = (n: number) => (n > MAX_BADGE ? `${MAX_BADGE}+` : String(n));
 	const linkName = (l: { label: string; badge: number }) =>
 		l.badge ? `${l.label}, ${l.badge} unread` : l.label;
-	const MORE_CLASS =
-		'flex shrink-0 items-center gap-1 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground hover:text-foreground';
+	const TAB_CLASS =
+		'pressable touch-target relative flex h-7 shrink-0 items-center rounded-lg px-2.5 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+	const MORE_CLASS = `${TAB_CLASS} gap-1`;
+	const ICON_BUTTON_CLASS =
+		'pressable touch-target relative flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50';
+
+	let pointerLast = $state(false);
+
+	let ringing = $state(false);
+	let alertsBefore: number | undefined;
+	$effect(() => {
+		if (!alerts.data) return;
+		if (alertsBefore !== undefined && newAlerts > alertsBefore) ringing = true;
+		alertsBefore = newAlerts;
+	});
 </script>
 
 {#snippet badge(n: number, extra = '')}
@@ -93,7 +108,7 @@
 		<span
 			aria-hidden="true"
 			class={cn(
-				'min-w-4.5 rounded-full bg-primary px-1 text-center text-[0.68rem] leading-4 text-primary-foreground tabular-nums',
+				'min-w-4 rounded-full bg-signal-review/12 px-1 text-center text-2xs leading-4 font-medium text-signal-review tabular-nums dark:bg-signal-review/20',
 				extra
 			)}>{badgeText(n)}</span
 		>
@@ -102,7 +117,7 @@
 
 {#snippet moreLabel(waiting: boolean)}
 	<span class="hidden sm:inline">More</span>
-	{#if waiting}<span class="size-1.5 rounded-full bg-primary"></span>{/if}
+	{#if waiting}<span class="size-1.5 rounded-full bg-signal-review"></span>{/if}
 	<ChevronDown class="size-3.5" />
 {/snippet}
 
@@ -113,22 +128,24 @@
 		tabindex={measured ? -1 : undefined}
 		aria-label={linkName(l)}
 		aria-current={!measured && active(l.href) ? 'page' : undefined}
-		class={cn(
-			'flex max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground',
-			active(l.href) && 'bg-muted text-foreground'
-		)}
+		class={cn(TAB_CLASS, 'max-w-48 gap-1.5', active(l.href) && 'text-foreground')}
 	>
 		<span class="truncate">{l.label}</span>
 		{@render badge(l.badge, 'shrink-0')}
 	</a>
 {/snippet}
 
-<header class="sticky top-0 z-20 border-b bg-background/85 backdrop-blur">
+<svelte:window
+	onkeydowncapture={() => (pointerLast = false)}
+	onpointerdowncapture={() => (pointerLast = true)}
+/>
+
+<header class="sticky top-0 z-20 border-b border-hairline bg-background/80 backdrop-blur-xl">
 	<div data-header-bar class="mx-auto flex h-12 max-w-4xl items-center gap-3 px-3 sm:gap-4 sm:px-4">
 		<a
 			href={SITE_URL}
 			aria-label="Hush for GitHub home page"
-			class="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
+			class="touch-target relative flex shrink-0 pressable items-center gap-2 rounded-md font-semibold tracking-tight outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
 		>
 			<img src="/icon.svg" alt="" class="size-5 rounded-[5px]" />
 			<span class="hidden sm:inline">hush</span>
@@ -141,9 +158,18 @@
 				</div>
 			</div>
 			<nav
-				class={cn('flex min-w-0 items-center gap-0.5 text-sm', !measured && 'overflow-hidden')}
+				class={cn(
+					'relative isolate flex min-w-0 items-center gap-0.5 text-sm',
+					!measured && 'overflow-hidden'
+				)}
 				aria-label="Views"
 			>
+				<SlidingPill
+					target="[aria-current='page']"
+					follow={page.url.pathname}
+					instant={!pointerLast}
+					class="-z-10 rounded-lg bg-muted"
+				/>
 				{#each links as l, k (l.href)}
 					{#if shown.includes(k)}{@render link(l, false)}{/if}
 				{/each}
@@ -170,27 +196,25 @@
 						<a
 							{...props}
 							href="/settings/views?new=1"
-							class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+							class={ICON_BUTTON_CLASS}
 							aria-label="New view"><Plus class="size-4" /></a
 						>
 					{/snippet}
 				</Tip>
 			</nav>
 		</div>
-		<div class="ml-auto flex items-center gap-1">
-			<Tip text="Search and commands ({keysOf('palette')[0] ?? ''})">
+		<div class="ml-auto flex items-center gap-1 pointer-coarse:gap-2.5">
+			<Tip text="Search and commands" keys={keysOf('palette')[0]}>
 				{#snippet children(props)}
 					<button
 						{...props}
 						type="button"
 						aria-label="Search and commands ({keysOf('palette')[0] ?? ''})"
-						class="flex h-7 items-center gap-2 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:w-7 max-md:justify-center md:border md:pr-1 md:pl-2 md:text-xs"
+						class="touch-target relative flex h-7 pressable items-center gap-2 rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 max-md:w-7 max-md:justify-center md:mr-1 md:bg-muted/70 md:pr-1.5 md:pl-2 md:text-xs"
 						onclick={() => (palette.open = true)}
 					>
-						<Search class="size-4 md:size-3.5" /><span class="hidden md:inline">Search</span><kbd
-							class="hidden rounded bg-muted px-1 font-sans text-[0.65rem] md:inline"
-							>{keysOf('palette')[0] ?? ''}</kbd
-						>
+						<Search class="size-4 md:size-3.5" /><span class="hidden md:inline">Search</span>
+						<Keys text={keysOf('palette')[0]} class="hidden md:inline-flex" />
 					</button>
 				{/snippet}
 			</Tip>
@@ -201,16 +225,16 @@
 						type="button"
 						aria-label={newAlerts ? `Alerts, ${newAlerts} new` : 'Alerts'}
 						aria-pressed={ui.alertsOpen}
-						class={cn(
-							'relative flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground',
-							ui.alertsOpen && 'bg-muted text-foreground'
-						)}
+						class={cn(ICON_BUTTON_CLASS, ui.alertsOpen && 'bg-muted text-foreground')}
 						onclick={() => (ui.alertsOpen = !ui.alertsOpen)}
 					>
-						<Bell class="size-4" />
+						<Bell
+							class={cn('size-4 origin-top', ringing && 'animate-bell')}
+							onanimationend={() => (ringing = false)}
+						/>
 						{#if newAlerts}
 							<span
-								class="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-primary px-0.5 text-center text-[0.6rem] leading-3.5 text-primary-foreground tabular-nums"
+								class="absolute top-0 right-0 min-w-3.5 rounded-full bg-signal-review px-0.5 text-center text-[0.5625rem] leading-3.5 font-semibold text-white tabular-nums ring-2 ring-background"
 								>{newAlerts > 9 ? '9+' : newAlerts}</span
 							>
 						{/if}
@@ -221,14 +245,14 @@
 				<DropdownMenu.Root onOpenChange={(open) => open && preloadAccountMenuPages()}>
 					<DropdownMenu.Trigger
 						aria-label="Account menu"
-						class="cursor-pointer rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+						class="touch-target relative pressable cursor-pointer rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:ml-1"
 					>
 						<Avatar.Root class="size-7">
 							<Avatar.Image src={me.data.avatarUrl} alt={me.data.login} />
 							<Avatar.Fallback>{me.data.login.slice(0, 2).toUpperCase()}</Avatar.Fallback>
 						</Avatar.Root>
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end" class="min-w-48">
+					<DropdownMenu.Content align="end" class="min-w-56">
 						<DropdownMenu.Label>
 							<div class="text-sm font-medium text-foreground">{me.data.name ?? me.data.login}</div>
 							<div class="text-xs font-normal text-muted-foreground">@{me.data.login}</div>

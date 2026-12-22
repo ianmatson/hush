@@ -2,14 +2,19 @@
 	import type { Snippet } from 'svelte';
 	import { createAttachmentKey } from 'svelte/attachments';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import Keys from './keys.svelte';
 
 	let {
 		text,
+		keys,
+		side,
 		focusable = true,
 		onlyWhenTruncated = false,
 		children
 	}: {
 		text: string | null | undefined;
+		keys?: string;
+		side?: 'top' | 'right' | 'bottom' | 'left';
 		focusable?: boolean;
 		onlyWhenTruncated?: boolean;
 		children: Snippet<[Record<string, unknown>]>;
@@ -61,7 +66,7 @@
 				{@render children(triggerProps(props))}
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content collisionPadding={8}>{text}</Tooltip.Content>
+		<Tooltip.Content collisionPadding={8} {side}>{text}<Keys text={keys} /></Tooltip.Content>
 	</Tooltip.Root>
 {:else}
 	{@render children({})}
