@@ -1,14 +1,11 @@
 <script lang="ts">
-	import { scale } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { Button } from '$lib/components/ui/button';
+	import { FAST_MS, rise } from '$lib/motion';
 	import { cn } from '$lib/utils';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import Tip from './tip.svelte';
+	import IconButton from './icon-button.svelte';
 
 	const SHOW_WHEN_BELOW_PX = 400;
-	const APPEAR_MS = 150;
 
 	let {
 		scroller,
@@ -61,28 +58,13 @@
 </script>
 
 {#if farFromBottom}
-	<div
-		class={cn('z-20', className)}
-		transition:scale={{
-			start: 0.8,
-			duration: prefersReducedMotion.current ? 0 : APPEAR_MS,
-			easing: cubicOut
-		}}
-	>
-		<Tip text="Scroll to bottom">
-			{#snippet children(props)}
-				<Button
-					{...props}
-					variant="outline"
-					size="icon"
-					class="rounded-full bg-popover/95 shadow-md backdrop-blur"
-					aria-label="Scroll to bottom"
-					onclick={(e: MouseEvent) => {
-						(props.onclick as ((e: MouseEvent) => void) | undefined)?.(e);
-						scrollToBottom();
-					}}><ArrowDown /></Button
-				>
-			{/snippet}
-		</Tip>
+	<div class={cn('z-20', className)} transition:rise={{ y: 6, duration: FAST_MS }}>
+		<IconButton
+			icon={ArrowDown}
+			label="Scroll to bottom"
+			size="icon"
+			class="rounded-full bg-popover/92 shadow-float backdrop-blur-xl hover:bg-popover dark:hover:bg-popover"
+			onclick={scrollToBottom}
+		/>
 	</div>
 {/if}

@@ -2,7 +2,7 @@ import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
 import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import type { CategoryPin } from '$lib/shared/categories';
-import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { lowerFirstWord, snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
 import type { CategoryGroup, DashItem } from '$lib/shared/types';
 import type { ItemsResponse } from '$lib/model/present';
 
@@ -105,7 +105,7 @@ export async function snoozeItems(ids: string[], choice: SnoozeChoice) {
 	}));
 	try {
 		await api.snoozeItems(itemIdsOf(items), choice);
-		toast(`Snoozed ${snoozeLabel(choice).replace(/^Until/, 'until')}`, {
+		toast(`Snoozed ${lowerFirstWord(snoozeLabel(choice))}`, {
 			description: describe(items),
 			action: {
 				label: 'Undo',

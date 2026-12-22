@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventHappened, eventsFor, snoozeOutcome } from './snooze';
+import { eventHappened, eventsAhead, snoozeOutcome, type Snoozable } from './snooze';
 import type { Enrichment } from './types';
 
 const since = Date.parse('2026-09-20T12:00:00Z');
@@ -68,11 +68,25 @@ describe('eventHappened', () => {
 	});
 });
 
-describe('eventsFor', () => {
-	it('offers only events valid for all selected subjects', () => {
-		expect(eventsFor(['pr']).map((e) => e.id)).toContain('ci_pass');
-		expect(eventsFor(['pr', 'issue']).map((e) => e.id)).toEqual(['reply', 'closed']);
-		expect(eventsFor(['other'])).toEqual([]);
+describe('eventsAhead', () => {
+	const idsAhead = (...items: Snoozable[]) => eventsAhead(items).map((e) => e.id);
+
+	it('offers only events that fit every item', () => {
+		expect(idsAhead({ kind: 'pr' })).toContain('ci_pass');
+		expect(idsAhead({ kind: 'pr' }, { kind: 'issue' })).toEqual(['reply', 'closed']);
+		expect(idsAhead()).toEqual([]);
+	});
+	it('leaves out an event that already happened for every item', () => {
+		const passing: Snoozable = { kind: 'pr', ci: 'SUCCESS' };
+		const failing: Snoozable = { kind: 'pr', ci: 'FAILURE' };
+		expect(idsAhead(passing)).not.toContain('ci_pass');
+		expect(idsAhead(failing)).toContain('ci_pass');
+		expect(idsAhead(failing)).not.toContain('ci_done');
+		expect(idsAhead(passing, failing)).toContain('ci_pass');
+	});
+	it('offers no event for a merged or closed item', () => {
+		expect(idsAhead({ kind: 'pr', state: 'merged' })).toEqual([]);
+		expect(idsAhead({ kind: 'issue', state: 'closed' })).toEqual([]);
 	});
 });
 

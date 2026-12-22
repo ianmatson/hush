@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PeekHost from '$lib/components/app/peek-host.svelte';
 	import { closeRowMenus } from '$lib/row-menus.svelte';
 	import { untrack } from 'svelte';
 	import {
@@ -20,10 +19,8 @@
 		unsnoozeItems
 	} from '$lib/item-actions';
 	import type { SnoozeChoice } from '$lib/shared/item-snooze';
-	import { alreadyTrue } from '$lib/shared/snooze';
-	import { snoozeOptions } from '$lib/time';
+	import { untilTomorrow } from '$lib/snooze-menu';
 	import SnoozeButton from './snooze-button.svelte';
-	import SnoozeSheet from './snooze-sheet.svelte';
 	import ShortcutsDialog from '$lib/components/app/shortcuts-dialog.svelte';
 	import { LIST_MOUSE, shortcutsFor } from '$lib/shortcuts';
 	import { commandFor, ignoreKey, keyActivatesFocusedControl, keysOf } from '$lib/keys.svelte';
@@ -86,7 +83,6 @@
 	import MarkFilter from './marks/mark-filter.svelte';
 	import KindSelect from './kind-select.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import * as Alert from '$lib/components/ui/alert';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import DashRow from './dash-row.svelte';
 	import DashTableRow from './dash-table-row.svelte';
@@ -95,10 +91,8 @@
 	import AppMenu from './app-menu.svelte';
 	import { meQuery } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
-	import { claimPeek, closePeek, peek, releasePeekHoldUnlessOn } from '$lib/peek.svelte';
+	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { keepHeldRow } from '$lib/shared/held-row';
-	import ItemWhyLine from './item-why-line.svelte';
-	import { changesSinceOpening } from '$lib/changes-since-opening.svelte';
 	import SwipeRow, { type SwipeSide } from './swipe-row.svelte';
 	import BulkBar from './bulk-bar.svelte';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
@@ -110,7 +104,10 @@
 	import FunnelX from '@lucide/svelte/icons/funnel-x';
 	import Link from '@lucide/svelte/icons/link';
 	import EmptyState from './empty-state.svelte';
+	import IconButton from './icon-button.svelte';
 	import ListStatus from './list-status.svelte';
+	import Notice from './notice.svelte';
+	import Peek from './peek.svelte';
 	import RowsSkeleton from './rows-skeleton.svelte';
 	import SectionHeader from './section-header.svelte';
 	import Tip from './tip.svelte';
@@ -168,7 +165,6 @@
 	let refreshing = $state(false);
 	let categoryFilter = $state<CategoryFilter[]>([]);
 	let showSnoozed = $state(false);
-	let snoozeSheetIds = $state<string[] | null>(null);
 	let selectedId = $state<string | null>(null);
 	let helpOpen = $state(false);
 	const DEFAULT_COLLAPSED = new Set(['drafts']);
@@ -313,8 +309,6 @@
 	const itemsOfUnit = (u: ListUnit) => (u.stack ? inListMembers(rotated(u.stack)) : [u.item]);
 	const visibleItemOfUnit = (u: ListUnit) => itemsOfUnit(u).slice(0, 1);
 
-	const sectionLabelOf = (id: string) =>
-		sections.find((section) => section.items.some((x) => x.id === id))?.label || view.name;
 	const listed = $derived(
 		sections.map((section) => {
 			const units = unitsOf(section.items, stackOf);
@@ -357,8 +351,6 @@
 		return owns && !peekedOutsideMember ? row : null;
 	});
 	const peekCurrentKey = $derived(peekedOutsideMember?.key ?? peekItem?.id ?? null);
-	const peekStack = $derived(peekCurrentKey ? (stackOf.get(peekCurrentKey) ?? null) : null);
-	const peekChanges = changesSinceOpening(() => peekItem);
 	let readByPeek: string | null = null;
 	$effect(() => {
 		const i = peekItem;
@@ -399,7 +391,7 @@
 	/** This page takes the peek over, on the cursor row. */
 	function take() {
 		restoredFor = peekOwner;
-		claimPeek(peekOwner);
+		peek.claim(peekOwner);
 	}
 	// While this page owns it, the peek shows the cursor row, with this page's actions. It closes
 	// when no row is left.
@@ -414,32 +406,37 @@
 					repo: outside.repo,
 					number: outside.number,
 					title: outside.title,
-					url: outside.url,
-					need: null
+					url: outside.url
 				};
 				return;
 			}
-			releasePeekHoldUnlessOn(i?.id ?? null);
-			if (!i) return closePeek();
+			peek.releaseUnlessOn(i?.id ?? null);
+			if (!i) return peek.close();
 			peek.target = {
 				id: i.id,
 				repo: i.repo,
 				number: i.number,
 				title: i.title,
 				url: i.url,
-				need: i.requestedMe ? 'review' : null
+				item: i
 			};
 		});
 	});
 	$effect(() => {
 		if (!owns) return;
-		peek.header = peekHeader;
-		peek.footer = peekFooter;
+		peek.page = peekPage;
 		return () => {
-			if (peek.header === peekHeader) peek.header = null;
-			if (peek.footer === peekFooter) peek.footer = null;
+			if (peek.page === peekPage) peek.page = null;
 		};
 	});
+	const peekPage: PeekPage = {
+		header: peekHeader,
+		footer: peekFooter,
+		get place() {
+			return selectedIndex < 0 ? null : { position: selectedIndex + 1, size: navigable.length };
+		},
+		move: (step) => move(step)
+	};
 	/** Show an item in the peek (this page takes it over). */
 	function peekThis(i: DashItem) {
 		peekedOutsideKey = null;
@@ -698,8 +695,8 @@
 			'list.extendPrev': () => move(-1, true),
 			'list.select': () => i && sel.toggle(i.id),
 			'list.selectAll': () => sel.all(order),
-			'list.peek': () => (peekOpen ? closePeek() : i && take()),
-			'list.escape': () => (peekOpen ? closePeek() : sel.clear()),
+			'list.peek': () => (peekOpen ? peek.close() : i && take()),
+			'list.escape': () => (peekOpen ? peek.close() : sel.clear()),
 			'list.open': () => openTarget(action.actionUrl),
 			'list.openGitHub': () => openTarget(action.target?.url),
 			'list.fullPage': () => action.fullPagePath && goto(action.fullPagePath),
@@ -710,10 +707,7 @@
 			'dash.snooze': () =>
 				actOnItems((ids) => (snoozed ? unsnooze(ids) : snooze(ids, UNTIL_NEW_ACTIVITY))),
 			'dash.snoozeTomorrow': () =>
-				!snoozed &&
-				actOnItems((ids) =>
-					snooze(ids, { until: snoozeOptions().find((o) => o.id === 'tomorrow')!.until })
-				),
+				!snoozed && actOnItems((ids) => snooze(ids, untilTomorrow().choice)),
 			'dash.showSnoozed': () => (showSnoozed = !showSnoozed),
 			'dash.mute': () => actOnItems(toggleMute),
 			'dash.read': () => actOnItems(toggleItemsRead),
@@ -822,7 +816,6 @@
 		toggleShowSnoozed: () => (showSnoozed = !showSnoozed),
 		snooze,
 		unsnooze,
-		snoozeSheet: (ids) => (snoozeSheetIds = ids),
 		setRead: setItemsRead,
 		markAllRead
 	};
@@ -832,8 +825,8 @@
 
 <svelte:window onkeydown={onKey} />
 
-<main data-page class="mx-auto max-w-4xl px-2 pt-2 pb-24 sm:px-4 sm:pt-3">
-	<div class="mb-1 flex h-9 items-center justify-between gap-2 px-1">
+<main data-page class="mx-auto max-w-4xl px-1 pt-2 pb-24 sm:pt-3">
+	<div class="mb-1 flex h-9 items-center justify-between gap-2 pr-1.5 pl-1">
 		<ListStatus
 			updatedAt={data?.fetchedAt ?? null}
 			updating={refreshing || revalidatingAfterOpen}
@@ -884,50 +877,41 @@
 	</div>
 
 	{#each failedKinds as k (k)}
-		{@const error = queryOf(k).error}
-		<Alert.Root variant="destructive" class="mb-3">
-			<Alert.Title>Could not load {kindNoun(k)}</Alert.Title>
-			<Alert.Description>
-				{error?.message}
-				<span class="mt-1 flex">
-					<button
-						type="button"
-						class="underline underline-offset-2 hover:text-foreground disabled:opacity-60"
-						disabled={queryOf(k).isFetching}
-						onclick={() => queryOf(k).refetch()}
-						>{queryOf(k).isFetching ? 'Retrying…' : 'Retry'}</button
-					>
-				</span>
-			</Alert.Description>
-		</Alert.Root>
+		{@const failed = queryOf(k)}
+		<Notice tone="bad" title="Could not load {kindNoun(k)}" class="mx-3 mb-3">
+			{failed.error?.message}
+			{#snippet actions()}
+				<Button
+					size="xs"
+					variant="outline"
+					disabled={failed.isFetching}
+					onclick={() => failed.refetch()}>{failed.isFetching ? 'Trying…' : 'Try again'}</Button
+				>
+			{/snippet}
+		</Notice>
 	{/each}
 	{#each data?.errors ?? [] as err (err)}
 		{@const help = tokenHelp(err)}
 		<!-- A known token limit is advice, not a failure: the other results are all here. You can
 		     hide advice for good (per note); a failed search always shows. -->
-		{#if !help || !dismissedNotes.keys.includes(help.title)}
-			<Alert.Root variant={help ? 'default' : 'destructive'} class="mb-3">
-				<Alert.Title>{help?.title ?? 'A search failed'}</Alert.Title>
-				<Alert.Description>
-					{help?.body ?? err}
-					{#if help}
-						<span class="mt-1 flex flex-wrap gap-x-3">
-							<a class="underline underline-offset-2" href="/settings/general#token"
-								>GitHub access settings</a
-							>
-							<button
-								type="button"
-								class="underline underline-offset-2 hover:text-foreground"
-								onclick={() => dismissNote(help.title)}>Don't show again</button
-							>
-						</span>
-					{/if}
-				</Alert.Description>
-			</Alert.Root>
+		{#if !help}
+			<Notice tone="bad" title="A search failed" class="mx-3 mb-3">{err}</Notice>
+		{:else if !dismissedNotes.keys.includes(help.title)}
+			<Notice title={help.title} class="mx-3 mb-3">
+				{help.body}
+				{#snippet actions()}
+					<Button size="xs" variant="outline" href="/settings/general#token"
+						>GitHub access settings</Button
+					>
+					<Button size="xs" variant="ghost" onclick={() => dismissNote(help.title)}
+						>Don't show again</Button
+					>
+				{/snippet}
+			</Notice>
 		{/if}
 	{/each}
 	{#each data?.skipped ?? [] as note (note)}
-		<p class="mb-2 px-1 text-xs text-signal-warn">{note}</p>
+		<p class="mb-2 px-3 text-xs text-signal-warn">{note}</p>
 	{/each}
 
 	{#if pending}
@@ -944,10 +928,7 @@
 		{:else if everyKindAnswered}
 			<EmptyState icon={Check} title="All quiet" drawn>
 				No open {noun} in {view.name}.
-				<a
-					class="underline underline-offset-2 hover:text-foreground"
-					href="/settings/views#view-{view.id}">Edit its searches</a
-				>
+				<a class="text-link" href="/settings/views#view-{view.id}">Edit its searches</a>
 			</EmptyState>
 		{/if}
 	{:else}
@@ -1025,21 +1006,23 @@
 <BulkBar count={sel.size} onclear={() => sel.clear()}>
 	<SnoozeButton
 		snoozed={showSnoozed}
-		subjects={targets().map((x) => byId(x)?.kind ?? 'other')}
-		labelClass="hidden sm:inline"
+		items={targets().flatMap((id) => byId(id) ?? [])}
+		labelClass="max-sm:sr-only"
 		onpick={(choice) => snooze(targets(), choice)}
 		onwake={() => unsnooze(targets())}
 	/>
-	<Button
-		variant="ghost"
-		size="sm"
-		aria-label="Mark as read or unread"
+	<IconButton
+		icon={MailOpen}
+		label="Mark as read or unread"
+		keys={keysOf('dash.read')[0]}
 		onclick={() => toggleItemsRead(targets())}
-		><MailOpen /><span class="hidden sm:inline">Read</span></Button
-	>
-	<Button variant="ghost" size="sm" aria-label="Copy links" onclick={() => copyItemLinks(targets())}
-		><Link /><span class="hidden sm:inline">Copy links</span></Button
-	>
+	/>
+	<IconButton
+		icon={Link}
+		label="Copy links"
+		keys={keysOf('list.copy')[0]}
+		onclick={() => copyItemLinks(targets())}
+	/>
 </BulkBar>
 
 {#snippet itemRow(i: DashItem, stack?: Stack)}
@@ -1092,41 +1075,32 @@
 	</div>
 {/snippet}
 
-{#snippet peekHeader()}
-	{#if peekStack && peekCurrentKey}
-		{@const stack = peekStack}
-		<StackStrip {stack} currentKey={peekCurrentKey} onpick={(m) => pickInStrip(stack, m)} />
+{#snippet peekHeader(target: PeekTarget)}
+	{@const stack = stackOf.get(target.id)}
+	{#if stack}
+		<StackStrip {stack} currentKey={target.id} onpick={(m) => pickInStrip(stack, m)} />
 	{/if}
-	{#if peekedOutsideMember}
-		<p class="border-b px-4 py-3 text-sm text-muted-foreground">
+	{#if !target.item}
+		<p class="border-b border-hairline px-4 py-2.5 text-ui text-muted-foreground">
 			Not in this list. It is in the same stack as the PRs around it.
 		</p>
 	{/if}
-	{#if peekItem}
-		{@const i = peekItem}
-		<ItemWhyLine
-			item={i}
-			lead={i.muted ? 'Muted' : i.dismissed ? 'Snoozed' : sectionLabelOf(i.id)}
-			shown={peekChanges.current}
-		/>
-	{/if}
 {/snippet}
 
-{#snippet peekFooter()}
-	{#if peekItem}
-		{@const i = peekItem}
-		<SnoozeButton
-			snoozed={!!i.dismissed}
-			subjects={[i.kind]}
-			disabled={alreadyTrue(i)}
-			labelClass="max-sm:sr-only"
-			onpick={(choice) => snooze([i.id], choice)}
-			onwake={() => unsnooze([i.id])}
-		/>
-		<Button variant="ghost" size="sm" aria-label="Copy link" onclick={() => copyItemLinks([i.id])}
-			><Link /><span class="max-sm:sr-only">Copy link</span></Button
-		>
-	{/if}
+{#snippet peekFooter(i: DashItem)}
+	<SnoozeButton
+		snoozed={!!i.dismissed}
+		items={[i]}
+		labelClass="max-sm:sr-only"
+		onpick={(choice) => snooze([i.id], choice)}
+		onwake={() => unsnooze([i.id])}
+	/>
+	<IconButton
+		icon={Link}
+		label="Copy link"
+		keys={keysOf('list.copy')[0]}
+		onclick={() => copyItemLinks([i.id])}
+	/>
 {/snippet}
 
 <ShortcutsDialog
@@ -1134,15 +1108,4 @@
 	shortcuts={shortcutsFor(['global', ...VIEW_KEY_SCOPES, 'peek'], LIST_MOUSE)}
 />
 
-<PeekHost />
-
-{#if snoozeSheetIds}
-	{@const ids = snoozeSheetIds}
-	{@const one = ids.length === 1 ? byId(ids[0]) : undefined}
-	<SnoozeSheet
-		bind:open={() => snoozeSheetIds !== null, (open) => !open && (snoozeSheetIds = null)}
-		subjects={ids.map((x) => byId(x)?.kind ?? 'other')}
-		disabled={one ? alreadyTrue(one) : []}
-		onpick={(choice) => snooze(ids, choice)}
-	/>
-{/if}
+<Peek />

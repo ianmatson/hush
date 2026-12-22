@@ -75,7 +75,7 @@
 							{#if quiet.timeZone !== browserZone}
 								<button
 									type="button"
-									class="underline underline-offset-2 hover:text-foreground"
+									class="text-link"
 									onclick={() => setQuiet({ timeZone: browserZone })}>Use {browserZone}</button
 								>
 							{/if}

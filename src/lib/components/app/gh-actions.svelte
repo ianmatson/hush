@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { collapseSideways } from '$lib/reveal';
+	import { foldSideways } from '$lib/motion';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { peekQuery } from '$lib/queries';
 	import { palette } from '$lib/palette.svelte';
 	import { commandFor, ignoreKey, keysOf } from '$lib/keys.svelte';
+	import { joinGroups, type MenuEntry } from '$lib/menu';
 	import { acting, focusComposer, sendAction } from '$lib/gh-act.svelte';
 	import { preferDeleteBranch, preferMergeMethod, preferredMerge } from '$lib/merge-method.svelte';
 	import {
@@ -12,12 +13,16 @@
 		MERGE_LABEL,
 		ghActions,
 		mainAction,
-		type GhActionId
+		type GhActionGroup,
+		type GhActionId,
+		type GhActionState
 	} from '$lib/shared/actions';
 	import { NO_STACK, stackMergeNotice, stackMergePlan } from '$lib/shared/stack-merge';
 	import type { ActionKind, MergeMethod } from '$lib/shared/types';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import AppMenu from './app-menu.svelte';
+	import IconButton from './icon-button.svelte';
 	import MergeDialog from './merge-dialog.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -35,11 +40,9 @@
 	const states = $derived(p ? ghActions(p) : []);
 	// Comment has no button here: the comment box at the end of the conversation is the one place
 	// for it (its key and the palette still go there).
-	const bar = $derived(states.filter((s) => s.id !== 'comment'));
+	const bar = $derived(states.filter((s) => s.id !== 'comment' && !s.outOfReach));
 	const main = $derived(mainAction(need, bar));
-	const others = $derived(bar.filter((s) => s.id !== main?.id));
 	const has = (id: GhActionId) => states.find((s) => s.id === id);
-	const canApproveWithComment = $derived(!!has('approve') && !has('approve')?.blocked);
 	const methods = $derived(p?.can.pr?.methods ?? []);
 
 	const stackPlan = $derived(p ? stackMergePlan(p.number, p.can.pr?.stack ?? NO_STACK) : null);
@@ -82,6 +85,37 @@
 		});
 	}
 
+	const MENU_GROUPS: GhActionGroup[] = ['review', 'merge', 'state'];
+	const APPROVE_WITH_COMMENT: MenuEntry = {
+		type: 'item',
+		key: 'approve-with-comment',
+		label: 'Approve with a comment…',
+		run: () => focusComposer('approve')
+	};
+	const asksForMore = (id: GhActionId) =>
+		GH_ACTIONS[id].confirm || GH_ACTIONS[id].body === 'required';
+
+	function menuEntries(s: GhActionState): MenuEntry[] {
+		const entry: MenuEntry = {
+			type: 'item',
+			key: s.id,
+			label: asksForMore(s.id) ? `${label(s.id)}…` : label(s.id),
+			note: s.blocked,
+			disabled: !!s.blocked,
+			shortcut: hint(s.id),
+			run: () => run(s.id)
+		};
+		const own = s.id === main?.id ? [] : [entry];
+		return s.id === 'approve' && !s.blocked ? [...own, APPROVE_WITH_COMMENT] : own;
+	}
+	const menu = $derived(
+		joinGroups(
+			MENU_GROUPS.map((group) =>
+				bar.filter((s) => GH_ACTIONS[s.id].group === group).flatMap(menuEntries)
+			)
+		)
+	);
+
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e)) return;
 		const cmd = commandFor(e, ['peek']);
@@ -110,27 +144,12 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#snippet keyHint(id: GhActionId)}
-	{#if hint(id)}<kbd class="ml-auto pl-3 font-sans text-xs text-muted-foreground">{hint(id)}</kbd
-		>{/if}
-{/snippet}
-
-{#snippet blockedItem(id: GhActionId, reason: string)}
-	<!-- Blocked: the reason in the item, not a tooltip (it works on touch too). -->
-	<DropdownMenu.Item disabled class="items-start">
-		<span class="grid gap-0.5">
-			<span>{label(id)}</span>
-			<span class="text-xs text-muted-foreground">{reason}</span>
-		</span>
-	</DropdownMenu.Item>
-{/snippet}
-
 {#if p && bar.length}
 	<div
 		class="flex items-center gap-1.5"
 		role="group"
 		aria-label="Actions on GitHub"
-		transition:collapseSideways
+		transition:foldSideways
 	>
 		{#if main}
 			<Button size="sm" disabled={!!acting.id} onclick={() => run(main.id)}>
@@ -138,18 +157,12 @@
 				{label(main.id)}
 			</Button>
 		{/if}
-		{#if others.length || canApproveWithComment}
+		{#if menu.length}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						{#if moreAsIcon}
-							<Button
-								{...props}
-								size="icon-sm"
-								variant="ghost"
-								aria-label="More actions"
-								disabled={!!acting.id}><Ellipsis /></Button
-							>
+							<IconButton {...props} icon={Ellipsis} label="More actions" disabled={!!acting.id} />
 						{:else}
 							<Button {...props} size="sm" variant="outline" disabled={!!acting.id}
 								>More<ChevronDown class="opacity-60" /></Button
@@ -158,21 +171,7 @@
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" side="top" class="w-64">
-					{#each others as s (s.id)}
-						{#if s.blocked}
-							{@render blockedItem(s.id, s.blocked)}
-						{:else}
-							<DropdownMenu.Item onSelect={() => run(s.id)}>
-								{label(s.id)}
-								{@render keyHint(s.id)}
-							</DropdownMenu.Item>
-						{/if}
-					{/each}
-					{#if canApproveWithComment}
-						<DropdownMenu.Item onSelect={() => focusComposer('approve')}
-							>Approve with a comment…</DropdownMenu.Item
-						>
-					{/if}
+					<AppMenu entries={menu} kind="dropdown" />
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}

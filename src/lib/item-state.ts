@@ -5,8 +5,8 @@ import GitMerge from '@lucide/svelte/icons/git-merge';
 import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 import GitPullRequestClosed from '@lucide/svelte/icons/git-pull-request-closed';
 import GitPullRequestDraft from '@lucide/svelte/icons/git-pull-request-draft';
-import type { DashKind } from '$lib/shared/types';
-import type { Tone } from '$lib/tones';
+import type { DashItem, DashKind } from '$lib/shared/types';
+import { TURN_TONE, type Tone } from '$lib/tones';
 
 export type ShownState = 'open' | 'draft' | 'merged' | 'closed';
 
@@ -25,6 +25,12 @@ export interface StateFacts {
 
 export const shownStateOf = (i: StateFacts): ShownState =>
 	i.state === 'open' && i.draft ? 'draft' : i.state;
+
+export const stateTone = (i: StateFacts): Tone =>
+	i.kind === 'issue' && i.state === 'closed' ? 'done' : STATE[shownStateOf(i)].tone;
+
+export const reasonTone = (i: StateFacts & Pick<DashItem, 'turn'>): Tone =>
+	i.state === 'open' ? TURN_TONE[i.turn] : stateTone(i);
 
 export function stateIcon(i: StateFacts): Component {
 	const s = shownStateOf(i);

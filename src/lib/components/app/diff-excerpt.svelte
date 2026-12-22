@@ -26,7 +26,7 @@
 	});
 </script>
 
-<div class="overflow-hidden rounded-md border font-mono text-xs leading-5">
+<div class="overflow-hidden border-t border-hairline font-mono text-xs leading-5">
 	<table class="w-full border-collapse">
 		<tbody>
 			{#each lines as line, l (l)}

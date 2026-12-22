@@ -30,7 +30,6 @@
 		lineAnchors,
 		parsePatch,
 		placeThreads,
-		splitPath,
 		splitRows,
 		type DiffHunk,
 		type DiffLine,
@@ -43,25 +42,28 @@
 		type PullFileStatus,
 		type ReviewThread as ReviewThreadData
 	} from '$lib/shared/diff';
-	import { untrack, type Snippet } from 'svelte';
-	import { slide } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { untrack, type Component, type Snippet } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { cn } from '$lib/utils';
 	import { fileLinesQuery, queryClient } from '$lib/queries';
 	import { highlightHunks } from '$lib/highlight';
 	import { DIFF_LINE_PREFIX, DIFF_NUMBER_TONE, DIFF_ROW_TONE } from '$lib/diff-tones';
+	import type { Tone } from '$lib/tones';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
 	import ChevronsUp from '@lucide/svelte/icons/chevrons-up';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
-	import Copy from '@lucide/svelte/icons/copy';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import Plus from '@lucide/svelte/icons/plus';
+	import CopyButton from './copy-button.svelte';
+	import DiffStat from './diff-stat.svelte';
+	import Disclosure from './disclosure.svelte';
+	import Fact from './fact.svelte';
+	import FilePath from './file-path.svelte';
+	import IconButton from './icon-button.svelte';
 	import ReviewThread from './review-thread.svelte';
 	import Tip from './tip.svelte';
 
@@ -71,7 +73,6 @@
 		file,
 		folded,
 		foldReason,
-		current,
 		viewedState,
 		split,
 		threads,
@@ -90,7 +91,6 @@
 		file: PullFile;
 		folded: boolean;
 		foldReason: FoldReason;
-		current: boolean;
 		viewedState: FileViewedState | undefined;
 		split: boolean;
 		threads: ReviewThreadData[];
@@ -123,13 +123,7 @@
 		if (dragging === h) onselect(h, at, true);
 	}
 
-	const FOLD_MS = 220;
 	const hunks = $derived(file.patch ? parsePatch(file.patch) : []);
-	const foldMotion = $derived({
-		duration: prefersReducedMotion.current ? 0 : FOLD_MS,
-		easing: cubicOut
-	});
-	const path = $derived(splitPath(file.filename));
 	const placed = $derived(placeThreads(threads, hunks));
 	const numberCellId = (value: number | null, side: DiffLineSide) =>
 		value === null ? undefined : lineElementId(file.filename, { side, line: value });
@@ -200,7 +194,8 @@
 		gaps.map((gap, g) => revealedGapLines(gap, reveals[g], fileLines ?? []))
 	);
 	const hiddenBefore = (g: number) => (expandable ? hiddenInGap(gaps[g], reveals[g]) : 0);
-	const fullyRevealed = (g: number) => !!gaps[g].count && hiddenBefore(g) === 0;
+	const linesAreSkipped = (g: number) =>
+		gaps[g].count !== 0 && !(expandable && hiddenBefore(g) === 0);
 	let expanding = $state<string | null>(null);
 	const expandKey = (g: number, from: ExpandFrom) => `${g}:${from}`;
 
@@ -254,26 +249,23 @@
 		};
 	});
 
-	async function copyPath() {
-		await navigator.clipboard.writeText(file.filename);
-		toast.success('Path copied', { description: file.filename });
-	}
-
-	const STATUS_LABEL: Partial<Record<PullFileStatus, { label: string; tone: string }>> = {
-		added: { label: 'Added', tone: 'text-signal-merge' },
-		removed: { label: 'Deleted', tone: 'text-signal-fail' },
-		renamed: { label: 'Renamed', tone: 'text-signal-reply' },
-		copied: { label: 'Copied', tone: 'text-signal-reply' }
+	const STATUS: Partial<Record<PullFileStatus, { label: string; tone: Tone }>> = {
+		added: { label: 'Added', tone: 'good' },
+		removed: { label: 'Deleted', tone: 'bad' },
+		renamed: { label: 'Renamed', tone: 'muted' },
+		copied: { label: 'Copied', tone: 'muted' }
 	};
-	const FOLD_NOTE: Record<Exclude<FoldReason, null>, string> = {
-		generated: 'A lock file or generated file.',
-		large: 'A large diff.',
-		deleted: 'A deleted file.',
-		viewed: 'You viewed this file.'
+	const FOLDED_BECAUSE: Partial<Record<NonNullable<FoldReason>, string>> = {
+		generated: 'Generated',
+		large: 'Large diff'
 	};
-	const status = $derived(STATUS_LABEL[file.status]);
-	const hunkHeader = (hunk: (typeof hunks)[number]) =>
-		`@@ −${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@ ${hunk.section}`;
+	const status = $derived(STATUS[file.status]);
+	const foldedBecause = $derived(folded && foldReason ? FOLDED_BECAUSE[foldReason] : undefined);
+	const EXPAND_ICON: Record<ExpandFrom, Component> = {
+		top: ChevronsDown,
+		bottom: ChevronsUp,
+		all: ChevronsUpDown
+	};
 </script>
 
 {#snippet tokensOrText(
@@ -297,23 +289,17 @@
 {#snippet expandButton(g: number, from: ExpandFrom, label: string)}
 	<Tip text={label}>
 		{#snippet children(props)}
+			{@const loading = expanding === expandKey(g, from)}
+			{@const Icon = loading ? LoaderCircle : EXPAND_ICON[from]}
 			<button
 				{...props}
 				type="button"
-				class="flex h-5 w-full items-center justify-center text-muted-foreground hover:bg-signal-reply/20 hover:text-foreground disabled:opacity-60"
+				class="flex h-6 w-full items-center justify-center text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground disabled:opacity-60"
 				aria-label={label}
 				disabled={!!expanding}
 				onclick={() => expand(g, from)}
 			>
-				{#if expanding === expandKey(g, from)}
-					<LoaderCircle class="size-3.5 animate-spin" />
-				{:else if from === 'top'}
-					<ChevronsDown class="size-3.5" />
-				{:else if from === 'bottom'}
-					<ChevronsUp class="size-3.5" />
-				{:else}
-					<ChevronsUpDown class="size-3.5" />
-				{/if}
+				<Icon class={cn('size-3.5', loading && 'animate-spin')} />
 			</button>
 		{/snippet}
 	</Tip>
@@ -342,13 +328,17 @@
 					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
 					>{line.oldLine}</td
 				>
-				<td class="pr-3 align-top break-all whitespace-pre-wrap">{@render revealedCode(line)}</td>
+				<td class="pr-3 align-top wrap-anywhere whitespace-pre-wrap"
+					>{@render revealedCode(line)}</td
+				>
 				<td
 					id={numberCellId(line.newLine, 'R')}
 					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
 					>{line.newLine}</td
 				>
-				<td class="pr-3 align-top break-all whitespace-pre-wrap">{@render revealedCode(line)}</td>
+				<td class="pr-3 align-top wrap-anywhere whitespace-pre-wrap"
+					>{@render revealedCode(line)}</td
+				>
 			</tr>
 		{:else}
 			<tr>
@@ -374,11 +364,11 @@
 
 {#snippet hunkStart(hunk: DiffHunk, g: number)}
 	{@render revealedRows(shownGapLines[g].top)}
-	{#if !fullyRevealed(g)}
-		<tr class="bg-signal-reply/8 text-muted-foreground">
-			<td colspan={split ? 1 : 2} class="p-0 align-top">{@render expandButtons(g)}</td>
-			<td colspan={split ? 3 : 1} class={cn('px-2 py-0.5 whitespace-pre', split && 'truncate')}
-				>{hunkHeader(hunk)}</td
+	{#if linesAreSkipped(g)}
+		<tr class="bg-foreground/3 text-muted-foreground">
+			<td colspan={split ? 1 : 2} class="h-6 p-0">{@render expandButtons(g)}</td>
+			<td colspan={split ? 3 : 1} class={cn('px-4 whitespace-pre', split && 'truncate')}
+				>{hunk.section}</td
 			>
 		</tr>
 	{/if}
@@ -391,8 +381,8 @@
 		<tbody>
 			{@render revealedRows(shownGapLines[g].top)}
 			{#if hiddenBefore(g) !== 0}
-				<tr class="bg-signal-reply/8 text-muted-foreground">
-					<td colspan={split ? 1 : 2} class="p-0 align-top">{@render expandButtons(g)}</td>
+				<tr class="bg-foreground/3 text-muted-foreground">
+					<td colspan={split ? 1 : 2} class="h-6 p-0">{@render expandButtons(g)}</td>
 					<td colspan={split ? 3 : 1}></td>
 				</tr>
 			{/if}
@@ -400,24 +390,29 @@
 	{/if}
 {/snippet}
 
+{#snippet conversations(threads: ReviewThreadData[])}
+	{#each threads as thread (thread.id)}
+		<ReviewThread {thread} onchanged={onthreadschanged} highlighted={thread.id === targetThread} />
+	{/each}
+{/snippet}
+
+{#snippet betweenLines(columns: number, content: Snippet)}
+	<tr>
+		<td colspan={columns} class="p-2">
+			<div
+				class="sticky left-2 grid grid-cols-1 gap-2"
+				style:max-width="{Math.min(THREAD_MAX_WIDTH_PX, visibleWidth - THREAD_INSET_PX)}px"
+			>
+				{@render content()}
+			</div>
+		</td>
+	</tr>
+{/snippet}
+
 {#snippet threadRow(lineThreads: ReviewThreadData[], columns: number)}
 	{#if lineThreads.length}
-		<tr>
-			<td colspan={columns} class="px-2">
-				<div
-					class="sticky left-2"
-					style:max-width="{Math.min(THREAD_MAX_WIDTH_PX, visibleWidth - THREAD_INSET_PX)}px"
-				>
-					{#each lineThreads as thread (thread.id)}
-						<ReviewThread
-							{thread}
-							onchanged={onthreadschanged}
-							highlighted={thread.id === targetThread}
-						/>
-					{/each}
-				</div>
-			</td>
-		</tr>
+		{#snippet content()}{@render conversations(lineThreads)}{/snippet}
+		{@render betweenLines(columns, content)}
 	{/if}
 {/snippet}
 
@@ -430,21 +425,13 @@
 			onpointerenter={() => dragSelect(h, at)}
 			onclick={(e) => {
 				if (e.detail === 0) onselect(h, at, e.shiftKey);
-			}}>{value}</button
+			}}
+			>{value}<span
+				aria-hidden="true"
+				class="pointer-events-none absolute top-0.5 -right-2 z-1 hidden size-4 place-items-center rounded-[5px] bg-primary text-primary-foreground pointer-fine:group-hover/line:grid"
+				><Plus class="size-3 stroke-[2.5]" /></span
+			></button
 		>{:else}{value ?? ''}{/if}
-{/snippet}
-
-{#snippet composerRow(columns: number)}
-	<tr>
-		<td colspan={columns} class="px-2">
-			<div
-				class="sticky left-2"
-				style:max-width="{Math.min(THREAD_MAX_WIDTH_PX, visibleWidth - THREAD_INSET_PX)}px"
-			>
-				{@render composer()}
-			</div>
-		</td>
-	</tr>
 {/snippet}
 
 {#snippet splitHalf(cell: { line: DiffLine; at: number } | null, h: number, side: 'old' | 'new')}
@@ -455,7 +442,7 @@
 		<td
 			id={numberCellId(number, diffSide)}
 			class={cn(
-				'px-2 text-right align-top text-muted-foreground tabular-nums select-none',
+				'group/line relative px-2 text-right align-top text-muted-foreground tabular-nums select-none',
 				isSelected(h, cell.at) || isTargetLine(number, diffSide)
 					? MARKED_NUMBER_TONE
 					: cell.line.kind === 'context'
@@ -463,7 +450,7 @@
 						: DIFF_NUMBER_TONE[cell.line.kind]
 			)}>{@render lineNumber(number, h, cell.at, cell.line.kind)}</td
 		>
-		<td class={cn('pr-3 align-top break-all whitespace-pre-wrap', tone)}
+		<td class={cn('pr-3 align-top wrap-anywhere whitespace-pre-wrap', tone)}
 			>{@render code(cell.line, h, cell.at)}</td
 		>
 	{:else}
@@ -477,122 +464,66 @@
 <section
 	bind:this={section}
 	id={fileAnchor(file.filename)}
-	class={cn(
-		'scroll-mt-28 rounded-lg border [contain-intrinsic-size:auto_20rem] [content-visibility:auto]',
-		current && 'ring-1 ring-ring/40'
-	)}
+	class="scroll-mt-(--file-top) [contain-intrinsic-size:auto_20rem] [content-visibility:auto]"
 	aria-label={file.filename}
 >
-	<header
+	<Disclosure
+		bind:open={() => !folded, ontoggle}
+		label={file.filename}
 		class={cn(
-			'flex min-w-0 items-center gap-2 bg-muted/40 px-2 py-1.5 text-xs',
-			folded ? 'rounded-lg' : 'rounded-t-lg border-b'
+			'intent-scope sticky top-(--file-top) z-10 border-y border-hairline bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] max-sm:px-4 sm:rounded-t-xl sm:border-x sm:shadow-[0_-9px_var(--background),0_-24px_var(--background)]',
+			folded && 'sm:rounded-b-xl'
 		)}
 	>
-		<button
-			type="button"
-			class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-			aria-expanded={!folded}
-			onclick={ontoggle}
-		>
-			<ChevronRight class={cn('size-3.5 shrink-0 transition-transform', !folded && 'rotate-90')} />
-			<Tip focusable={false} onlyWhenTruncated text={file.filename}>
-				{#snippet children(props)}
-					<span {...props} class="flex min-w-0 font-mono">
-						<span class="min-w-0 truncate text-muted-foreground"
-							>{#if file.previous_filename}{file.previous_filename} →
-							{/if}{path.directory}</span
-						><span class="max-w-full shrink-0 truncate font-medium text-foreground"
-							>{path.name}</span
-						>
-					</span>
-				{/snippet}
-			</Tip>
-		</button>
-		<Tip text="Copy the path">
-			{#snippet children(props)}
-				<button
-					{...props}
-					type="button"
-					class="shrink-0 text-muted-foreground hover:text-foreground"
-					aria-label="Copy the path of {file.filename}"
-					onclick={copyPath}><Copy class="size-3.5" /></button
-				>
-			{/snippet}
-		</Tip>
-		{#if threads.length}
-			<Tip focusable={false} text="{openThreadCount} open of {threads.length} review threads">
-				{#snippet children(props)}
-					<span
-						{...props}
-						class={cn(
-							'flex shrink-0 items-center gap-1 tabular-nums',
-							openThreadCount ? 'text-signal-reply' : 'text-muted-foreground'
-						)}><MessageSquare class="size-3.5" />{openThreadCount || threads.length}</span
-					>
-				{/snippet}
-			</Tip>
-		{/if}
-		{#if status}<span class={cn('shrink-0', status.tone)}>{status.label}</span>{/if}
-		<span class="shrink-0 text-signal-merge tabular-nums">+{file.additions}</span>
-		<span class="shrink-0 text-signal-fail tabular-nums">−{file.deletions}</span>
-		{#if viewedState === 'DISMISSED'}
-			<span class="shrink-0 text-signal-warn"
-				><span class="hidden sm:inline">Changed since you viewed it</span><span class="sm:hidden"
-					>Changed</span
-				></span
+		{#snippet header()}
+			<FilePath path={file.filename} from={file.previous_filename} />
+			<span class="-ml-1.5 flex shrink-0 items-center on-intent max-sm:hidden">
+				<CopyButton text={file.filename} label="Copy the path" />
+				{#if file.blob_url}
+					<IconButton
+						icon={ExternalLink}
+						label="Open on GitHub"
+						size="icon-xs"
+						href={file.blob_url}
+						target="_blank"
+						rel="noreferrer"
+					/>
+				{/if}
+			</span>
+			<span class="ml-auto flex shrink-0 items-center gap-3 text-xs">
+				{#if viewedState === 'DISMISSED'}
+					<Fact label="Changed" tone="warn" tip="Changed since you viewed it" />
+				{/if}
+				{#if foldedBecause}<Fact label={foldedBecause} tone="muted" />{/if}
+				{#if status}<Fact {...status} />{/if}
+				{#if threads.length}
+					<Fact
+						icon={MessageSquare}
+						label={String(openThreadCount || threads.length)}
+						tone={openThreadCount ? 'new' : 'muted'}
+						tip="{openThreadCount} open of {threads.length} review threads"
+					/>
+				{/if}
+				<DiffStat additions={file.additions} deletions={file.deletions} class="max-sm:hidden" />
+			</span>
+		{/snippet}
+		{#snippet controls()}
+			<label
+				class="flex cursor-pointer items-center gap-1.5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
 			>
-		{/if}
-		<label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-muted-foreground">
-			<Checkbox
-				checked={viewedState === 'VIEWED'}
-				onCheckedChange={onviewed}
-				aria-label="Viewed: {file.filename}"
-			/>
-			<span class="hidden sm:inline">Viewed</span>
-		</label>
-		{#if file.blob_url}
-			<a
-				href={file.blob_url}
-				target="_blank"
-				rel="noreferrer"
-				class="shrink-0 text-muted-foreground hover:text-foreground"
-				aria-label="Open {file.filename} on GitHub"><ExternalLink class="size-3.5" /></a
-			>
-		{/if}
-	</header>
+				<Checkbox checked={viewedState === 'VIEWED'} onCheckedChange={onviewed} />Viewed
+			</label>
+		{/snippet}
 
-	{#if folded}
-		{#if foldReason}
-			<p class="px-3 py-2 text-xs text-muted-foreground" transition:slide={foldMotion}>
-				{FOLD_NOTE[foldReason]}
-				<button type="button" class="underline underline-offset-2" onclick={ontoggle}
-					>Show the diff</button
-				>
-			</p>
-		{/if}
-	{:else}
-		<div transition:slide={foldMotion}>
+		<div class="overflow-clip border-b border-hairline bg-panel sm:rounded-b-xl sm:border-x">
 			{#if !file.patch}
-				<p class="px-3 py-2 text-xs text-muted-foreground">
+				<p class="px-3 py-2.5 text-ui text-muted-foreground">
 					GitHub shows no diff for this file: it is binary, too large, or only renamed.
-					{#if file.blob_url}<a
-							class="underline underline-offset-2"
-							href={file.blob_url}
-							target="_blank"
-							rel="noreferrer">Open it on GitHub</a
-						>{/if}
 				</p>
 			{:else}
 				{#if placed.atTop.length}
-					<div class="border-b px-2">
-						{#each placed.atTop as thread (thread.id)}
-							<ReviewThread
-								{thread}
-								onchanged={onthreadschanged}
-								highlighted={thread.id === targetThread}
-							/>
-						{/each}
+					<div class="grid grid-cols-1 gap-2 border-b border-hairline p-2">
+						{@render conversations(placed.atTop)}
 					</div>
 				{/if}
 				{#if split}
@@ -613,7 +544,7 @@
 									</tr>
 									{@render threadRow(threadsAt([row.left?.line, row.right?.line]), 4)}
 									{#if composerAfter(h, [row.left?.at, row.right?.at])}
-										{@render composerRow(4)}
+										{@render betweenLines(4, composer)}
 									{/if}
 								{/each}
 							</tbody>
@@ -631,11 +562,11 @@
 											isSelected(h, l) ||
 											isTargetLine(line.oldLine, 'L') ||
 											isTargetLine(line.newLine, 'R')}
-										<tr class={DIFF_ROW_TONE[line.kind]}>
+										<tr class={cn('group/line', DIFF_ROW_TONE[line.kind])}>
 											<td
 												id={numberCellId(line.oldLine, 'L')}
 												class={cn(
-													'w-px px-2 text-right text-muted-foreground tabular-nums select-none',
+													'relative w-px px-2 text-right text-muted-foreground tabular-nums select-none',
 													marked ? MARKED_NUMBER_TONE : DIFF_NUMBER_TONE[line.kind]
 												)}
 												>{@render lineNumber(
@@ -648,7 +579,7 @@
 											<td
 												id={numberCellId(line.newLine, 'R')}
 												class={cn(
-													'w-px px-2 text-right text-muted-foreground tabular-nums select-none',
+													'relative w-px px-2 text-right text-muted-foreground tabular-nums select-none',
 													marked ? MARKED_NUMBER_TONE : DIFF_NUMBER_TONE[line.kind]
 												)}>{@render lineNumber(line.newLine, h, l, line.kind)}</td
 											>
@@ -661,7 +592,7 @@
 										</tr>
 										{@render threadRow(threadsAt([line]), 3)}
 										{#if composerAfter(h, [l])}
-											{@render composerRow(3)}
+											{@render betweenLines(3, composer)}
 										{/if}
 									{/each}
 								</tbody>
@@ -672,5 +603,5 @@
 				{/if}
 			{/if}
 		</div>
-	{/if}
+	</Disclosure>
 </section>

@@ -1,191 +1,203 @@
 <script lang="ts">
-	import type { Component, Snippet } from 'svelte';
-	import { slide } from 'svelte/transition';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { cubicOut } from 'svelte/easing';
-	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
-	import { profileUrl, teamUrl } from '$lib/shared/github-links';
-	import { reviewerKey } from '$lib/shared/item-fields';
-	import { reviewOf } from '$lib/review-state';
-	import { cn } from '$lib/utils';
-	import type { CheckState, PeekDTO } from '$lib/shared/types';
-	import { ciWord } from '$lib/shared/ci';
+	import type { Component } from 'svelte';
 	import { acting, sendAction } from '$lib/gh-act.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import PeekFiles from './peek-files.svelte';
-	import ItemFieldPicker from './item-field-picker.svelte';
-	import { FIELD_BADGE } from './field-badge';
-	import GhLink from './gh-link.svelte';
+	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
+	import { verdictOf } from '$lib/review-state';
+	import { ciWord } from '$lib/shared/ci';
+	import { profileUrl, teamUrl } from '$lib/shared/github-links';
+	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
+	import type { CheckState, PeekDTO } from '$lib/shared/types';
+	import { TONE_TEXT, type Tone } from '$lib/tones';
+	import { cn } from '$lib/utils';
+	import { Button, buttonVariants } from '$lib/components/ui/button';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import CircleX from '@lucide/svelte/icons/circle-x';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
-	import CircleMinus from '@lucide/svelte/icons/circle-minus';
 	import CircleDot from '@lucide/svelte/icons/circle-dot';
-	import Users from '@lucide/svelte/icons/users';
-	import UserPlus from '@lucide/svelte/icons/user-plus';
-	import MessageSquare from '@lucide/svelte/icons/message-square';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import CircleMinus from '@lucide/svelte/icons/circle-minus';
+	import CircleX from '@lucide/svelte/icons/circle-x';
 	import Clock from '@lucide/svelte/icons/clock';
+	import GitMergeConflict from '@lucide/svelte/icons/git-merge-conflict';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import Face from './face.svelte';
+	import Faces, { type Person } from './faces.svelte';
+	import GhLink from './gh-link.svelte';
+	import ItemFieldPicker from './item-field-picker.svelte';
+	import PeekFiles from './peek-files.svelte';
+	import StatusRow from './status-row.svelte';
 
-	type Status = { icon: Component; tone: string; title: string };
+	let { p, pr, page }: { p: PeekDTO; pr: NonNullable<PeekDTO['pr']>; page: boolean } = $props();
 
-	let { p, pr, showFiles }: { p: PeekDTO; pr: NonNullable<PeekDTO['pr']>; showFiles: boolean } =
-		$props();
+	interface Status {
+		icon: Component;
+		tone: Tone;
+		title: string;
+		detail?: string;
+	}
 
-	const CHECK: Record<CheckState, { icon: Component; tone: string; label: string }> = {
-		failure: { icon: CircleX, tone: 'text-signal-fail', label: 'failed' },
-		pending: { icon: CircleDashed, tone: 'text-signal-warn', label: 'running' },
-		neutral: { icon: CircleMinus, tone: 'text-muted-foreground', label: 'skipped' },
-		success: { icon: CircleCheck, tone: 'text-signal-merge', label: 'passed' }
-	};
-	const CHECK_STATUS: Record<CheckState, Status> = {
-		failure: { ...CHECK.failure, title: 'Some checks failed' },
-		pending: { ...CHECK.pending, title: 'Checks are running' },
-		neutral: { ...CHECK.neutral, title: 'Checks were skipped' },
-		success: { ...CHECK.success, title: 'All checks passed' }
-	};
-	const REVIEW_STATUS: Record<string, Status> = {
-		APPROVED: { icon: CircleCheck, tone: 'text-signal-merge', title: 'Approved' },
-		CHANGES_REQUESTED: { icon: CircleX, tone: 'text-signal-fail', title: 'Changes requested' },
-		REVIEW_REQUIRED: { icon: CircleDot, tone: 'text-signal-warn', title: 'Review required' }
-	};
-	const NO_DECISION: Status = {
-		icon: CircleDot,
-		tone: 'text-muted-foreground',
-		title: 'No review decision'
-	};
-	const CHECK_ORDER = ['failure', 'pending', 'success', 'neutral'] as const;
+	interface Reviewer extends Person {
+		href: string | null;
+		said: string;
+		tone: Tone;
+	}
 
-	let open = $state<Record<'reviews' | 'checks', boolean>>({ reviews: false, checks: false });
-	let allChecks = $state(false);
+	const CHECK: Record<CheckState, { icon: Component; tone: Tone }> = {
+		failure: { icon: CircleX, tone: 'bad' },
+		pending: { icon: CircleDashed, tone: 'warn' },
+		neutral: { icon: CircleMinus, tone: 'muted' },
+		success: { icon: CircleCheck, tone: 'good' }
+	};
+	const REQUEST = cn(
+		buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
+		'touch-target relative text-muted-foreground'
+	);
+	const WORST_FIRST: CheckState[] = ['failure', 'pending', 'success', 'neutral'];
+	const DECISION: Record<string, Status> = {
+		APPROVED: { icon: CircleCheck, tone: 'good', title: 'Approved' },
+		CHANGES_REQUESTED: { icon: CircleX, tone: 'bad', title: 'Changes requested' },
+		REVIEW_REQUIRED: { icon: CircleDot, tone: 'warn', title: 'Review required' }
+	};
+
+	const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 	const isOpen = $derived(p.state === 'open');
+	const filesPath = $derived(`${itemPagePath(p.repo, p.number, 'pr')}/${FILES_TAB}`);
 	const waitingRuns = $derived(isOpen ? (p.can.pr?.runsAwaitingApproval ?? 0) : 0);
-	const reviewerEditor = itemFieldEditor(() => p, 'reviewers');
+
+	const editor = itemFieldEditor(() => p, 'reviewers');
 	const canRequest = $derived(isOpen && canEditFields(p));
 	const requested = $derived(shownFields(p).pr?.requested ?? []);
-	const reviewStatus = $derived(
-		REVIEW_STATUS[pr.reviewDecision ?? ''] ??
-			(pr.reviews.length || requested.length
-				? NO_DECISION
-				: { ...NO_DECISION, title: 'No reviews yet' })
+	const requestedNames = $derived(new Set(requested.map((r) => r.name)));
+	const reviewers = $derived<Reviewer[]>([
+		...pr.reviews
+			.filter((r) => !requestedNames.has(r.who.login))
+			.map(({ who, state }) => {
+				const { verb, tone } = verdictOf(state);
+				const verdict = tone === 'good' || tone === 'bad' ? tone : null;
+				const href = profileUrl(who.login, who.bot);
+				return { name: who.login, avatar: who.avatar, verdict, href, said: verb, tone };
+			}),
+		...requested.map(({ name, avatar, team, slug }) => ({
+			name,
+			avatar,
+			team,
+			href: team ? slug && teamUrl(slug) : profileUrl(name),
+			said: 'requested',
+			tone: 'muted' as const
+		}))
+	]);
+	const said = (tone: Tone) => reviewers.some((r) => r.verdict === tone);
+	const decision = $derived(
+		pr.reviewDecision ?? (said('bad') ? 'CHANGES_REQUESTED' : said('good') ? 'APPROVED' : '')
 	);
-	const reviewDetail = $derived(
-		[
-			plural(pr.reviews.filter((r) => r.state === 'APPROVED').length, 'approval'),
-			plural(pr.reviews.filter((r) => r.state === 'CHANGES_REQUESTED').length, 'change request'),
-			requested.length ? `${requested.length} requested` : ''
-		]
-			.filter(Boolean)
-			.join(' · ')
+	const undecided = $derived(
+		requested.length
+			? 'Waiting for review'
+			: reviewers.length
+				? 'No approval yet'
+				: 'No reviews yet'
 	);
-	const checkCounts = $derived(
-		CHECK_ORDER.map((s) => ({ s, n: pr.checks.filter((c) => c.state === s).length })).filter(
-			(x) => x.n
-		)
-	);
-	const checkStatus = $derived(CHECK_STATUS[ciWord(pr.ci) ?? checkCounts[0]?.s ?? 'success']);
-	const shownChecks = $derived(
-		allChecks ? pr.checks : pr.checks.filter((c) => c.state === 'failure' || c.state === 'pending')
+	const review = $derived<Status>(
+		DECISION[decision] ?? { icon: CircleDot, tone: 'muted', title: undecided }
 	);
 
-	function plural(n: number, word: string) {
-		return n ? `${n} ${word}${n === 1 ? '' : 's'}` : '';
-	}
+	const inState = (state: CheckState) => pr.checks.filter((c) => c.state === state);
+	const checksState = $derived(
+		ciWord(pr.ci) ?? WORST_FIRST.find((s) => inState(s).length) ?? 'success'
+	);
+	const checks = $derived.by((): Status => {
+		const n = inState(checksState).length;
+		const words: Record<CheckState, { title: string; detail?: string }> = {
+			failure: {
+				title: n ? `${counted(n, 'check')} failed` : 'Some checks failed',
+				detail: inState('failure')
+					.map((c) => c.name)
+					.join(', ')
+			},
+			pending: {
+				title: n ? `${counted(n, 'check')} running` : 'Checks are running',
+				detail: n ? `${pr.checks.length - n} of ${pr.checks.length} done` : undefined
+			},
+			neutral: { title: 'Checks were skipped' },
+			success: { title: pr.checksTotal === 1 ? 'The check passed' : 'All checks passed' }
+		};
+		return { ...CHECK[checksState], ...words[checksState] };
+	});
+
+	let allChecks = $state(false);
+	const unfinished = $derived([...inState('failure'), ...inState('pending')]);
+	const shownChecks = $derived(allChecks || !unfinished.length ? pr.checks : unfinished);
 </script>
 
-{#snippet avatar(src: string | null, team = false)}
-	{#if src}
-		<img
-			{src}
-			alt=""
-			class={cn('size-5 shrink-0 bg-muted', team ? 'rounded-md' : 'rounded-full')}
-			loading="lazy"
+<section
+	class="min-w-0 divide-y divide-hairline rounded-xl bg-card text-ui shadow-raised [--surface:var(--card)] [&>*:first-child]:rounded-t-xl [&>*:last-child]:rounded-b-xl"
+	aria-label="Merge status"
+>
+	<StatusRow
+		{...review}
+		label={[review.title, ...reviewers.map((r) => `${r.name} ${r.said}`)].join(', ')}
+		children={reviewers.length ? reviewerList : undefined}
+		controls={canRequest ? requestReview : undefined}
+	>
+		{#snippet extra()}{#if reviewers.length}<Faces people={reviewers} max={4} />{/if}{/snippet}
+	</StatusRow>
+	{#if pr.checksTotal}<StatusRow {...checks} children={checkList} />{/if}
+	{#if waitingRuns}
+		<StatusRow
+			icon={Clock}
+			tone="warn"
+			title="{counted(waitingRuns, 'workflow waits', 'workflows wait')} for approval"
+			controls={approveRuns}
 		/>
-	{:else if team}
-		<Users class="size-5 shrink-0 p-0.5 text-muted-foreground" />
-	{:else}
-		<span class="size-5 shrink-0 rounded-full border border-dashed"></span>
 	{/if}
-{/snippet}
-
-{#snippet row(
-	status: Status,
-	detail: string,
-	key?: 'reviews' | 'checks',
-	body?: Snippet,
-	action?: Snippet
-)}
-	{@const Icon = status.icon}
-	<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] border-t first:border-t-0">
-		{#if key && body}
-			<div class="flex min-w-0 items-center hover:bg-muted/60">
-				<button
-					type="button"
-					class="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left"
-					aria-expanded={open[key]}
-					onclick={() => (open[key] = !open[key])}
-				>
-					<Icon class={cn('size-4 shrink-0', status.tone)} />
-					<span class="grid min-w-0 flex-1">
-						<span class="font-medium">{status.title}</span>
-						{#if detail}<span class="truncate text-xs text-muted-foreground">{detail}</span>{/if}
-					</span>
-					<ChevronRight
-						class={cn(
-							'size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-							open[key] && 'rotate-90'
-						)}
-					/>
-				</button>
-				{#if action}
-					<div class="shrink-0 pr-3">{@render action()}</div>
-				{/if}
-			</div>
-			{#if open[key]}
-				<div
-					class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 px-3 pb-2.5 pl-9"
-					transition:slide={{ duration: prefersReducedMotion.current ? 0 : 160, easing: cubicOut }}
-				>
-					{@render body()}
-				</div>
-			{/if}
-		{:else}
-			<div class="flex items-center gap-2.5 px-3 py-2.5">
-				<Icon class={cn('size-4 shrink-0', status.tone)} />
-				<span class="min-w-0 flex-1 font-medium">{status.title}</span>
-				{#if action}
-					<div class="shrink-0">{@render action()}</div>
-				{/if}
-			</div>
-		{/if}
-	</div>
-{/snippet}
+	{#if isOpen && pr.mergeable === 'CONFLICTING'}
+		<StatusRow icon={GitMergeConflict} tone="bad" title="Conflicts with {pr.base}" />
+	{/if}
+	{#if isOpen && pr.openThreads}
+		<StatusRow
+			icon={MessagesSquare}
+			tone="new"
+			title={counted(pr.openThreads, 'unresolved thread')}
+			controls={openThreads}
+		/>
+	{/if}
+	{#if pr.files}
+		<PeekFiles
+			repo={p.repo}
+			number={p.number}
+			head={p.can.pr?.headOid ?? ''}
+			changedFiles={pr.files}
+			additions={pr.additions}
+			deletions={pr.deletions}
+			linked={!page}
+		/>
+	{/if}
+</section>
 
 {#snippet requestReview()}
 	<ItemFieldPicker
 		label="Reviewers"
 		chosenHeading="Requested"
 		tip="Request a review"
-		options={reviewerEditor.options}
-		selected={reviewerEditor.chosen}
-		loading={reviewerEditor.loading}
-		error={reviewerEditor.error}
-		bind:search={reviewerEditor.search}
-		bind:open={reviewerEditor.open}
-		ontoggle={reviewerEditor.toggle}
-		triggerClass={FIELD_BADGE}
+		options={editor.options}
+		selected={editor.chosen}
+		loading={editor.loading}
+		error={editor.error}
+		bind:search={editor.search}
+		bind:open={editor.open}
+		ontoggle={editor.toggle}
+		triggerClass={REQUEST}
 	>
-		{#snippet trigger()}<UserPlus class="size-3.5" />Request{/snippet}
+		{#snippet trigger()}<UserPlus />{/snippet}
 	</ItemFieldPicker>
 {/snippet}
 
 {#snippet approveRuns()}
 	<Button
-		size="sm"
+		size="xs"
 		variant="outline"
+		class="touch-target relative"
 		disabled={!!acting.id}
 		onclick={() => sendAction(p, 'approve_runs')}
 	>
@@ -194,130 +206,58 @@
 	</Button>
 {/snippet}
 
-{#snippet reviewList()}
-	{#each pr.reviews as r (r.who.login)}
-		{@const rv = reviewOf(r.state)}
-		<div class="flex items-center gap-2">
-			<GhLink href={profileUrl(r.who.login, r.who.bot)} class="flex min-w-0 items-center gap-2"
-				>{@render avatar(r.who.avatar)}<span class="truncate">{r.who.login}</span></GhLink
-			>
-			<span class={cn('ml-auto shrink-0 text-xs', rv.tone)}>{rv.label}</span>
-		</div>
-	{/each}
-	{#each requested as r (reviewerKey(r))}
-		{@const href = r.team ? (r.slug ? teamUrl(r.slug) : null) : profileUrl(r.name)}
-		<div class="flex items-center gap-2">
-			{#if href}
-				<GhLink {href} class="flex min-w-0 items-center gap-2"
-					>{@render avatar(r.avatar, r.team)}<span class="truncate">{r.name}</span></GhLink
+{#snippet openThreads()}
+	<Button size="xs" variant="ghost" class="touch-target relative" href={filesPath}
+		>Go to them</Button
+	>
+{/snippet}
+
+{#snippet reviewerList()}
+	<ul class="grid gap-1.5 px-3 pt-0.5 pb-3">
+		{#each reviewers as r (r.name)}
+			<li class="flex items-center gap-2.5">
+				<svelte:element
+					this={r.href ? 'a' : 'span'}
+					href={r.href}
+					target="_blank"
+					rel="noreferrer"
+					class="flex min-w-0 items-center gap-2 underline-offset-2 [&[href]]:hover:underline"
 				>
-			{:else}
-				<span class="flex min-w-0 items-center gap-2"
-					>{@render avatar(r.avatar, r.team)}<span class="truncate">{r.name}</span></span
-				>
-			{/if}
-			<span class="ml-auto shrink-0 text-xs text-muted-foreground">requested</span>
-		</div>
-	{/each}
-	{#if !pr.reviews.length && !requested.length}
-		<p class="text-muted-foreground">No approvals, change requests, or review requests.</p>
-	{/if}
+					<Face src={r.avatar} name={r.name} square={r.team} class="size-5" />
+					<span class="truncate">{r.name}</span>
+				</svelte:element>
+				<span class={cn('ml-auto shrink-0 text-xs', TONE_TEXT[r.tone])}>{r.said}</span>
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
 {#snippet checkList()}
-	{#each shownChecks as c, k (k)}
-		{@const ci = CHECK[c.state]}
-		<a
-			href={c.url ?? p.url + '/checks'}
-			target="_blank"
-			rel="noreferrer"
-			class="-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted"
-		>
-			<ci.icon class={cn('size-4 shrink-0', ci.tone)} />
-			<span class="truncate">{c.name}</span>
-		</a>
-	{/each}
-	{#if allChecks || shownChecks.length < pr.checks.length}
-		<button
-			type="button"
-			class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-			onclick={() => (allChecks = !allChecks)}
-		>
-			{allChecks ? 'Show only failed and running' : `Show all ${pr.checks.length}`}
-		</button>
-	{/if}
-	{#if pr.checksTotal > pr.checks.length}
-		<a
-			href="{p.url}/checks"
-			target="_blank"
-			rel="noreferrer"
-			class="justify-self-start text-xs text-muted-foreground underline-offset-2 hover:underline"
-			>All {pr.checksTotal} checks on GitHub</a
-		>
-	{/if}
-{/snippet}
-
-<section
-	class="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-xl border text-[0.8rem]"
-	aria-label="Merge status"
->
-	{@render row(
-		reviewStatus,
-		reviewDetail,
-		'reviews',
-		reviewList,
-		canRequest ? requestReview : undefined
-	)}
-	{#if pr.checksTotal}
-		{@render row(
-			checkStatus,
-			checkCounts.map(({ s, n }) => `${n} ${CHECK[s].label}`).join(', '),
-			'checks',
-			checkList
-		)}
-	{/if}
-	{#if waitingRuns}
-		{@render row(
-			{
-				icon: Clock,
-				tone: 'text-signal-warn',
-				title: `${waitingRuns} ${waitingRuns === 1 ? 'workflow waits' : 'workflows wait'} for approval`
-			},
-			'',
-			undefined,
-			undefined,
-			approveRuns
-		)}
-	{/if}
-	{#if isOpen && pr.mergeable === 'CONFLICTING'}
-		{@render row(
-			{ icon: TriangleAlert, tone: 'text-signal-fail', title: 'This branch has merge conflicts' },
-			''
-		)}
-	{:else if isOpen && pr.mergeable === 'MERGEABLE'}
-		{@render row(
-			{ icon: CircleCheck, tone: 'text-signal-merge', title: 'No conflicts with the base branch' },
-			''
-		)}
-	{/if}
-	{#if isOpen && pr.openThreads}
-		{@render row(
-			{
-				icon: MessageSquare,
-				tone: 'text-signal-reply',
-				title: `${pr.openThreads} unresolved review ${pr.openThreads === 1 ? 'thread' : 'threads'}`
-			},
-			''
-		)}
-	{/if}
-	{#if showFiles && pr.files}
-		<div class="border-t px-3 py-2.5">
-			<PeekFiles
-				repo={p.repo}
-				number={p.number}
-				head={p.can.pr?.headOid ?? ''}
-				changedFiles={pr.files}
-			/>
+	<div class="grid grid-cols-1 px-1.5 pb-1.5">
+		{#each shownChecks as c, k (k)}
+			{@const { icon: Icon, tone } = CHECK[c.state]}
+			<a
+				href={c.url ?? `${p.url}/checks`}
+				target="_blank"
+				rel="noreferrer"
+				class="flex h-7 items-center gap-2 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:bg-muted pointer-coarse:h-10"
+			>
+				<Icon class={cn('size-3.5 shrink-0', TONE_TEXT[tone])} />
+				<span class="truncate">{c.name}</span>
+			</a>
+		{/each}
+		<div class="flex gap-3 px-1.5 pt-1 text-xs text-muted-foreground empty:hidden">
+			{#if unfinished.length && unfinished.length < pr.checks.length}
+				<button
+					type="button"
+					class="underline-offset-2 hover:text-foreground hover:underline"
+					onclick={() => (allChecks = !allChecks)}
+					>{allChecks ? 'Show only failed and running' : `Show all ${pr.checks.length}`}</button
+				>
+			{/if}
+			{#if pr.checksTotal > pr.checks.length}
+				<GhLink href="{p.url}/checks">All {pr.checksTotal} on GitHub</GhLink>
+			{/if}
 		</div>
-	{/if}
-</section>
+	</div>
+{/snippet}

@@ -1,46 +1,55 @@
 <script lang="ts">
+	import { keysOf } from '$lib/keys.svelte';
+	import type { SnoozeChoice } from '$lib/shared/item-snooze';
+	import type { Snoozable } from '$lib/shared/snooze';
+	import { snoozeMenu } from '$lib/snooze-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
-	import SnoozeItems from './snooze-items.svelte';
-	import type { SnoozeChoice } from '$lib/shared/item-snooze';
-	import type { SnoozeEvent } from '$lib/shared/snooze';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 	import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
+	import AppMenu from './app-menu.svelte';
+	import IconButton from './icon-button.svelte';
 
 	let {
 		snoozed,
-		subjects,
-		disabled = [],
-		labelClass = '',
+		items,
+		labelClass,
 		iconOnly = false,
 		onpick,
 		onwake
 	}: {
 		snoozed: boolean;
-		subjects: ('pr' | 'issue' | 'other')[];
-		disabled?: SnoozeEvent[];
+		items: Snoozable[];
 		labelClass?: string;
 		iconOnly?: boolean;
-		onpick: (choice: SnoozeChoice) => void;
-		onwake: () => void;
+		onpick: (choice: SnoozeChoice) => unknown;
+		onwake: () => unknown;
 	} = $props();
+
+	const icon = $derived(snoozed ? AlarmClockOff : AlarmClock);
+	const label = $derived(snoozed ? 'Wake up' : 'Snooze');
 </script>
 
+{#snippet button(props: Record<string, unknown>)}
+	{#if iconOnly}
+		<IconButton {...props} {icon} {label} keys={keysOf('dash.snooze')[0]} />
+	{:else}
+		{@const Icon = icon}
+		<Button {...props} variant="ghost" size="sm" class="touch-target relative" aria-label={label}>
+			<Icon class="text-muted-foreground" /><span class={labelClass}>{label}</span>
+		</Button>
+	{/if}
+{/snippet}
+
 {#if snoozed}
-	<Button variant="ghost" size={iconOnly ? 'icon-sm' : 'sm'} aria-label="Wake up" onclick={onwake}>
-		<AlarmClockOff />{#if !iconOnly}<span class={labelClass}>Wake up</span>{/if}
-	</Button>
+	{@render button({ onclick: onwake })}
 {:else}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size={iconOnly ? 'icon-sm' : 'sm'} aria-label="Snooze">
-					<AlarmClock />{#if !iconOnly}<span class={labelClass}>Snooze</span>{/if}
-				</Button>
-			{/snippet}
+			{#snippet child({ props })}{@render button(props)}{/snippet}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class="w-56">
-			<SnoozeItems {subjects} {disabled} {onpick} />
+		<DropdownMenu.Content align="start" class="w-60">
+			<AppMenu entries={snoozeMenu(items, onpick)} kind="dropdown" />
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/if}

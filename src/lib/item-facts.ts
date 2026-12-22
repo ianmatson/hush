@@ -5,11 +5,13 @@ import Check from '@lucide/svelte/icons/check';
 import FileDiff from '@lucide/svelte/icons/file-diff';
 import GitMergeConflict from '@lucide/svelte/icons/git-merge-conflict';
 import GitPullRequestDraft from '@lucide/svelte/icons/git-pull-request-draft';
+import Hourglass from '@lucide/svelte/icons/hourglass';
 import Layers from '@lucide/svelte/icons/layers';
 import MessagesSquare from '@lucide/svelte/icons/messages-square';
 import Sprout from '@lucide/svelte/icons/sprout';
 import UserRoundPlus from '@lucide/svelte/icons/user-round-plus';
 import { ciBadge } from '$lib/ci-badge';
+import { reasonTone } from '$lib/item-state';
 import { newChanges, saidBy, type Fact as Subject } from '$lib/shared/badges';
 import {
 	EXTERNAL_CONTRIBUTOR_TEXT,
@@ -18,6 +20,7 @@ import {
 } from '$lib/shared/contributors';
 import { snoozeLabel } from '$lib/shared/item-snooze';
 import type { Change, DashItem } from '$lib/shared/types';
+import { ago, since } from '$lib/time';
 import type { Tone } from '$lib/tones';
 
 export interface FactContent {
@@ -57,6 +60,14 @@ const EXTERNAL: Record<ExternalContributor, Pick<FactContent, 'tone' | 'icon'>> 
 	external: { tone: 'muted', icon: UserRoundPlus }
 };
 
+export const reasonFact = (i: DashItem): FactContent => ({
+	label: i.turnReason,
+	tone: reasonTone(i)
+});
+
+export const staleFact = (i: DashItem): FactContent | null =>
+	i.stale ? { label: `Waiting ${since(i.waitingSince)}`, tone: 'warn', icon: Hourglass } : null;
+
 const openThreads = (n: number) => `${n} open ${n === 1 ? 'thread' : 'threads'}`;
 
 export function externalFact(
@@ -90,17 +101,17 @@ const FACTS: [part: string, of: (i: DashItem) => FactContent | null | undefined]
 	['external', (i) => externalFact(i.authorAssociation, i.authorIsBot)]
 ];
 
-function putAside(i: DashItem): ItemFact[] {
+export function putAsideFacts(i: DashItem): ItemFact[] {
 	if (i.muted) return [{ part: ALWAYS_SHOWN, label: 'Muted', tone: 'muted', icon: BellOff }];
 	if (!i.snooze) return [];
 	return [{ part: ALWAYS_SHOWN, label: snoozeLabel(i.snooze), tone: 'muted', icon: AlarmClock }];
 }
 
-export const changeFact = (c: Change): ItemFact => ({
+export const changeFact = (c: Change, seenAt?: number | null): ItemFact => ({
 	part: 'changes',
 	label: c.text,
 	tone: CHANGE_TONE[c.tone ?? 'none'],
-	tip: 'Since you last looked',
+	tip: seenAt ? `Since you last looked, ${ago(seenAt)}` : 'Since you last looked',
 	isNew: true
 });
 
@@ -114,8 +125,10 @@ export function itemFacts(i: DashItem, stack?: StackPlace): ItemFact[] {
 	const said = saidBy(i.turnReason);
 	const changes = (i.changes ?? []).filter((c) => !shownElsewhereOnTheRow(i, c));
 	return [
-		...putAside(i),
-		...newChanges(changes, said, [i.turnReason]).slice(0, MAX_CHANGES).map(changeFact),
+		...putAsideFacts(i),
+		...newChanges(changes, said, [i.turnReason])
+			.slice(0, MAX_CHANGES)
+			.map((c) => changeFact(c, i.seenAt)),
 		...FACTS.flatMap(([part, of]) => {
 			const fact = said.has(part as Subject) ? null : of(i);
 			return fact ? [{ part, ...fact }] : [];

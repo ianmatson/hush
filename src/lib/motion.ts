@@ -31,3 +31,15 @@ export function rise(
 		css: (t, u) => `opacity: ${t}; transform: translateY(${u * distance}px)`
 	};
 }
+
+export function foldSideways(node: Element, { duration = BASE_MS } = {}): TransitionConfig {
+	const { width } = node.getBoundingClientRect();
+	const gap = node.parentElement ? getComputedStyle(node.parentElement).columnGap : '0px';
+	const siblingGap = parseFloat(gap) || 0;
+	return {
+		duration: unlessCalm(duration),
+		easing: easeOut,
+		css: (t, u) =>
+			`overflow: hidden; white-space: nowrap; width: ${t * width}px; margin-inline-start: ${-u * siblingGap}px; opacity: ${t}`
+	};
+}

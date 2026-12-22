@@ -1,14 +1,12 @@
 <script lang="ts">
-	import { fly } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { meQuery } from '$lib/queries';
 	import { toast } from 'svelte-sonner';
 	import { applySettings, saveSettings } from '$lib/save-settings';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
+	import { FAST_MS, rise } from '$lib/motion';
 	import { ui } from '$lib/ui.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import X from '@lucide/svelte/icons/x';
 
 	const TABLE_LAYOUT_OFFER = 'table-layout-offer';
 	const APPEAR_DELAY_MS = 800;
@@ -19,7 +17,7 @@
 	const offered = $derived(
 		me.data?.settings.rowLayout === 'cards' &&
 			!dismissedNotes.keys.includes(TABLE_LAYOUT_OFFER) &&
-			!ui.bulkBarOpen
+			!ui.docksOpen
 	);
 
 	async function useTable() {
@@ -45,13 +43,13 @@
 	<div
 		role="dialog"
 		aria-labelledby="layout-offer-title"
-		class="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 rounded-xl border bg-popover p-3 text-sm shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-80"
-		in:fly={{ y: 16, duration: 240, delay: APPEAR_DELAY_MS, easing: cubicOut }}
-		out:fly={{ y: 16, duration: 160, easing: cubicOut }}
+		class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-2xl bg-popover p-3 text-ui shadow-float sm:inset-x-auto sm:right-4 sm:w-80"
+		in:rise={{ y: 16, delay: APPEAR_DELAY_MS }}
+		out:rise={{ y: 16, duration: FAST_MS }}
 	>
 		<div class="flex gap-3">
 			<div
-				class="flex w-16 shrink-0 flex-col justify-center gap-1.5 rounded-md border bg-background px-1.5 py-2"
+				class="flex w-16 shrink-0 flex-col justify-center gap-1.5 rounded-lg bg-background px-1.5 py-2 shadow-raised"
 				aria-hidden="true"
 			>
 				{#each PREVIEW_LINES as width, index (index)}
@@ -63,17 +61,8 @@
 				{/each}
 			</div>
 			<div class="min-w-0 flex-1">
-				<div class="flex items-start justify-between gap-2">
-					<p id="layout-offer-title" class="font-medium">Want a denser list?</p>
-					<Button
-						variant="ghost"
-						size="icon-xs"
-						class="-mt-1 -mr-1"
-						aria-label="Not now"
-						onclick={() => dismissNote(TABLE_LAYOUT_OFFER)}><X /></Button
-					>
-				</div>
-				<p class="mt-0.5 text-xs text-muted-foreground">
+				<p id="layout-offer-title" class="font-medium">Want a denser list?</p>
+				<p class="mt-0.5 text-xs text-pretty text-muted-foreground">
 					The table layout shows each item on one line, in columns that you choose.
 				</p>
 				<div class="mt-2.5 flex gap-1.5">

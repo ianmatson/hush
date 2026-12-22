@@ -114,7 +114,7 @@
 			one whose rule matches, top to bottom, or else the one that Jev picks from the descriptions.
 			Jev picks only when a group has two or more categories with a description. If neither works,
 			the item is “Not sorted” in that group. Rules use the
-			<a class="underline" href="/docs/query-language" target="_blank" rel="noreferrer"
+			<a class="text-link" href="/docs/query-language" target="_blank" rel="noreferrer"
 				>query language</a
 			>.
 		</p>

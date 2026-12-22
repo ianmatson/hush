@@ -86,10 +86,7 @@
 				{#if lastWebhookAt}Last webhook received {ago(lastWebhookAt)}.{/if}
 				GitHub shows <b class="font-medium text-foreground">Request</b> to members who are not
 				owners. An org can install the app and still hide its items from your sign-in: see
-				<a
-					class="underline underline-offset-2 hover:text-foreground"
-					href="/docs/github-access#webhook-updates">Webhook updates</a
-				>.
+				<a class="text-link" href="/docs/github-access#webhook-updates">Webhook updates</a>.
 			</p>
 		</Card.Content>
 	</Card.Root>

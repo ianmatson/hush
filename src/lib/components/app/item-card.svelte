@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { itemFacts } from '$lib/item-facts';
+	import { itemFacts, reasonFact, staleFact } from '$lib/item-facts';
 	import { STATE, shownStateOf } from '$lib/item-state';
 	import type { RowMark } from '$lib/marks';
 	import { closedTimeOf } from '$lib/shared/closed-items';
 	import type { DashItem } from '$lib/shared/types';
-	import { ago, since } from '$lib/time';
-	import { reasonTone } from '$lib/tones';
-	import * as Avatar from '$lib/components/ui/avatar';
-	import Hourglass from '@lucide/svelte/icons/hourglass';
+	import { ago } from '$lib/time';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import DiffStat from './diff-stat.svelte';
+	import Face from './face.svelte';
 	import Fact from './fact.svelte';
 	import GhLabel from './gh-label.svelte';
 	import MarkIcon from './marks/mark-icon.svelte';
@@ -18,6 +17,7 @@
 
 	const BLANK_LINES = /\n\s*\n/g;
 	const description = $derived(i.body.replace(BLANK_LINES, '\n').trim());
+	const stale = $derived(staleFact(i));
 	const lastChange = $derived(
 		i.state === 'open'
 			? `Updated ${ago(i.updatedAt)}`
@@ -43,10 +43,8 @@
 	</p>
 
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-		<Fact label={i.turnReason} tone={reasonTone(i)} filled />
-		{#if i.stale}
-			<Fact label="Waiting {since(i.waitingSince)}" tone="warn" icon={Hourglass} />
-		{/if}
+		<Fact {...reasonFact(i)} filled />
+		{#if stale}<Fact {...stale} />{/if}
 		{#each itemFacts(i) as fact (fact.part + fact.label)}<Fact {...fact} tip={undefined} />{/each}
 	</div>
 
@@ -70,21 +68,13 @@
 
 	<div class="grid gap-1 border-t border-hairline pt-3">
 		<div class="flex min-w-0 items-center gap-1.5">
-			<Avatar.Root class="size-4">
-				<Avatar.Image src={i.authorAvatar} alt="" />
-				<Avatar.Fallback class="text-[0.45rem]"
-					>{i.author.slice(0, 2).toUpperCase()}</Avatar.Fallback
-				>
-			</Avatar.Root>
+			<Face src={i.authorAvatar} name={i.author} class="size-4" />
 			<span class="min-w-0 truncate"
 				><span class="text-foreground">{i.author}</span> opened {ago(i.createdAt)}</span
 			>
 			<span class="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
 				{#if i.kind === 'pr'}
-					<span
-						><span class="text-signal-merge">+{i.additions}</span>
-						<span class="text-signal-fail">−{i.deletions}</span></span
-					>
+					<DiffStat additions={i.additions} deletions={i.deletions} />
 				{/if}
 				{#if i.comments}
 					<span class="flex items-center gap-1"><MessageSquare class="size-3" />{i.comments}</span>

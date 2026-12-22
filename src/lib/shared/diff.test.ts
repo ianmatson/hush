@@ -24,7 +24,6 @@ import {
 	suggestionIn,
 	threadExcerpt,
 	threadsByPath,
-	threadsByReview,
 	type FileTreeNode,
 	type PullCommit,
 	type PullFile,
@@ -299,19 +298,6 @@ describe('placeThreads', () => {
 	it('groups threads by file', () => {
 		const byPath = threadsByPath([thread({ id: '1' }), thread({ id: '2', path: 'b.ts' })]);
 		expect([...byPath.keys()]).toEqual(['a.ts', 'b.ts']);
-	});
-
-	it('groups threads by the review that started them', () => {
-		const byReview = threadsByReview([
-			thread({ id: '1', reviewId: 'PRR_a' }),
-			thread({ id: '2', reviewId: 'PRR_b' }),
-			thread({ id: '3', reviewId: 'PRR_a' }),
-			thread({ id: '4', reviewId: null })
-		]);
-		expect([...byReview].map(([review, threads]) => [review, threads.map((t) => t.id)])).toEqual([
-			['PRR_a', ['1', '3']],
-			['PRR_b', ['2']]
-		]);
 	});
 });
 

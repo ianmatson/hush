@@ -15,7 +15,7 @@
 	<main data-page class="mx-auto max-w-4xl px-4 pt-10 text-center">
 		<p class="font-medium">This view is gone.</p>
 		<p class="mt-1 text-sm text-muted-foreground">
-			<a class="underline" href="/settings/views">Edit your views</a>, or open one in the top bar.
+			<a class="text-link" href="/settings/views">Edit your views</a>, or open one in the top bar.
 		</p>
 	</main>
 {/if}

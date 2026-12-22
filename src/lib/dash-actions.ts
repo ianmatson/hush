@@ -10,11 +10,10 @@ import { itemPagePath } from '$lib/shared/item-page';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSort } from '$lib/shared/types';
 import { groupByOptions } from '$lib/shared/grouping';
 import { SORT_BY, SORT_BY_ORDER, dirLabel, reversedSort, sortWithBy } from '$lib/shared/sorting';
-import type { SnoozeChoice } from '$lib/shared/item-snooze';
-import { UNTIL_NEW_ACTIVITY, willMute } from '$lib/item-actions';
+import { lowerFirstWord, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { willMute } from '$lib/item-actions';
 import { COMMAND, type KeyScope } from '$lib/shared/keymap';
-import { alreadyTrue } from '$lib/shared/snooze';
-import { snoozeOptions } from '$lib/time';
+import { snoozeMenu, snoozeOptions } from '$lib/snooze-menu';
 import FolderInput from '@lucide/svelte/icons/folder-input';
 import Sparkles from '@lucide/svelte/icons/sparkles';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -74,7 +73,6 @@ export interface DashActionContext extends ItemActionContext {
 	readonly sel: Selection;
 	peek(i: DashItem): void;
 	open(i: DashItem, url: string): void;
-	snoozeSheet(ids: string[]): void;
 	markAllRead(): unknown;
 	refresh(): unknown;
 	toggleShowSnoozed(): void;
@@ -190,20 +188,15 @@ export function itemCommands(
 				}
 			]
 		: [
-				{
-					id: 'act:snooze',
-					label: 'Snooze until new activity',
-					icon: AlarmClock,
-					shortcut: shortcut('dash.snooze'),
-					run: () => ctx.snooze(ids, UNTIL_NEW_ACTIVITY)
-				},
-				...snoozeOptions().map((opt) => ({
-					id: `act:snooze:${opt.id}`,
-					label: /^\d/.test(opt.label) ? `Snooze for ${opt.label}` : `Snooze until ${opt.label}`,
-					icon: AlarmClock,
-					shortcut: opt.id === 'tomorrow' ? shortcut('dash.snoozeTomorrow') : undefined,
-					run: () => ctx.snooze(ids, { until: opt.until })
-				}))
+				...snoozeOptions(itemsOf(ctx, ids))
+					.flat()
+					.map((o) => ({
+						id: `act:snooze:${o.id}`,
+						label: `Snooze ${lowerFirstWord(o.label)}`,
+						icon: AlarmClock,
+						shortcut: o.command && shortcut(o.command),
+						run: () => ctx.snooze(ids, o.choice)
+					}))
 			];
 	const markCommands: PaletteCommand[] = [
 		{
@@ -320,14 +313,11 @@ export function dashMenu(ctx: DashActionContext, ids: string[]): MenuEntry[] {
 				if (ctx.showSnoozed)
 					return item(id, n('Wake up'), AlarmClockOff, () => ctx.unsnooze(ids), key('dash.snooze'));
 				return {
-					type: 'snooze',
+					type: 'sub',
 					key: id,
 					label: n('Snooze'),
 					icon: AlarmClock,
-					subjects: selected.map((i) => i?.kind ?? 'other'),
-					disabled: ids.length === 1 && one ? alreadyTrue(one) : [],
-					onpick: (choice) => ctx.snooze(ids, choice),
-					sheet: () => ctx.snoozeSheet(ids)
+					items: snoozeMenu(itemsOf(ctx, ids), (choice) => ctx.snooze(ids, choice))
 				};
 			case 'read': {
 				const read = anyUnread(ctx, ids);

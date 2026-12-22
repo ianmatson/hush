@@ -1,8 +1,6 @@
 import type { Attachment } from 'svelte/attachments';
 import { prefersReducedMotion } from 'svelte/motion';
-
-const SLIDE_MS = 180;
-const EASE_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
+import { BASE_MS, EASE_OUT } from './motion';
 
 const shownOffset = (element: HTMLElement) =>
 	new DOMMatrixReadOnly(getComputedStyle(element).transform).m41;
@@ -33,7 +31,7 @@ export const slideChildren: Attachment<HTMLElement> = (row) => {
 		running?.cancel();
 		const animation = child.animate(
 			[{ transform: `translateX(${from + offset}px)` }, { transform: 'translateX(0)' }],
-			{ duration: SLIDE_MS, easing: EASE_OUT }
+			{ duration: BASE_MS, easing: EASE_OUT }
 		);
 		slides.set(child, animation);
 		animation.onfinish = () => slides.delete(child);

@@ -110,7 +110,7 @@
 				<Dialog.Title>Theme</Dialog.Title>
 				<Dialog.Description
 					>The mode picks the light or dark version. Themes from <a
-						class="underline underline-offset-2"
+						class="text-link"
 						href="https://tweakcn.com"
 						target="_blank"
 						rel="noreferrer">tweakcn</a

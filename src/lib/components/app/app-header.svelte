@@ -11,7 +11,6 @@
 	import { countsAsUnread, newAlertCount } from '$lib/tab-status';
 	import { ui } from '$lib/ui.svelte';
 	import { cn } from '$lib/utils';
-	import * as Avatar from '$lib/components/ui/avatar';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { SlidingPill } from '$lib/components/ui/sliding-pill';
 	import Settings from '@lucide/svelte/icons/settings';
@@ -26,6 +25,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { palette } from '$lib/palette.svelte';
+	import Face from './face.svelte';
 	import Keys from './keys.svelte';
 	import Tip from './tip.svelte';
 
@@ -140,7 +140,10 @@
 />
 
 <header class="sticky top-0 z-20 border-b border-hairline bg-background/80 backdrop-blur-xl">
-	<div data-header-bar class="mx-auto flex h-12 max-w-4xl items-center gap-3 px-3 sm:gap-4 sm:px-4">
+	<div
+		data-header-bar
+		class="mx-auto flex h-12 max-w-(--page-max-w) items-center gap-3 px-4 sm:gap-4"
+	>
 		<a
 			href={SITE_URL}
 			aria-label="Hush for GitHub home page"
@@ -246,10 +249,7 @@
 						aria-label="Account menu"
 						class="touch-target relative pressable cursor-pointer rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:ml-1"
 					>
-						<Avatar.Root class="size-7">
-							<Avatar.Image src={me.data.avatarUrl} alt={me.data.login} />
-							<Avatar.Fallback>{me.data.login.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-						</Avatar.Root>
+						<Face src={me.data.avatarUrl} name={me.data.login} class="size-7" />
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="min-w-56">
 						<DropdownMenu.Label>

@@ -1,6 +1,4 @@
 import type { Component } from 'svelte';
-import type { SnoozeChoice } from '$lib/shared/item-snooze';
-import type { SnoozeEvent } from '$lib/shared/snooze';
 import type { MarkColor } from '$lib/shared/types';
 import { SEP, tidySeparators } from '$lib/shared/menus';
 
@@ -11,6 +9,8 @@ export type MenuEntry =
 			key: string;
 			label: string;
 			icon?: Component;
+			detail?: string;
+			note?: string;
 			shortcut?: string;
 			disabled?: boolean;
 			checked?: boolean;
@@ -18,18 +18,14 @@ export type MenuEntry =
 			run: () => void;
 	  }
 	| { type: 'sep'; key: string }
-	| { type: 'sub'; key: string; label: string; icon?: Component; items: MenuEntry[] }
-	| {
-			type: 'snooze';
-			key: string;
-			label: string;
-			icon?: Component;
-			subjects: ('pr' | 'issue' | 'other')[];
-			disabled: SnoozeEvent[];
-			onpick: (choice: SnoozeChoice) => void;
-			/** Phones: a sheet instead of nested submenus. */
-			sheet: () => void;
-	  };
+	| { type: 'sub'; key: string; label: string; icon?: Component; items: MenuEntry[] };
+
+export const joinGroups = (groups: MenuEntry[][]): MenuEntry[] =>
+	groups
+		.filter((group) => group.length)
+		.flatMap((group, k): MenuEntry[] =>
+			k ? [{ type: 'sep', key: `sep-${group[0].key}` }, ...group] : group
+		);
 
 /**
  * Build a menu from saved ids. `make` returns the entry for an id, or null when it does not apply

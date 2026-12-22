@@ -273,10 +273,8 @@
 							<code>gh auth token</code>.
 						{:else}
 							Your token is older than project boards in Hush.
-							<a
-								class="underline underline-offset-2 hover:text-foreground"
-								href="/api/auth/github?use=app"
-								data-sveltekit-reload>Sign in with GitHub again</a
+							<a class="text-link" href="/api/auth/github?use=app" data-sveltekit-reload
+								>Sign in with GitHub again</a
 							> to use them.
 						{/if}
 					</p>
@@ -288,28 +286,22 @@
 							Missing an org? GitHub hides every org that has not approved Hush, so Hush cannot list
 							those.
 							{#if approveUrl}<a
-									class="underline underline-offset-2 hover:text-foreground"
+									class="text-link"
 									href={approveUrl}
 									target="_blank"
 									rel="noreferrer">Request approval</a
 								>{:else}<span>Request approval</span>{/if}{#if custom}. Your custom token can read
 								it until then.{:else}, or use a custom token until then.{/if}
 							{#if orgNote.off}
-								<button
-									type="button"
-									class="underline underline-offset-2 hover:text-foreground"
-									onclick={() => setOrgNoteOff(false)}>Show the note after sign-in again</button
+								<button type="button" class="text-link" onclick={() => setOrgNoteOff(false)}
+									>Show the note after sign-in again</button
 								>
 							{/if}
 						</p>
 					{/snippet}
 					{#if !access && orgNote.off && !loading}
 						<p class="text-xs text-muted-foreground">
-							<button
-								type="button"
-								class="underline underline-offset-2 hover:text-foreground"
-								onclick={showOrgs}>Show the list</button
-							>
+							<button type="button" class="text-link" onclick={showOrgs}>Show the list</button>
 						</p>
 					{:else if loading && !access}
 						<div role="status" aria-label="Loading orgs" class="flex flex-wrap gap-1.5">

@@ -130,7 +130,7 @@
 			searches find. Hush sends the GitHub words of a search to GitHub, then keeps the results that
 			match its Hush words, such as <code>size:&lt;50</code>. See the
 			<a
-				class="underline"
+				class="text-link"
 				href="{SITE_URL}/docs/query-language#in-a-views-search"
 				target="_blank"
 				rel="noreferrer">query language</a

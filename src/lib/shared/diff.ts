@@ -528,14 +528,6 @@ export function threadExcerpt(diffHunk: string, start: ExcerptStart | null): Dif
 	return shown.slice(-MAX_EXCERPT_LINES);
 }
 
-export function threadsByReview(threads: ReviewThread[]): Map<string, ReviewThread[]> {
-	const byReview = new Map<string, ReviewThread[]>();
-	for (const thread of threads)
-		if (thread.reviewId)
-			byReview.set(thread.reviewId, [...(byReview.get(thread.reviewId) ?? []), thread]);
-	return byReview;
-}
-
 export function lineAnchors(line: DiffLine): string[] {
 	const anchors: string[] = [];
 	if (line.newLine !== null) anchors.push(threadAnchor('RIGHT', line.newLine));

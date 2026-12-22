@@ -10,7 +10,8 @@
 	import { cn } from '$lib/utils';
 	import { ciBadge } from '$lib/ci-badge';
 	import { itemHoverZone } from '$lib/item-hover.svelte';
-	import { TONE_TEXT, reasonTone, type Tone } from '$lib/tones';
+	import { reasonTone } from '$lib/item-state';
+	import { TONE_TEXT, type Tone } from '$lib/tones';
 	import Layers from '@lucide/svelte/icons/layers';
 	import Keys from './keys.svelte';
 
@@ -18,11 +19,13 @@
 		stack,
 		currentKey,
 		outsideLabel = 'not in this list',
+		class: className = 'border-b border-hairline',
 		onpick
 	}: {
 		stack: Stack;
 		currentKey: string;
 		outsideLabel?: string;
+		class?: string;
 		onpick: (m: StackMember) => void;
 	} = $props();
 
@@ -76,7 +79,7 @@
 	{/if}
 {/snippet}
 
-<section class="border-b border-hairline p-2" aria-label="Stack">
+<section class={cn('p-2', className)} aria-label="Stack">
 	<div class="flex h-6 items-center gap-1.5 px-2 text-xs text-muted-foreground">
 		<Layers class="size-3.5" />
 		<span class="font-medium">Stack of {size}</span>

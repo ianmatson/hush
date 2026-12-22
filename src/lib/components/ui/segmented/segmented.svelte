@@ -72,7 +72,7 @@
 				'flex min-w-0 items-center justify-center gap-1.5 rounded-md font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
 				size === 'sm' ? 'h-6 px-2 text-xs' : 'h-7 px-2.5 text-ui',
 				iconOnly && (size === 'sm' ? 'w-7 px-0' : 'w-8 px-0'),
-				grow && 'flex-1',
+				grow && 'flex-auto',
 				on && 'text-foreground'
 			)}
 			onclick={() => onchange(option.value)}

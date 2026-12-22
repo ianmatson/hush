@@ -46,8 +46,8 @@
 	class={cn(
 		'flex w-full scroll-mt-28 scroll-mb-4 list-row text-left text-muted-foreground outline-none select-none',
 		table
-			? 'h-9 items-center gap-2 rounded-lg px-2 text-ui pointer-coarse:h-11'
-			: 'items-start gap-3 rounded-xl p-2.5 sm:px-3'
+			? 'h-9 items-center gap-2 rounded-lg px-3 text-ui pointer-coarse:h-11'
+			: 'items-start gap-3 rounded-xl px-3 py-2.5'
 	)}
 	aria-current={selected || undefined}
 	{onclick}

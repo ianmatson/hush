@@ -83,7 +83,7 @@
 		<Card.Description
 			>Your changes from the defaults. Every setting is here, also the ones the pages do not show.
 			Remove a key to go back to its default. <a
-				class="underline underline-offset-2 hover:text-foreground"
+				class="text-link"
 				href="{SITE_URL}/docs/settings"
 				target="_blank"
 				rel="noreferrer">What each setting does</a

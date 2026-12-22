@@ -9,13 +9,15 @@
 		tableRowMinRem,
 		type TableColumn
 	} from '$lib/shared/row-layout';
-	import { TONE_TEXT, reasonTone } from '$lib/tones';
+	import { reasonTone } from '$lib/item-state';
+	import { TONE_TEXT } from '$lib/tones';
 	import { cn } from '$lib/utils';
-	import * as Avatar from '$lib/components/ui/avatar';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Layers from '@lucide/svelte/icons/layers';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import DiffStat from './diff-stat.svelte';
+	import Face from './face.svelte';
 	import MarkList from './marks/mark-list.svelte';
 	import RowActions from './row-actions.svelte';
 	import RowMenu from './row-menu.svelte';
@@ -78,7 +80,7 @@
 	style:--table-cols={template}
 	style:--table-min-width={minWidth}
 	class={cn(
-		'group relative flex h-9 scroll-mt-28 scroll-mb-4 items-center gap-2 rounded-lg list-row px-2 text-ui outline-none select-none md:grid md:min-w-(--table-min-width) md:grid-cols-(--table-cols) pointer-coarse:h-11',
+		'group relative flex h-9 scroll-mt-28 scroll-mb-4 items-center gap-2 rounded-lg list-row px-3 text-ui outline-none select-none md:grid md:min-w-(--table-min-width) md:grid-cols-(--table-cols) pointer-coarse:h-11',
 		(i.dismissed || i.retained) && 'opacity-60'
 	)}
 	{@attach (node) => on(node, 'click', onrowclick)}
@@ -88,10 +90,7 @@
 	aria-selected={selected || checked}
 >
 	<SelectMark {checked} {selecting} label="Select {i.title}" {ontoggle}>
-		<Avatar.Root class="size-5">
-			<Avatar.Image src={i.authorAvatar} alt="" draggable={false} />
-			<Avatar.Fallback class="text-[0.5rem]">{i.author.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-		</Avatar.Root>
+		<Face src={i.authorAvatar} name={i.author} class="size-5" />
 	</SelectMark>
 
 	<span class="flex min-w-0 flex-1 items-center gap-1.5">
@@ -143,8 +142,10 @@
 				{#if ci}<ci.icon class={cn('size-3.5', TONE_TEXT[ci.tone])} aria-label={ci.label} />{/if}
 			</span>
 		{:else if column.id === 'size'}
-			<span class="hidden text-right text-xs text-muted-foreground tabular-nums md:block">
-				{#if i.kind === 'pr'}+{i.additions} −{i.deletions}{/if}
+			<span class="hidden text-right text-xs text-muted-foreground md:block">
+				{#if i.kind === 'pr'}
+					<DiffStat additions={i.additions} deletions={i.deletions} quiet />
+				{/if}
 			</span>
 		{:else if column.id === 'comments'}
 			<span

@@ -21,7 +21,7 @@
 	} = $props();
 
 	const STICKY =
-		'sticky top-(--header-h) z-10 flex h-9 w-full items-center gap-2 bg-linear-to-b from-(--surface,var(--background)) from-70% to-transparent px-3 text-left text-ui';
+		'sticky top-(--header-h) z-10 flex h-9 w-full items-center gap-2 bg-linear-to-b from-surface from-70% to-transparent px-3 text-left text-ui';
 </script>
 
 {#snippet title()}

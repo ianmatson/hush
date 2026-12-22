@@ -29,11 +29,13 @@
 	import { ALWAYS_SHOWN, changedSinceYouLooked, itemFacts } from '$lib/item-facts';
 	import { MAX_ROW_LABELS } from '$lib/shared/row-parts';
 	import { profileUrl, repoUrl } from '$lib/shared/github-links';
-	import { TONE_TEXT, reasonTone } from '$lib/tones';
+	import { reasonTone } from '$lib/item-state';
+	import { TONE_TEXT } from '$lib/tones';
 	import { cn } from '$lib/utils';
 	import { phoneWidth } from '$lib/viewport';
-	import * as Avatar from '$lib/components/ui/avatar';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import DiffStat from './diff-stat.svelte';
+	import Face from './face.svelte';
 	import Fact from './fact.svelte';
 	import GhLabel from './gh-label.svelte';
 	import GhLink from './gh-link.svelte';
@@ -110,7 +112,7 @@
 	data-selected={selected || undefined}
 	data-checked={checked || undefined}
 	class={cn(
-		'group relative flex scroll-mt-28 scroll-mb-4 items-start gap-3 rounded-xl list-row p-2.5 outline-none select-none sm:px-3',
+		'group relative flex scroll-mt-28 scroll-mb-4 items-start gap-3 rounded-xl list-row px-3 py-2.5 outline-none select-none',
 		(i.dismissed || i.retained) && 'opacity-60'
 	)}
 	onclick={onrowclick}
@@ -120,10 +122,7 @@
 	aria-selected={selected || checked}
 >
 	<SelectMark {checked} {selecting} label="Select {i.title}" class="mt-0.5" {ontoggle}>
-		<Avatar.Root class="size-8">
-			<Avatar.Image src={i.authorAvatar} alt="" draggable={false} />
-			<Avatar.Fallback class="text-2xs">{i.author.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-		</Avatar.Root>
+		<Face src={i.authorAvatar} name={i.author} class="size-8" />
 		{#if i.unread}
 			<span
 				class="absolute -top-px -right-px size-2.5 rounded-full bg-signal-review ring-2 ring-(--row-bg)"
@@ -164,7 +163,9 @@
 					>
 				{/if}
 				{#if i.kind === 'pr' && show('size')}
-					<span class="hidden shrink-0 tabular-nums sm:inline">+{i.additions} −{i.deletions}</span>
+					<span class="max-sm:hidden"
+						><DiffStat additions={i.additions} deletions={i.deletions} quiet /></span
+					>
 				{/if}
 				{#if i.comments && show('comments')}
 					<span class="flex shrink-0 items-center tabular-nums"

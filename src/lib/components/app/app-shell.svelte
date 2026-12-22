@@ -61,7 +61,7 @@
 	$effect(() => {
 		const target = peek.target;
 		if (clearMode !== 'item' || !target) return;
-		clearNotificationsFor(target.number ? subjectKey(target.repo, target.number) : target.id);
+		clearNotificationsFor(subjectKey(target.repo, target.number));
 	});
 
 	// Check the session once per page load, even when the cached profile is fresh.
@@ -112,7 +112,7 @@
 				<span>Hush cannot reach its server: {me.error?.message}</span>
 				<button
 					type="button"
-					class="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
+					class="text-link"
 					disabled={me.isFetching}
 					onclick={() => me.refetch()}>Retry</button
 				>

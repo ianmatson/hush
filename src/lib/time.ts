@@ -25,25 +25,8 @@ export function ago(iso: string | number): string {
 	return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Snooze presets, as absolute timestamps. */
-export function snoozeOptions(now = new Date()): { id: string; label: string; until: number }[] {
-	const at = (days: number, hour: number) => {
-		const d = new Date(now);
-		d.setDate(d.getDate() + days);
-		d.setHours(hour, 0, 0, 0);
-		return d.getTime();
-	};
-	const nextMonday = (() => {
-		const offset = (8 - now.getDay()) % 7 || 7;
-		return at(offset, 9);
-	})();
-	return [
-		{ id: '1h', label: '1 hour', until: now.getTime() + 3600_000 },
-		{ id: '3h', label: '3 hours', until: now.getTime() + 3 * 3600_000 },
-		{ id: 'tomorrow', label: 'Tomorrow 9:00', until: at(1, 9) },
-		{ id: 'monday', label: 'Next Monday 9:00', until: nextMonday }
-	];
-}
+export const exactTime = (iso: string) =>
+	new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Short duration since a time, e.g. "45m", "3h", "5d", "6w", "4mo". */
 export function since(iso: string | number): string {

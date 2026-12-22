@@ -4,6 +4,7 @@
 	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Skeleton } from '$lib/components/ui/skeleton';
+	import Face from './face.svelte';
 	import Tip from './tip.svelte';
 
 	let {
@@ -77,11 +78,7 @@
 				style="background: #{o.color}; border-color: #{o.color}"
 			></span>
 		{:else if o.avatar !== undefined}
-			{#if o.avatar}
-				<img src={o.avatar} alt="" class="size-5 shrink-0 rounded-full bg-muted" loading="lazy" />
-			{:else}
-				<span class="size-5 shrink-0 rounded-full bg-muted"></span>
-			{/if}
+			<Face src={o.avatar} name={o.value} class="size-5" />
 		{/if}
 		<span class="grid min-w-0">
 			<span class="truncate">{o.value}</span>

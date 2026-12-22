@@ -56,6 +56,20 @@ describe('actions on GitHub', () => {
 		expect(blocked(own, 'approve')).toMatch(/own pull request/);
 	});
 
+	it('marks what you can never do on this item', () => {
+		const outOfReach = (p: PeekDTO) =>
+			ghActions(p)
+				.filter((a) => a.outOfReach)
+				.map((a) => a.id);
+		expect(outOfReach(pr())).toEqual([]);
+		expect(outOfReach(pr({}, { mergeState: 'DIRTY' }))).toEqual([]);
+		expect(outOfReach(pr({ can: { ...pr().can, author: true } }))).toEqual([
+			'approve',
+			'request_changes'
+		]);
+		expect(outOfReach(pr({ can: { ...pr().can, permission: 'READ' } }))).toEqual(['merge']);
+	});
+
 	it('explains why a merge is blocked', () => {
 		expect(blocked(pr({}, { mergeState: 'DIRTY' }), 'merge')).toMatch(/conflicts/);
 		expect(blocked(pr({}, { mergeState: 'BLOCKED' }), 'merge')).toMatch(/Required/);

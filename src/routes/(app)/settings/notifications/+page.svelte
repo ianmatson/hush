@@ -47,7 +47,7 @@
 				<Card.Title>What to push</Card.Title>
 				<Card.Description
 					>Hush pushes when one of these becomes true for a pull request or issue in your views.
-					Each view can also push its new items (<a class="underline" href="/settings/views"
+					Each view can also push its new items (<a class="text-link" href="/settings/views"
 						>Views</a
 					>).</Card.Description
 				>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { itemPagePath } from '$lib/shared/item-page';
-	import { STATE, shownStateOf, stateIcon } from '$lib/item-state';
+	import { STATE, shownStateOf, stateIcon, stateTone } from '$lib/item-state';
 	import { TONE_TEXT } from '$lib/tones';
 	import { cn } from '$lib/utils';
 	import type { LinkedItem } from '$lib/shared/types';
@@ -11,7 +11,6 @@
 
 	let { repo, linked }: { repo: string; linked: LinkedItem[] } = $props();
 
-	const inkOf = (l: LinkedItem) => TONE_TEXT[STATE[shownStateOf(l)].tone];
 	const only = $derived(linked.length === 1 ? linked[0] : null);
 	const reference = (l: LinkedItem) => (l.repo === repo ? `#${l.number}` : `${l.repo}#${l.number}`);
 	const heading = $derived(linked[0]?.kind === 'pr' ? 'Pull requests that close this' : 'Closes');
@@ -22,7 +21,7 @@
 	<Popover.Trigger class={FIELD_BADGE} aria-label={summary}>
 		{#if only}
 			{@const Icon = stateIcon(only)}
-			<Icon class={cn('size-3.5', inkOf(only))} />
+			<Icon class={cn('size-3.5', TONE_TEXT[stateTone(only)])} />
 			<span class="font-normal tabular-nums">#{only.number}</span>
 		{:else}
 			<Link2 class="size-3.5 text-muted-foreground" />{linked.length}<span
@@ -38,7 +37,7 @@
 				href={itemPagePath(l.repo, l.number, l.kind)}
 				class="flex items-start gap-2 rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:bg-accent"
 			>
-				<Icon class={cn('mt-0.5 size-4 shrink-0', inkOf(l))} />
+				<Icon class={cn('mt-0.5 size-4 shrink-0', TONE_TEXT[stateTone(l)])} />
 				<span class="grid min-w-0">
 					<span class="line-clamp-2 wrap-anywhere">{l.title}</span>
 					<span class="text-xs text-muted-foreground"

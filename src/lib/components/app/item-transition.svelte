@@ -1,25 +1,24 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import { onNavigate } from '$app/navigation';
 	import { peek } from '$lib/peek.svelte';
 	import { subjectKey } from '$lib/shared/subject';
-	import { DOCKED_PANEL_QUERY } from './side-panel.svelte';
+	import { EASE_IN_OUT, EASE_OUT, SLOW_MS } from '$lib/motion';
+	import { wideScreen } from '$lib/viewport';
 
 	const ITEM_ROUTE_MARK = '[number=item_number]';
 	const RUNNING_CLASS = 'item-transition';
 	const SIZE_STYLE_ID = 'item-transition-sizes';
-	const DURATION_MS = 300;
+	const DURATION_MS = SLOW_MS + 40;
 	const DOCK_DELAY_MS = 90;
-	const EASE_OUT = 'cubic-bezier(0.33, 1, 0.68, 1)';
-	const EASE_IN_OUT = 'cubic-bezier(0.65, 0, 0.35, 1)';
 	const SETTLE_LIMIT_MS = 500;
 	const READY_ATTR = 'data-item-ready';
 	const HANDOFF_OFFSET = 0.85;
 	const DOCK_HIDDEN = 'translateY(150%)';
 	const PANEL = "aside[aria-label='peek']";
 	const ITEM_PAGE = '[data-item-page]';
-	const CONTENT_ANCHOR = 'header.grid';
+	const DOCK = '[data-dock]';
+	const CONTENT_ANCHOR = '[data-item-header]';
 
 	const HEADER_PARTS = [
 		{ name: 'header-logo', selector: '[data-header-bar] > a' },
@@ -36,8 +35,6 @@
 		dock: Box | null;
 		pageScroll: number;
 	};
-
-	const panelDocks = new MediaQuery(DOCKED_PANEL_QUERY);
 
 	const isItemRoute = (id: string | null | undefined) => !!id?.includes(ITEM_ROUTE_MARK);
 	const SETTLE_POLL_MS = 16;
@@ -56,7 +53,7 @@
 			surface: boxOf(surfaceSelector),
 			anchor: boxOf(`${surfaceSelector} ${CONTENT_ANCHOR}`),
 			panel: boxOf(PANEL),
-			dock: boxOf('[data-item-dock]'),
+			dock: boxOf(DOCK),
 			pageScroll: onItemPage ? window.scrollY : 0
 		};
 	}
@@ -65,7 +62,7 @@
 		const named: [string, Box | null][] = [
 			...HEADER_PARTS.map((part): [string, Box | null] => [part.name, shot.parts[part.name]]),
 			['item-surface', shot.surface],
-			['item-dock', shot.dock]
+			['dock', shot.dock]
 		];
 		return named
 			.filter((entry): entry is [string, Box] => entry[1] !== null)
@@ -213,26 +210,24 @@
 		);
 	}
 
-	function moveDock(toItem: boolean) {
-		if (toItem)
-			animatePseudo(
-				'::view-transition-new(item-dock)',
-				[{ transform: DOCK_HIDDEN }, { transform: 'none' }],
-				{ delay: DOCK_DELAY_MS, duration: DURATION_MS - DOCK_DELAY_MS }
-			);
-		else
-			animatePseudo(
-				'::view-transition-old(item-dock)',
-				[
-					{ transform: 'none', opacity: 1 },
-					{ transform: DOCK_HIDDEN, opacity: 0 }
-				],
-				{ duration: DURATION_MS / 2 }
-			);
+	function swapDocks() {
+		animatePseudo(
+			'::view-transition-old(dock)',
+			[
+				{ transform: 'none', opacity: 1 },
+				{ transform: DOCK_HIDDEN, opacity: 0 }
+			],
+			{ duration: DURATION_MS / 2 }
+		);
+		animatePseudo(
+			'::view-transition-new(dock)',
+			[{ transform: DOCK_HIDDEN }, { transform: 'none' }],
+			{ delay: DOCK_DELAY_MS, duration: DURATION_MS - DOCK_DELAY_MS }
+		);
 	}
 
 	onNavigate((navigation) => {
-		if (!document.startViewTransition || !panelDocks.current) return;
+		if (!document.startViewTransition || !wideScreen.current) return;
 		const toItem = isItemRoute(navigation.to?.route.id);
 		if (isItemRoute(navigation.from?.route.id) === toItem) return;
 		const target = navigation.to?.params;
@@ -255,7 +250,7 @@
 					slideHeader(before, after, toItem ? EASE_OUT : EASE_IN_OUT);
 					if (toItem) openFromPanel(before, after);
 					else closeIntoPanel(before, after);
-					moveDock(toItem);
+					swapDocks();
 				})
 				.catch(() => {});
 			transition.finished.finally(() => root.classList.remove(RUNNING_CLASS));
@@ -266,7 +261,7 @@
 <style>
 	:global(html.item-transition [data-page]),
 	:global(html.item-transition [data-header-bar]),
-	:global(html.item-transition [data-item-dock]),
+	:global(html.item-transition [data-dock]),
 	:global(html.item-transition aside[aria-label='peek']) {
 		transition: none !important;
 	}
@@ -283,8 +278,8 @@
 	:global(html.item-transition [data-item-page]) {
 		view-transition-name: item-surface;
 	}
-	:global(html.item-transition [data-item-dock]) {
-		view-transition-name: item-dock;
+	:global(html.item-transition [data-dock]) {
+		view-transition-name: dock;
 	}
 	:global(html.item-transition::view-transition-group(*)) {
 		animation: none;

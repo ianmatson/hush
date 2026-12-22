@@ -14,8 +14,9 @@
 
 	const TOAST_GAP = 24;
 	const MOBILE_TOAST_GAP = 16;
-	const TOAST_ABOVE_BOTTOM_BAR = 92;
-	const bottomBarOpen = $derived(ui.bulkBarOpen || ui.itemDockOpen);
+	const TOAST_ABOVE_DOCK = 76;
+	const toastBottom = $derived(ui.docksOpen ? TOAST_ABOVE_DOCK : TOAST_GAP);
+	const mobileToastBottom = $derived(ui.docksOpen ? TOAST_ABOVE_DOCK : MOBILE_TOAST_GAP);
 
 	// A Home Screen app can stay suspended for days and resume with the old code. When it comes
 	// back to the screen, check for a new version and load it; with one known, the next link
@@ -41,9 +42,9 @@
 	position="bottom-center"
 	swipeDirections={['left', 'right', 'bottom']}
 	duration={8000}
-	offset={{ bottom: bottomBarOpen ? TOAST_ABOVE_BOTTOM_BAR : TOAST_GAP }}
+	offset={{ bottom: toastBottom }}
 	mobileOffset={{
-		bottom: `calc(${bottomBarOpen ? TOAST_ABOVE_BOTTOM_BAR : MOBILE_TOAST_GAP}px + env(safe-area-inset-bottom, 0px))`
+		bottom: `calc(${mobileToastBottom}px + env(safe-area-inset-bottom, 0px))`
 	}}
 />
 <PersistQueryClientProvider client={queryClient} {persistOptions}>

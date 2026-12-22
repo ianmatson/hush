@@ -40,7 +40,7 @@ export const TABLE_COLUMNS: TableColumnInfo[] = [
 
 export const TABLE_AVATAR_REM = 1.25;
 const TABLE_GAP_REM = 0.5;
-const TABLE_PADDING_REM = 1;
+const TABLE_PADDING_REM = 1.5;
 const TABLE_MIN_TITLE_REM = 10;
 
 export const tableRowMinRem = (columns: TableColumnInfo[]) =>

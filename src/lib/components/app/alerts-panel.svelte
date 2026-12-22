@@ -90,7 +90,7 @@
 			<p class="mt-1 text-muted-foreground">
 				{#if devices.data && !devices.data.length}
 					Hush keeps each push alert here for 30 days. Turn on push in <a
-						class="underline"
+						class="text-link"
 						href="/settings/notifications"
 						onclick={close}>Settings → Notifications</a
 					>.

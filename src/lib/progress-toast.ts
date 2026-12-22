@@ -14,3 +14,19 @@ export function progressToast(pending: string, data: ExternalToast = {}): Progre
 		error: (message, more) => void toast.error(message, { ...data, ...more, id })
 	};
 }
+
+export async function withProgress(
+	pending: string,
+	done: string,
+	work: () => Promise<unknown>
+): Promise<boolean> {
+	const progress = progressToast(pending);
+	try {
+		await work();
+		progress.success(done);
+		return true;
+	} catch (err) {
+		progress.error((err as Error).message);
+		return false;
+	}
+}

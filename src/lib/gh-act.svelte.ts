@@ -1,6 +1,7 @@
 import { api } from '$lib/api';
-import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
-import { holdPeekOn, releasePeekHold } from '$lib/peek.svelte';
+import { peek } from '$lib/peek.svelte';
+import { reloadPeek, updatePeek } from '$lib/peek-cache';
+import { keys, refetchUnlessLive } from '$lib/queries';
 import { progressToast } from '$lib/progress-toast';
 import { GH_ACTIONS, type GhActionId } from '$lib/shared/actions';
 import type { MergeMethod, PeekDTO, PeekEntry } from '$lib/shared/types';
@@ -21,8 +22,8 @@ export async function sendAction(
 	opts: { body?: string; method?: MergeMethod; deleteBranch?: boolean } = {}
 ): Promise<boolean> {
 	acting.id = id;
-	if (GH_ACTIONS[id].endsItem) releasePeekHold();
-	else holdPeekOn(p.repo, p.number);
+	if (GH_ACTIONS[id].endsItem) peek.release();
+	else peek.hold(p.repo, p.number);
 	const progress = progressToast(GH_ACTIONS[id].pending, { description: `${p.repo}#${p.number}` });
 	try {
 		const res = await api.ghAction({
@@ -38,8 +39,7 @@ export async function sendAction(
 		});
 		if (res.entry) appendToPeekTimeline(p.repo, p.number, res.entry);
 		const entryIsTheOnlyPeekChange = id === 'comment' && res.entry !== null;
-		if (!entryIsTheOnlyPeekChange)
-			queryClient.invalidateQueries({ queryKey: keys.peek(p.repo, p.number) });
+		if (!entryIsTheOnlyPeekChange) reloadPeek(p.repo, p.number);
 		refetchUnlessLive(keys.items);
 		if (res.stillMerging) progress.info(STILL_MERGING);
 		else if (res.branchError)
@@ -61,8 +61,8 @@ function undoFor(p: PeekDTO, id: GhActionId, opts: { method?: MergeMethod }) {
 }
 
 function appendToPeekTimeline(repo: string, number: number, entry: PeekEntry) {
-	queryClient.setQueryData<PeekDTO>(keys.peek(repo, number), (old) => {
-		if (!old || old.timeline.items.some((e) => e.url === entry.url)) return old;
+	updatePeek(repo, number, (old) => {
+		if (old.timeline.items.some((e) => e.url === entry.url)) return old;
 		return {
 			...old,
 			timeline: {
@@ -79,12 +79,12 @@ function appendToPeekTimeline(repo: string, number: number, entry: PeekEntry) {
  * box watches to take the focus (from the bar, a key, or the palette).
  */
 export type ComposeIntent = 'comment' | 'approve' | 'request_changes';
-export const composer = $state<{ intent: ComposeIntent; focus: number }>({
+export const compose = $state<{ intent: ComposeIntent; focus: number }>({
 	intent: 'comment',
 	focus: 0
 });
 
 export function focusComposer(intent: ComposeIntent) {
-	composer.intent = intent;
-	composer.focus++;
+	compose.intent = intent;
+	compose.focus++;
 }

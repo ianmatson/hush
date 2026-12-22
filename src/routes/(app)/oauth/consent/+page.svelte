@@ -222,7 +222,7 @@
 					</div>
 				</form>
 				<p class="text-xs text-muted-foreground">
-					You can revoke access in <a class="underline underline-offset-2" href="/settings/apps"
+					You can revoke access in <a class="text-link" href="/settings/apps"
 						>Settings → Authorized apps</a
 					>.
 				</p>

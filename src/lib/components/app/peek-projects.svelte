@@ -165,14 +165,14 @@
 			{#snippet children(props)}
 				<Popover.Trigger
 					{...props}
-					class={items.length ? cn(FIELD_BADGE, 'max-w-full') : EMPTY_FIELD_BADGE}
+					class={items.length ? FIELD_BADGE : EMPTY_FIELD_BADGE}
 					aria-label={items.length ? `Projects: ${summary}` : 'Add to a project'}
 				>
 					{#if first}
 						{@render dot(firstStatus)}
 						<span class="truncate">{firstStatus?.name ?? 'No status'}</span>
 						{#if items.length > 1}
-							<span class="shrink-0 font-normal text-muted-foreground">+{items.length - 1}</span>
+							<span class="shrink-0 text-muted-foreground">+{items.length - 1}</span>
 						{/if}
 					{:else}
 						<SquareKanban class="size-3.5" />Project
@@ -299,9 +299,7 @@
 					{#if !editable}
 						<p class="border-t px-3 py-2 text-xs text-muted-foreground">
 							Your token can read these projects but cannot change them. See
-							<a class="underline underline-offset-2" href="/settings/general#token"
-								>GitHub access</a
-							>.
+							<a class="text-link" href="/settings/general#token">GitHub access</a>.
 						</p>
 					{/if}
 				</Command.Root>

@@ -2,7 +2,6 @@
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import type { MenuEntry } from '$lib/menu';
-	import SnoozeItems from './snooze-items.svelte';
 	import MarkIcon from './marks/mark-icon.svelte';
 	import { phoneWidth } from '$lib/viewport';
 	import Check from '@lucide/svelte/icons/check';
@@ -34,34 +33,30 @@
 			<M.Item disabled={e.disabled} onclick={e.run}>
 				{#if e.mark}
 					<MarkIcon color={e.mark.color} icon={e.mark.icon} />
-				{:else if e.icon}<e.icon />{/if}{e.label}
+				{:else if e.icon}<e.icon />{/if}
+				{#if e.note}
+					<span class="grid gap-0.5 py-0.5"
+						>{e.label}<span class="text-xs text-muted-foreground">{e.note}</span></span
+					>
+				{:else}{e.label}{/if}
 				{#if e.checked}<Check class="ml-auto" aria-label="Current" />{/if}
-				{#if e.shortcut && kind === 'context'}<M.Shortcut>{e.shortcut}</M.Shortcut>{/if}
+				{#if e.detail}<span class="ml-auto pl-4 text-xs text-muted-foreground tabular-nums"
+						>{e.detail}</span
+					>
+				{:else if e.shortcut}<M.Shortcut class="pointer-coarse:hidden">{e.shortcut}</M.Shortcut
+					>{/if}
 			</M.Item>
 		{:else if e.type === 'sub' && phoneWidth.current}
 			<M.Item closeOnSelect={false} onclick={() => (openedKey = e.key)}>
 				{#if e.icon}<e.icon />{/if}{e.label}
 				<ChevronRight class="ml-auto text-muted-foreground" />
 			</M.Item>
-		{:else if e.type === 'sub'}
-			<M.Sub>
-				<M.SubTrigger
-					>{#if e.icon}<e.icon />{/if}{e.label}</M.SubTrigger
-				>
-				<M.SubContent class="w-56">{@render list(e.items)}</M.SubContent>
-			</M.Sub>
-		{:else if kind === 'dropdown' || phoneWidth.current}
-			<M.Item onclick={e.sheet}
-				>{#if e.icon}<e.icon />{/if}{e.label}…</M.Item
-			>
 		{:else}
 			<M.Sub>
 				<M.SubTrigger
 					>{#if e.icon}<e.icon />{/if}{e.label}</M.SubTrigger
 				>
-				<M.SubContent class="w-56">
-					<SnoozeItems menu={kind} subjects={e.subjects} disabled={e.disabled} onpick={e.onpick} />
-				</M.SubContent>
+				<M.SubContent class="w-60">{@render list(e.items)}</M.SubContent>
 			</M.Sub>
 		{/if}
 	{/each}

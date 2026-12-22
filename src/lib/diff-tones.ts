@@ -8,8 +8,8 @@ export const DIFF_ROW_TONE: Record<DiffLineKind, string> = {
 };
 
 export const DIFF_NUMBER_TONE: Record<DiffLineKind, string> = {
-	add: 'bg-signal-merge/15',
-	del: 'bg-signal-fail/15',
+	add: 'bg-signal-merge/8',
+	del: 'bg-signal-fail/8',
 	context: '',
 	note: ''
 };

@@ -1,4 +1,4 @@
-import type { DashItem, Turn } from '$lib/shared/types';
+import type { Turn } from '$lib/shared/types';
 
 export type Tone = 'strong' | 'muted' | 'new' | 'good' | 'bad' | 'warn' | 'done';
 
@@ -22,17 +22,19 @@ export const TONE_FILL: Record<Tone, string> = {
 	done: 'bg-signal-reply/12 text-signal-reply'
 };
 
+export const TONE_DOT: Record<Tone, string> = {
+	strong: 'bg-foreground',
+	muted: 'bg-muted-foreground',
+	new: 'bg-signal-review',
+	good: 'bg-signal-merge',
+	bad: 'bg-signal-fail',
+	warn: 'bg-signal-warn',
+	done: 'bg-signal-reply'
+};
+
 export const TURN_TONE: Record<Turn, Tone> = {
 	you: 'strong',
 	team: 'new',
 	them: 'muted',
 	none: 'muted'
 };
-
-const CLOSED_TONE: Record<Exclude<DashItem['state'], 'open'>, Tone> = {
-	merged: 'done',
-	closed: 'bad'
-};
-
-export const reasonTone = (i: Pick<DashItem, 'state' | 'turn'>): Tone =>
-	i.state === 'open' ? TURN_TONE[i.turn] : CLOSED_TONE[i.state];
