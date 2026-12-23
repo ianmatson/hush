@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { on } from 'svelte/events';
 	import { cn } from '$lib/utils';
 
 	let {
@@ -14,6 +15,8 @@
 	} = $props();
 
 	let brokenSrc = $state<string | null>(null);
+	const showInitialOnError = (image: HTMLImageElement) =>
+		on(image, 'error', () => (brokenSrc = src ?? null));
 	const shape = $derived(cn('shrink-0 bg-muted', square ? 'rounded-md' : 'rounded-full'));
 </script>
 
@@ -24,7 +27,7 @@
 		decoding="async"
 		draggable="false"
 		class={cn(shape, 'object-cover outline-1 -outline-offset-1 outline-foreground/10', className)}
-		onerror={() => (brokenSrc = src)}
+		{@attach showInitialOnError}
 	/>
 {:else}
 	<span
