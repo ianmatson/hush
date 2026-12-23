@@ -179,6 +179,9 @@ const WRITE_PERMISSIONS = new Set(['ADMIN', 'MAINTAIN', 'WRITE']);
 export const hasWritePermission = (permission: string | null | undefined): boolean =>
 	!!permission && WRITE_PERMISSIONS.has(permission);
 
+export const awaitsMergeState = (p: PeekDTO): boolean =>
+	p.state === 'open' && p.can.pr?.mergeState === 'UNKNOWN';
+
 /** Why GitHub would refuse a merge now, or null when it can merge. */
 function mergeBlocker(p: PeekDTO): string | null {
 	const pr = p.can.pr!;
@@ -199,7 +202,7 @@ function mergeBlocker(p: PeekDTO): string | null {
 		case 'DRAFT':
 			return 'It is a draft.';
 		default:
-			return 'GitHub is still checking if it can merge. Try again in a moment.';
+			return 'GitHub is still checking if it can merge.';
 	}
 }
 

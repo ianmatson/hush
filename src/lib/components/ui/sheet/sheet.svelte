@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { Dialog } from 'bits-ui';
-	import { keepOpenForLayersAbove } from '$lib/components/ui/dialog/layers-above.js';
+	import { keepOpenForLayersAbove } from '$lib/components/ui/layers.js';
 	import { cn } from '$lib/utils.js';
 	import { dragToClose } from './drag-to-close.js';
 

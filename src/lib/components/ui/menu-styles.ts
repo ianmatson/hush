@@ -1,5 +1,5 @@
 export const MENU_SURFACE =
-	'z-50 rounded-xl bg-popover p-1 text-popover-foreground shadow-float outline-hidden motion-pop';
+	'z-70 rounded-xl bg-popover p-1 text-popover-foreground shadow-float outline-hidden motion-pop';
 
 export const MENU_ITEM =
 	"relative flex min-h-7.5 cursor-default items-center gap-2 rounded-lg px-2 py-1 text-ui outline-hidden select-none data-disabled:pointer-events-none data-disabled:text-muted-foreground pointer-coarse:min-h-11 pointer-coarse:text-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";

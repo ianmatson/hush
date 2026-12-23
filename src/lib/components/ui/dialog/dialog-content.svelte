@@ -5,7 +5,7 @@
 	import { cn, type WithoutChildrenOrChild } from '$lib/utils.js';
 	import * as Dialog from './index.js';
 	import DialogPortal from './dialog-portal.svelte';
-	import { keepOpenForLayersAbove } from './layers-above.js';
+	import { keepOpenForLayersAbove } from '$lib/components/ui/layers.js';
 	import type { Snippet } from 'svelte';
 	import type { ComponentProps } from 'svelte';
 

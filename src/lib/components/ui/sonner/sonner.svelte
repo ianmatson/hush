@@ -17,7 +17,7 @@
 
 <Sonner
 	theme={mode.current}
-	class="toaster group"
+	class="z-60!"
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: transparent;"
 	toastOptions={{
 		classes: {

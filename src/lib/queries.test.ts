@@ -95,4 +95,15 @@ describe('peekQuery', () => {
 		expect(merged.timeline.items.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd']);
 		expect(merged.timeline.before).toBeNull();
 	});
+
+	it('reads an open pull request again while GitHub computes if it can merge', () => {
+		const { refetchInterval } = peekQuery('acme/web', 1);
+		const nextRead = (state: string, mergeState: string, error: Error | null = null) =>
+			typeof refetchInterval === 'function' &&
+			refetchInterval({ state: { data: { state, can: { pr: { mergeState } } }, error } } as never);
+		expect(nextRead('open', 'UNKNOWN')).toBe(3000);
+		expect(nextRead('open', 'CLEAN')).toBe(false);
+		expect(nextRead('merged', 'UNKNOWN')).toBe(false);
+		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(false);
+	});
 });

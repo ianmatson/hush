@@ -9,7 +9,8 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 import { browser } from '$app/environment';
 import { live } from '$lib/live-state.svelte';
 import { DRAFTS_KEY } from '$lib/drafts';
-import { MINUTE_MS } from '$lib/shared/durations';
+import { awaitsMergeState } from '$lib/shared/actions';
+import { MINUTE_MS, SECOND_MS } from '$lib/shared/durations';
 import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
@@ -240,7 +241,6 @@ export async function signOut() {
 	leaveTo('/login');
 }
 
-/** One PR or issue for the peek panel. Fetched when opened (about 1 GraphQL point), never polled. */
 export const projectsQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.projects(repo, number),
@@ -347,6 +347,8 @@ export const pullViewedQuery = (repo: string, number: number) =>
 		gcTime: 10 * MINUTE_MS
 	});
 
+const MERGE_STATE_READ_MS = 3 * SECOND_MS;
+
 export const peekQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.peek(repo, number),
@@ -356,5 +358,7 @@ export const peekQuery = (repo: string, number: number) =>
 		},
 		staleTime: 2 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
-		refetchOnWindowFocus: false
+		refetchOnWindowFocus: false,
+		refetchInterval: ({ state: { data, error } }) =>
+			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : false
 	});

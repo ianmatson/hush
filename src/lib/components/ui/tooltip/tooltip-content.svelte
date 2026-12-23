@@ -24,7 +24,7 @@
 		{sideOffset}
 		{side}
 		class={cn(
-			'z-50 inline-flex w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) motion-pop items-center gap-1.5 rounded-lg bg-foreground px-2 py-1 text-xs text-pretty text-background shadow-float has-data-[slot=kbd]:pr-1 data-[state=instant-open]:transition-none dark:bg-accent dark:text-accent-foreground',
+			'z-70 inline-flex w-fit max-w-xs origin-(--bits-tooltip-content-transform-origin) motion-pop items-center gap-1.5 rounded-lg bg-foreground px-2 py-1 text-xs text-pretty text-background shadow-float has-data-[slot=kbd]:pr-1 data-[state=instant-open]:transition-none dark:bg-accent dark:text-accent-foreground',
 			className
 		)}
 		{...restProps}

@@ -2,7 +2,7 @@ import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
 import type { RowMark } from '$lib/marks';
 import { peek } from '$lib/peek.svelte';
-import { movedByHand } from '$lib/pointer';
+import { movedByHand } from '$lib/moved-by';
 import type { DashItem } from '$lib/shared/types';
 
 export const HOVER_OPEN_DELAY_MS = 500;

@@ -25,6 +25,7 @@
 	import NavigationProgress from './navigation-progress.svelte';
 	import Notice from './notice.svelte';
 	import { peek } from '$lib/peek.svelte';
+	import { closeOpenMenu } from '$lib/components/ui/layers';
 	import RetryButton from './retry-button.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -93,7 +94,10 @@
 	);
 	const unreachable = $derived(me.isError && !signedOut && !onLogin);
 
-	const togglePalette = () => (palette.open = !palette.open);
+	function togglePalette() {
+		closeOpenMenu();
+		palette.open = !palette.open;
+	}
 	const openShortcuts = () => (ui.shortcutsOpen = true);
 
 	function onkeydown(e: KeyboardEvent) {

@@ -3,7 +3,7 @@
 	import { createAttachmentKey } from 'svelte/attachments';
 	import { on } from 'svelte/events';
 	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { movedByHand } from '$lib/pointer';
+	import { focusMovedByKey, movedByHand } from '$lib/moved-by';
 	import Keys from './keys.svelte';
 
 	let {
@@ -59,10 +59,12 @@
 
 	function triggerProps(props: Record<string, unknown>) {
 		const openOnMove = props.onpointermove as (e: PointerEvent) => void;
+		const openOnFocus = props.onfocus as (e: FocusEvent) => void;
 		return {
 			...props,
 			onpointerenter: undefined,
 			onpointermove: (e: PointerEvent) => movedByHand(e) && openOnMove(e),
+			onfocus: (e: FocusEvent) => focusMovedByKey() && openOnFocus(e),
 			...(!focusable && { tabindex: undefined }),
 			...(onlyWhenTruncated && { [truncationKey]: trackTrigger })
 		};
