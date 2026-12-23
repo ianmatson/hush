@@ -411,6 +411,13 @@ describe('suggestions', () => {
 		expect(suggestionIn('No block')).toBe(null);
 	});
 
+	it('ends a suggestion only at a fence that starts a line', () => {
+		expect(suggestionIn(suggestionBlock("const fence = '```';\nnext"))).toEqual([
+			"const fence = '```';",
+			'next'
+		]);
+	});
+
 	it('tells an empty line from no lines, as GitHub does', () => {
 		expect(suggestionIn('```suggestion\n\n```')).toEqual(['']);
 		expect(suggestionIn('```suggestion\n```')).toEqual([]);

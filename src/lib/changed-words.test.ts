@@ -75,6 +75,13 @@ describe('changedWords', () => {
 		]);
 	});
 
+	it('finds a long argument that changed in a short call', () => {
+		expect(changes("	.replace(diffAddKeyHash, '')", "	.replace(annotationMarker, '$1')")).toEqual([
+			['diffAddKeyHash'],
+			['annotationMarker', '$1']
+		]);
+	});
+
 	it('shows a changed indentation', () => {
 		expect(changes('  return value;', '    return value;')).toEqual([['  '], ['    ']]);
 	});

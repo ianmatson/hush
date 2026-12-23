@@ -627,7 +627,7 @@ export function selectedNewText(hunk: DiffHunk, fromIndex: number, toIndex: numb
 	return endsOnNewLines ? newLines.map((line) => line.text).join('\n') : null;
 }
 
-const SUGGESTION = /```suggestion\r?\n([\s\S]*?)```/;
+const SUGGESTION = /^```suggestion\r?\n([\s\S]*?)^```/m;
 
 export const suggestionBlock = (text: string) => ['```suggestion', text, '```'].join('\n');
 

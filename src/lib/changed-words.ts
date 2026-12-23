@@ -18,7 +18,7 @@ export interface MarkedPart {
 
 const WORD = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
 const MAX_WORD_PAIRS = 250_000;
-const MIN_KEPT_SHARE = 0.5;
+const MIN_KEPT_SHARE = 0.4;
 const ISLAND_FACTOR = 4;
 
 interface SharedText {

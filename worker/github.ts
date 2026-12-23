@@ -324,6 +324,7 @@ const stackBelowFields = (depth: number): string =>
 		: `baseRef { associatedPullRequests(first: 1, states: OPEN) { nodes { number title url isDraft baseRefName author { login } ${stackBelowFields(depth - 1)} } } }`;
 
 const SUBMITTED_REVIEW_STATES = '[APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]';
+const THREAD_STATES = 'reviewThreads(first: 100) { nodes { isResolved } }';
 const MENTION_EVENTS_READ = 20;
 const MENTION_EVENTS = `mentionEvents: timelineItems(itemTypes: [MENTIONED_EVENT], last: ${MENTION_EVENTS_READ}) {
     nodes { ... on MentionedEvent { createdAt actor { login } } }
@@ -348,7 +349,7 @@ fragment P on PullRequest {
   latestReview: reviews(last: 1, states: ${SUBMITTED_REVIEW_STATES}) { nodes { author { login __typename } submittedAt state } }
   myReviews: reviews(author: $me, last: 1, states: ${SUBMITTED_REVIEW_STATES}) { nodes { submittedAt state } }
   verdicts: latestOpinionatedReviews(first: 10) { nodes { author { login } submittedAt state } }
-  reviewThreads(first: 50) { nodes { isResolved } }
+  ${THREAD_STATES}
 }
 fragment I on Issue {
   id number title url state stateReason closedAt createdAt updatedAt bodyText
@@ -902,7 +903,7 @@ const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
       assignees(first: 10) { nodes { ${PERSON} } }
       latestOpinionatedReviews(first: 20) { nodes { state author { ${PERSON} } } }
       viewerLatestReview { submittedAt commit { oid } }
-      reviewThreads(first: 50) { nodes { isResolved } }
+      ${THREAD_STATES}
       reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Bot { login avatarUrl(size: 48) } ... on Mannequin { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
       closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }
       commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {

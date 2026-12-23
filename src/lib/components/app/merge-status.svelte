@@ -164,7 +164,9 @@
 </section>
 
 {#snippet openThreads()}
-	<Button size="xs" variant="ghost" href={threadsHref}>Go to them</Button>
+	<Button size="xs" variant="ghost" href={threadsHref}
+		>See the {pr.openThreads === 1 ? 'thread' : 'threads'}</Button
+	>
 {/snippet}
 
 {#snippet reviewerList()}
