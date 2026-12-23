@@ -1,4 +1,5 @@
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from '../../src/lib/shared/durations';
+import { NOT_PRESENT, type PresenceLease } from '../../src/lib/shared/presence';
 import type { DeliveryState } from '../../src/lib/shared/push-policy';
 import type { ItemId } from '../../src/lib/model/types';
 
@@ -9,6 +10,9 @@ export const ACTIVE_WINDOW_MS = 15 * MINUTE_MS;
 export const SAFETY_READ_EVERY_MS = 6 * HOUR_MS;
 export const SAFETY_READ_SLACK_MS = 10 * MINUTE_MS;
 export const UNREADABLE_RETRY_MS = HOUR_MS;
+export const TOKEN_REFUSED_RETRY_MS = MINUTE_MS;
+export const TOKEN_REFUSED_LIMIT_MS = 10 * MINUTE_MS;
+export const USED_WRITE_GAP_MS = HOUR_MS;
 export const DISCOVERY_DELAY_MS = 10 * SECOND_MS;
 export const DISCOVERY_GAP_MS = MINUTE_MS;
 export const LOW_QUOTA_SHARE = 0.2;
@@ -46,7 +50,7 @@ export interface GithubQuota {
 	resetAt: number;
 }
 
-export interface Sync {
+export interface Sync extends PresenceLease {
 	generation: number;
 	lifecycle: Lifecycle;
 	lastActive: number;
@@ -70,22 +74,10 @@ export interface Sync {
 	lastWebhookAt: number | null;
 	delivery: DeliveryState;
 	appSeenAt: number;
-	focusedUntil: number;
 	analysisUsage: { day: string; tokens: number };
+	refusedSince: number | null;
 	lastError: string | null;
 	committedAt: number;
-}
-
-export interface Plan {
-	delivery: boolean;
-	teams: boolean;
-	projects: boolean;
-	sources: string[];
-	reads: ItemId[];
-	analysis: ItemId[];
-	boundary: boolean;
-	cleanup: boolean;
-	routes: boolean;
 }
 
 export function initialSync(now: number): Sync {
@@ -113,8 +105,9 @@ export function initialSync(now: number): Sync {
 		lastWebhookAt: null,
 		delivery: { recentSends: [], lastDigestAt: 0 },
 		appSeenAt: 0,
-		focusedUntil: 0,
+		...NOT_PRESENT,
 		analysisUsage: { day: '', tokens: 0 },
+		refusedSince: null,
 		lastError: null,
 		committedAt: 0
 	};
@@ -127,7 +120,7 @@ export function restoredSync(stored: Partial<Sync> | null, now: number): Sync {
 	) as unknown as Sync;
 }
 
-const inUse = (sync: Sync, now: number) => now < sync.focusedUntil;
+const inUse = (sync: Sync, now: number) => now < sync.visibleUntil;
 
 const isActive = (sync: Sync, now: number) =>
 	sync.hasPush || now - Math.max(sync.lastActive, sync.appSeenAt) < ACTIVE_WINDOW_MS;
@@ -189,7 +182,7 @@ export function nextWake(sync: Sync, interest: ReadonlySet<ItemId>, now: number)
 	]);
 }
 
-function sourcesToRead(sync: Sync, now: number): string[] {
+export function sourcesToRead(sync: Sync, now: number): string[] {
 	const due = Object.keys(sync.sourceReadAt)
 		.map((id) => [id, sourceDue(sync, id, now)] as const)
 		.sort(([, a], [, b]) => a - b);
@@ -201,7 +194,7 @@ function sourcesToRead(sync: Sync, now: number): string[] {
 		.map(([id]) => id);
 }
 
-function itemsToRead(sync: Sync, interest: ReadonlySet<ItemId>, now: number): ItemId[] {
+export function itemsToRead(sync: Sync, interest: ReadonlySet<ItemId>, now: number): ItemId[] {
 	const requested = Object.entries(sync.pendingReads)
 		.filter(([, request]) => request.notBefore <= now)
 		.map(([id]) => id);
@@ -214,22 +207,10 @@ function itemsToRead(sync: Sync, interest: ReadonlySet<ItemId>, now: number): It
 	return [...requested, ...safety].slice(0, READ_BATCH);
 }
 
-export function planRun(sync: Sync, interest: ReadonlySet<ItemId>, now: number): Plan {
-	const active = sync.lifecycle === 'active';
-	const github = active && githubOpen(sync, now);
-	const due = (at: number | null) => active && at !== null && at <= now;
-	return {
-		delivery: due(sync.deliveryDue),
-		teams: github && sync.teamsDue <= now,
-		projects: github && sync.projectsDue <= now,
-		sources: github ? sourcesToRead(sync, now) : [],
-		reads: github ? itemsToRead(sync, interest, now) : [],
-		analysis: active && now >= sync.retryAt.ai ? sync.analysis.slice(0, ANALYSIS_BATCH) : [],
-		boundary: due(sync.boundaryAt),
-		cleanup: due(sync.cleanupAt),
-		routes: due(sync.routesDue)
-	};
-}
+export const itemsToAnalyze = (sync: Sync, now: number): ItemId[] =>
+	now >= sync.retryAt.ai ? sync.analysis.slice(0, ANALYSIS_BATCH) : [];
+
+export const isDue = (at: number | null, now: number) => at !== null && at <= now;
 
 export function withSources(sync: Sync, sourceIds: Iterable<string>): Sync {
 	const sourceReadAt = Object.fromEntries(
@@ -318,6 +299,23 @@ export function rateLimited(sync: Sync, resource: Resource, until: number, error
 	};
 }
 
+export function tokenRefused(sync: Sync, now: number): Sync {
+	const refusedSince = sync.refusedSince ?? now;
+	return now - refusedSince >= TOKEN_REFUSED_LIMIT_MS
+		? stopped(sync, 'GitHub rejected the token. Sign in again.')
+		: rateLimited(
+				{ ...sync, refusedSince },
+				'github',
+				now + TOKEN_REFUSED_RETRY_MS,
+				'GitHub rejected the token. Hush tries again in a minute.'
+			);
+}
+
+export function seenBy(sync: Sync, lease: PresenceLease, now: number): Sync {
+	const inFocus = now < Math.max(sync.focusedUntil, lease.focusedUntil);
+	return { ...sync, ...lease, appSeenAt: inFocus ? now : sync.appSeenAt };
+}
+
 export function touched(sync: Sync, now: number): Sync {
 	if (sync.lifecycle === 'stopped') return sync;
 	const resumed = sync.lifecycle === 'paused';
@@ -359,6 +357,7 @@ export const restarted = (sync: Sync): Sync => ({
 	generation: sync.generation + 1,
 	pendingReads: {},
 	analysis: [],
+	refusedSince: null,
 	lastError: null
 });
 

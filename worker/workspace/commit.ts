@@ -101,7 +101,6 @@ export interface CommitResult {
 	data: WorkspaceData;
 	changes: Changes;
 	alerts: AlertCause[];
-	changedViews: string[];
 	interest: Set<ItemId>;
 	nextBoundary: number | null;
 }
@@ -464,7 +463,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 	const views = compileAndReconcile(draft, evaluation);
 	const wakes = consumeFinishedSnoozes(draft, now);
 	const evaluator = createEvaluator(evaluation);
-	const timePassed = inputs.some((each) => each.kind === 'time');
 	const freshSources = new Set(
 		inputs.flatMap((each) =>
 			each.kind === 'source' && each.read.outcome === 'ok' ? [each.sourceId] : []
@@ -478,7 +476,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 	const quiet = new Set<ItemId>();
 	const admissions: Admission[] = [];
 	const interest = new Set<ItemId>();
-	const changedViews: string[] = [];
 	let nextBoundary: number | null = null;
 	for (const view of views) {
 		const kept = before.views.get(view.view.id) ?? null;
@@ -507,33 +504,13 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 		if (view.view.pushNew)
 			for (const itemId of transition.admitted)
 				admissions.push({ itemId, viewName: view.view.name });
-		const touched = [...transition.state.members, ...transition.state.retained].some((id) =>
-			draft.changes.items.has(id)
-		);
-		const sourceChanged = view.clauses.some(
-			(clause) =>
-				draft.changes.sources.has(clause.sourceId) ||
-				draft.changes.removedSources.has(clause.sourceId)
-		);
-		if (
-			touched ||
-			sourceChanged ||
-			timePassed ||
-			draft.changes.views.has(view.view.id) ||
-			draft.changes.config
-		)
-			changedViews.push(view.view.id);
 		const boundary = evaluator.evaluate(view, transition.state, found).nextBoundary;
 		if (boundary !== null && (nextBoundary === null || boundary < nextBoundary))
 			nextBoundary = boundary;
 	}
 	startRead(draft, quiet, alertable, now);
 	readOwnActivity(draft, now);
-	for (const id of before.views.keys())
-		if (!nextViews.has(id)) {
-			draft.changes.removedViews.add(id);
-			changedViews.push(id);
-		}
+	for (const id of before.views.keys()) if (!nextViews.has(id)) draft.changes.removedViews.add(id);
 	const changed =
 		draft.changes.items.size +
 			draft.changes.removedItems.size +
@@ -554,7 +531,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 		},
 		changes: draft.changes,
 		alerts,
-		changedViews,
 		interest,
 		nextBoundary
 	};

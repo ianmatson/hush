@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemsPatch, MAX_PATCH_ROWS, patchedItems, patchFits } from './patch';
+import { changesNothing, itemsPatch, MAX_PATCH_ROWS, patchedItems, patchFits } from './patch';
 import type { ItemsResponse, ViewRow } from './present';
 import { NOW } from './testing';
 
@@ -46,6 +46,12 @@ describe('itemsPatch', () => {
 		expect(patchFits(before, patch)).toBe(true);
 		expect(patchFits(answer(2, []), patch)).toBe(false);
 		expect(patchFits(answer(5, []), patch)).toBe(false);
+	});
+
+	it('changes nothing when only time passed, and still moves the revision on', () => {
+		expect(changesNothing(itemsPatch(before, { ...before, evaluatedAt: NOW + 9 })!)).toBe(true);
+		expect(changesNothing(itemsPatch(before, { ...before, revision: 4 })!)).toBe(false);
+		expect(changesNothing(itemsPatch(before, after)!)).toBe(false);
 	});
 
 	it('leaves a large change to a full read', () => {

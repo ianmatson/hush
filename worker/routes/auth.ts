@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { MeDTO, OrgAccess } from '../../src/lib/shared/types';
 import { encryptSecret, randomToken, sha256 } from '../crypto';
 import { appToken, getUser, scopesOf, tokenContext, userToken, type Env } from '../db';
-import { getViewer, gh, type GhUser } from '../github';
+import { getViewer, gh, GitHubError, revokeGrant, type GhUser } from '../github';
 import { refreshSlackMentionsAccess } from '../slack-mentions';
 import { routes, SESSION_COOKIE, workspace, json, type AppEnv } from '../app';
 import { SESSION_DAYS, SESSION_IDLE_MS, deviceLabel } from '../../src/lib/shared/session';
@@ -33,6 +33,18 @@ async function inspect(
 	if (scopes.length && !scopes.includes('repo'))
 		return { error: 'The token needs the "repo" scope.' };
 	return viewer;
+}
+
+const githubRefuses = (token: string) =>
+	getViewer(token).then(
+		() => false,
+		(error: Error) => error instanceof GitHubError && error.status === 401
+	);
+
+async function endSessions(env: Env, userId: number, ended: D1PreparedStatement) {
+	const { results } = await ended.all<{ id_hash: string }>();
+	await workspace(env, userId).sessionsEnded(results.map((session) => session.id_hash));
+	return results.length;
 }
 
 /**
@@ -189,7 +201,7 @@ const app = routes()
 			existing?.token_source === 'own' &&
 			use !== 'app' &&
 			previousToken !== null &&
-			!('error' in (await inspect(previousToken)));
+			!(await githubRefuses(previousToken));
 		await saveUser(
 			c.env,
 			viewer.user,
@@ -231,11 +243,13 @@ const app = routes()
 		return c.json({ ok: true });
 	})
 	.post('/api/auth/logout', async (c) => {
-		const sid = getCookie(c, SESSION_COOKIE);
-		if (sid)
-			await c.env.DB.prepare('DELETE FROM sessions WHERE id_hash = ?')
-				.bind(await sha256(sid))
-				.run();
+		await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare('DELETE FROM sessions WHERE id_hash = ? RETURNING id_hash').bind(
+				c.get('session').id
+			)
+		);
 		deleteCookie(c, SESSION_COOKIE, { path: '/' });
 		return c.json({ ok: true });
 	})
@@ -254,28 +268,38 @@ const app = routes()
 				label: r.label,
 				createdAt: r.created_at,
 				lastSeenAt: r.last_seen_at,
-				current: r.id_hash === c.get('session')
+				current: r.id_hash === c.get('session').id
 			}))
 		);
 	})
 	/** Sign out one session (another browser). */
 	.delete('/api/account/sessions/:id', async (c) => {
-		await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash = ?')
-			.bind(c.get('user').id, c.req.param('id'))
-			.run();
+		await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare(
+				'DELETE FROM sessions WHERE user_id = ? AND id_hash = ? RETURNING id_hash'
+			).bind(c.get('user').id, c.req.param('id'))
+		);
 		return c.json({ ok: true });
 	})
 	/** Sign out everywhere else: every session but this one. */
 	.delete('/api/account/sessions', async (c) => {
-		const r = await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?')
-			.bind(c.get('user').id, c.get('session'))
-			.run();
-		return c.json({ ended: r.meta.changes ?? 0 });
+		const ended = await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare(
+				'DELETE FROM sessions WHERE user_id = ? AND id_hash != ? RETURNING id_hash'
+			).bind(c.get('user').id, c.get('session').id)
+		);
+		return c.json({ ended });
 	})
 	.delete('/api/account', async (c) => {
 		const u = c.get('user');
 		await authorization(c.env)?.revokeAll(u.id);
 		await workspace(c.env, u.id).stop();
+		const token = await appToken(c.env, u);
+		if (token) await revokeGrant(c.env, token);
 		await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id).run();
 		deleteCookie(c, SESSION_COOKIE, { path: '/' });
 		return c.json({ ok: true });

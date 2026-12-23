@@ -16,8 +16,6 @@ export interface SqlStorage {
 	transactionSync<T>(work: () => T): T;
 }
 
-export const WORKSPACE_SCHEMA_VERSION = 1;
-
 const PENDING = `json_extract(delivery, '$.status') = 'pending'`;
 const SENT = `json_extract(delivery, '$.status') = 'sent'`;
 
@@ -44,7 +42,7 @@ CREATE TABLE IF NOT EXISTS alerts (
   delivery TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS alerts_by_age ON alerts (created_at);
-CREATE INDEX IF NOT EXISTS alerts_pending ON alerts (item_id) WHERE ${PENDING};
+CREATE INDEX IF NOT EXISTS alerts_pending ON alerts (created_at) WHERE ${PENDING};
 CREATE INDEX IF NOT EXISTS alerts_sent ON alerts (item_id) WHERE ${SENT};
 `;
 

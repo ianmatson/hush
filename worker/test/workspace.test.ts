@@ -8,7 +8,8 @@ import {
 	MAX_DELIVERY_ATTEMPTS,
 	RUN_SEND_BUDGET,
 	WorkspaceEngine,
-	type Analyzed
+	type Analyzed,
+	type WorkspaceMoment
 } from '../workspace/engine';
 import type { Input } from '../workspace/commit';
 import {
@@ -18,7 +19,10 @@ import {
 	PULSE_ACTIVE_MS,
 	PULSE_IDLE_MS,
 	PULSE_IN_USE_MS,
-	SAFETY_READ_EVERY_MS
+	SAFETY_READ_EVERY_MS,
+	TOKEN_REFUSED_LIMIT_MS,
+	TOKEN_REFUSED_RETRY_MS,
+	USED_WRITE_GAP_MS
 } from '../workspace/work';
 import { configWith, harness, settingsWith } from './workspace-fixtures';
 
@@ -108,14 +112,14 @@ describe('Workspace', () => {
 		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
 	});
 
-	it('searches every minute in use, every three minutes after a visit, and slower with a low quota', async () => {
+	it('searches every minute in sight, every three minutes after a visit, and slower with a low quota', async () => {
 		const h = started();
 		h.readers.sourceResults.push(answerSearch([]));
 		await h.workspace.run(h.clock);
 		const readAt = h.clock();
 		h.workspace.touch(h.clock());
 		expect(h.alarms.at(-1)).toBe(readAt + PULSE_ACTIVE_MS);
-		h.workspace.appFocused(h.clock() + HOUR_MS, h.clock());
+		h.workspace.appPresent({ focusedUntil: 0, visibleUntil: h.clock() + HOUR_MS }, h.clock());
 		expect(h.alarms.at(-1)).toBe(readAt + PULSE_IN_USE_MS);
 		h.advance(PULSE_IN_USE_MS);
 		h.readers.beforeSourcesAnswer = (budget) => {
@@ -181,19 +185,47 @@ describe('Workspace', () => {
 		expect(h.alarms.at(-1)).toBeGreaterThanOrEqual(retryAt);
 	});
 
-	it('stops and reports a rejected token, with no further alarm', async () => {
-		const h = started();
+	const refuseTheToken = (h: ReturnType<typeof started>) => {
 		h.readers.beforeSourcesAnswer = (budget) => void (budget.unauthorized = true);
+	};
+
+	it('stops when GitHub keeps rejecting the token for ten minutes, with no further alarm', async () => {
+		const h = started();
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule).toMatchObject({
+			lifecycle: 'active',
+			lastError: expect.stringContaining('rejected the token')
+		});
+		expect(h.alarms.at(-1)).toBe(h.clock() + TOKEN_REFUSED_RETRY_MS);
+		expect(h.rejectedCount()).toBe(0);
+		h.advance(TOKEN_REFUSED_LIMIT_MS);
 		await h.workspace.run(h.clock);
 		expect(h.workspace.schedule.lifecycle).toBe('stopped');
 		expect(h.rejectedCount()).toBe(1);
 		expect(h.alarms.at(-1)).toBeNull();
 	});
 
+	it('goes on when GitHub accepts the token again', async () => {
+		const h = started();
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		h.advance(TOKEN_REFUSED_RETRY_MS);
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 4000, limit: 5000, resetAt: h.clock() + HOUR_MS };
+		};
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule).toMatchObject({ refusedSince: null, lastError: null });
+		h.advance(TOKEN_REFUSED_LIMIT_MS);
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule.lifecycle).toBe('active');
+	});
+
 	it('runs again after a new sign-in, and drops work of the old credential', async () => {
 		const h = started();
-		h.readers.beforeSourcesAnswer = (budget) => void (budget.unauthorized = true);
-		await h.workspace.run(h.clock);
+		h.workspace.stop('GitHub rejected the token.');
 		const stoppedAt = h.workspace.schedule.generation;
 		h.workspace.restart(h.clock());
 		expect(h.workspace.schedule).toMatchObject({ lifecycle: 'active', lastError: null });
@@ -234,6 +266,60 @@ describe('Workspace', () => {
 		h.workspace.touch(h.clock());
 		expect(h.workspace.schedule.lifecycle).toBe('active');
 		expect(h.alarms.at(-1)).not.toBeNull();
+	});
+
+	it('counts a reader without the app as use, and writes that at most once an hour', async () => {
+		const h = started();
+		await h.workspace.run(h.clock);
+		const writes = h.alarms.length;
+		h.advance(USED_WRITE_GAP_MS - 1);
+		h.workspace.used(h.clock());
+		expect(h.alarms.length).toBe(writes);
+		h.advance(1);
+		h.workspace.used(h.clock());
+		expect(h.workspace.schedule.lastActive).toBe(h.clock());
+		h.advance(PAUSE_AFTER_NO_PUSH_MS);
+		await h.workspace.run(h.clock);
+		h.workspace.used(h.clock());
+		expect(h.workspace.schedule.lifecycle).toBe('active');
+	});
+
+	it('announces a view whose search failed, even with the same members', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		h.advance(PULSE_IDLE_MS);
+		h.readers.sourceResults.push(
+			(specs) => new Map(specs.map((spec) => [spec.id, { outcome: 'failed', error: 'timeout' }]))
+		);
+		await h.workspace.run(h.clock);
+		const { before, after } = h.announced.at(-1)!;
+		const errorOf = ({ data }: WorkspaceMoment) => [...data.sources.values()][0].error;
+		expect([errorOf(before), errorOf(after)]).toEqual([null, 'timeout']);
+	});
+
+	it('announces what a passed time boundary changed while it slept', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		const until = h.clock() + HOUR_MS;
+		h.workspace.apply(
+			{
+				kind: 'snooze',
+				itemIds: ['PR_1'],
+				snooze: { kind: 'time', id: 's', at: h.clock(), until }
+			},
+			h.clock()
+		);
+		h.advance(2 * HOUR_MS);
+		const sleptSince = h.workspace.schedule.committedAt;
+		WorkspaceEngine.open(h.deps, h.clock());
+		const { before, after } = h.announced.at(-1)!;
+		expect([before.at, after.at]).toEqual([sleptSince, h.clock()]);
+		expect(before.data.items.get('PR_1')?.attention.snooze).not.toBeNull();
+		expect(after.data.items.get('PR_1')?.attention.snooze).toBeNull();
 	});
 
 	it('wakes for the next time boundary even with no GitHub work due', async () => {
@@ -497,7 +583,8 @@ describe('Workspace delivery', () => {
 	it('records an alert as skipped while Hush is open, and announces the history', async () => {
 		const h = withAlert();
 		await h.workspace.run(h.clock);
-		h.workspace.appFocused(h.clock() + MINUTE_MS, h.clock());
+		const until = h.clock() + MINUTE_MS;
+		h.workspace.appPresent({ focusedUntil: until, visibleUntil: until }, h.clock());
 		h.workspace.apply(reviewRequest(h), h.clock());
 		await h.workspace.run(h.clock);
 		expect(h.sender.sent).toEqual([]);

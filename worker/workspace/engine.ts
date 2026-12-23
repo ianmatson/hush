@@ -2,6 +2,7 @@ import type { DecisionAnswers, DecisionRequest } from '../../src/lib/shared/deci
 import { DAY_MS, MINUTE_MS } from '../../src/lib/shared/durations';
 import { projectKeyOf } from '../../src/lib/shared/grouping';
 import { readsBoard } from '../../src/lib/shared/projects';
+import type { PresenceLease } from '../../src/lib/shared/presence';
 import { keptSends, MAX_PUSH_DEVICES } from '../../src/lib/shared/push-policy';
 import { subjectKey, type SubjectFacts } from '../../src/lib/shared/subject';
 import type { DashProject, TeamDTO } from '../../src/lib/shared/types';
@@ -31,11 +32,13 @@ import {
 	forgetReads,
 	githubOpen,
 	initialSync,
+	isDue,
+	itemsToAnalyze,
+	itemsToRead,
 	MAX_ANALYSIS_QUEUE,
 	nextUtcDay,
 	nextWake,
 	pausedIfIdle,
-	planRun,
 	PROJECTS_EVERY_MS,
 	rateLimited,
 	readsDone,
@@ -44,12 +47,16 @@ import {
 	restarted,
 	restoredSync,
 	ROUTES_RETRY_MS,
+	seenBy,
 	sourcesRead,
+	sourcesToRead,
 	stopped,
 	TEAMS_EVERY_MS,
 	TEAMS_RETRY_MS,
+	tokenRefused,
 	touched,
 	UNREADABLE_RETRY_MS,
+	USED_WRITE_GAP_MS,
 	withSources,
 	type Sync
 } from './work';
@@ -156,7 +163,7 @@ export class WorkspaceEngine {
 		if (!data) return null;
 		const sync = restoredSync(deps.store.readState<Sync>(SYNC_KEY), now);
 		const workspace = new WorkspaceEngine(deps, data, sync);
-		workspace.apply([], now);
+		workspace.apply(isDue(sync.boundaryAt, now) ? { kind: 'time' } : [], now);
 		return workspace;
 	}
 
@@ -210,12 +217,10 @@ export class WorkspaceEngine {
 		};
 		this.persist(() => this.deps.store.save(result, now, { [SYNC_KEY]: sync }));
 		const before = { data: this.data, at: this.sync.committedAt };
-		const after = { data: result.data, at: now };
 		this.data = result.data;
 		this.interest = interest;
 		this.sync = sync;
-		if (after.data.revision !== before.data.revision || result.changedViews.length)
-			this.deps.announce(before, after);
+		this.deps.announce(before, { data: this.data, at: now });
 		this.reschedule();
 		return result;
 	}
@@ -333,6 +338,11 @@ export class WorkspaceEngine {
 		if (resumed) this.apply({ kind: 'reseed' }, now);
 	}
 
+	used(now: number) {
+		if (this.sync.lifecycle === 'paused' || now - this.sync.lastActive >= USED_WRITE_GAP_MS)
+			this.touch(now);
+	}
+
 	async recheck(id: ItemId, clock: () => number) {
 		const run = this.newRun(clock);
 		if (this.mayCallGithub(run)) await this.readItems([id], run);
@@ -382,8 +392,8 @@ export class WorkspaceEngine {
 		this.saveSync({ ...this.sync, deliveryDue: now });
 	}
 
-	appFocused(focusedUntil: number, now: number) {
-		this.saveSync({ ...this.sync, focusedUntil, appSeenAt: now });
+	appPresent(lease: PresenceLease, now: number) {
+		this.saveSync(seenBy(this.sync, lease, now));
 	}
 
 	private stillCurrent(generation: number) {
@@ -402,11 +412,11 @@ export class WorkspaceEngine {
 		if (!this.stillCurrent(run.generation)) return false;
 		const { retryAt, quota, unauthorized } = run.budget;
 		if (unauthorized) {
-			this.sync = stopped(this.sync, 'GitHub rejected the token. Sign in again.');
-			this.deps.credentialRejected();
+			this.sync = tokenRefused(this.sync, run.clock());
+			if (this.sync.lifecycle === 'stopped') this.deps.credentialRejected();
 			return false;
 		}
-		if (quota) this.sync = { ...this.sync, quota };
+		if (quota) this.sync = { ...this.sync, quota, refusedSince: null };
 		if (retryAt !== null)
 			this.sync = rateLimited(this.sync, 'github', retryAt, 'GitHub rate limit.');
 		return true;
@@ -424,24 +434,31 @@ export class WorkspaceEngine {
 	async run(clock: () => number): Promise<void> {
 		this.sync = pausedIfIdle(this.sync, clock());
 		const run = this.newRun(clock);
-		const plan = planRun(this.sync, this.interest, clock());
-		if (plan.teams && this.mayCallGithub(run)) await this.refreshTeams(run);
-		if (plan.sources.length && this.mayCallGithub(run))
-			await this.refreshSources(plan.sources, run);
-		const reads = planRun(this.sync, this.interest, clock()).reads;
-		if (reads.length && this.mayCallGithub(run)) await this.readItems(reads, run);
-		if (plan.projects && this.mayCallGithub(run)) await this.refreshProjects(run);
-		const analysis = planRun(this.sync, this.interest, clock()).analysis;
-		if (analysis.length && this.stillCurrent(run.generation)) await this.runAnalysis(analysis, run);
-		if (plan.boundary && this.stillCurrent(run.generation)) this.apply({ kind: 'time' }, clock());
-		if ((plan.delivery || this.sync.deliveryDue !== null) && this.stillCurrent(run.generation))
-			await this.deliver(run);
-		if (plan.cleanup && this.stillCurrent(run.generation)) this.cleanup(clock());
-		const routesDue = planRun(this.sync, this.interest, clock()).routes;
-		if (this.deps.routes && (routesDue || plan.cleanup) && this.stillCurrent(run.generation))
-			await this.syncRoutes(run, plan.cleanup);
+		await this.readGithub(run);
+		if (this.stillCurrent(run.generation)) await this.runAnalysis(run);
+		if (this.stillCurrent(run.generation) && isDue(this.sync.boundaryAt, clock()))
+			this.apply({ kind: 'time' }, clock());
+		if (this.stillCurrent(run.generation)) await this.deliver(run);
+		if (this.stillCurrent(run.generation)) await this.cleanUp(run);
 		if (!this.unusable && this.sync.lifecycle !== 'active') await this.dropRoutes();
 		if (!this.unusable) this.saveSync();
+	}
+
+	private async readGithub(run: Run) {
+		const { clock } = run;
+		if (this.mayCallGithub(run) && isDue(this.sync.teamsDue, clock())) await this.refreshTeams(run);
+		if (this.mayCallGithub(run)) await this.refreshSources(sourcesToRead(this.sync, clock()), run);
+		if (this.mayCallGithub(run))
+			await this.readItems(itemsToRead(this.sync, this.interest, clock()), run);
+		if (this.mayCallGithub(run) && isDue(this.sync.projectsDue, clock()))
+			await this.refreshProjects(run);
+	}
+
+	private async cleanUp(run: Run) {
+		const cleanupDue = isDue(this.sync.cleanupAt, run.clock());
+		if (cleanupDue) this.forgetOld(run.clock());
+		if (this.deps.routes && (cleanupDue || isDue(this.sync.routesDue, run.clock())))
+			await this.syncRoutes(run, cleanupDue);
 	}
 
 	itemAt(repo: string, number: number): ItemId | null {
@@ -472,6 +489,7 @@ export class WorkspaceEngine {
 	}
 
 	private async refreshSources(ids: string[], run: Run) {
+		if (!ids.length) return;
 		const startedAt = run.clock();
 		const specs = ids.flatMap((id) => this.data.sources.get(id)?.spec ?? []);
 		const answers = await this.deps.readers.sources(specs, run.budget);
@@ -532,6 +550,7 @@ export class WorkspaceEngine {
 	}
 
 	private async readItems(ids: ItemId[], run: Run) {
+		if (!ids.length) return;
 		const startedAt = run.clock();
 		const result = await this.deps.readers.items(ids, run.budget);
 		if (!this.settled(run)) return;
@@ -590,7 +609,7 @@ export class WorkspaceEngine {
 	}
 
 	private async deliver(run: Run) {
-		for (;;) {
+		while (this.sync.deliveryDue !== null) {
 			if (!this.deps.store.pendingAlerts().length) {
 				this.sync = { ...this.sync, deliveryDue: null };
 				return;
@@ -694,10 +713,10 @@ export class WorkspaceEngine {
 		this.apply({ kind: 'analysis', itemId: id, analysis }, now);
 	}
 
-	private async runAnalysis(ids: ItemId[], run: Run) {
+	private async runAnalysis(run: Run) {
 		const analyze = this.deps.readers.analyze;
 		if (!analyze) return;
-		for (const id of ids)
+		for (const id of itemsToAnalyze(this.sync, run.clock()))
 			for (const asked of this.requestsFor(id, run.clock())) {
 				if (this.analysisPaused(run.clock())) return;
 				const analyzed = await analyze(asked.request);
@@ -717,7 +736,7 @@ export class WorkspaceEngine {
 			}
 	}
 
-	private cleanup(now: number) {
+	private forgetOld(now: number) {
 		const keep = (id: ItemId) => {
 			const item = this.data.items.get(id)!;
 			const { attention } = item;

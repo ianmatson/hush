@@ -180,12 +180,10 @@ describe('route sync', () => {
 
 	it('clears its routes when it stops, and sends them all again after a restart', async () => {
 		const h = await tracking();
-		h.readers.beforeSourcesAnswer = (budget) => void (budget.unauthorized = true);
-		h.advance(10 * MINUTE_MS);
+		h.workspace.stop('Signed out');
 		await h.workspace.run(h.clock);
 		expect(h.routes.rows.size).toBe(0);
 		expect(h.store.readState(ROUTES_KEY)).toEqual([]);
-		h.readers.beforeSourcesAnswer = null;
 		h.workspace.restart(h.clock());
 		await h.workspace.run(h.clock);
 		expect([...h.routes.rows]).toEqual(['555#1', '@7']);

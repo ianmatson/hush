@@ -61,8 +61,8 @@ import {
 	SAFETY_READ_EVERY_MS,
 	TEAMS_EVERY_MS
 } from '../../../worker/workspace/work';
+import { FOCUS_LASTS_MS } from '$lib/shared/presence';
 import {
-	APP_FOCUS_LASTS_MS,
 	DIGEST_MINUTES,
 	LIMIT_COUNT,
 	LIMIT_MINUTES,
@@ -155,7 +155,7 @@ A snooze that ends always alerts you.
 	},
 	pushWhileOpen: {
 		type: 'boolean',
-		body: `Off (default): while you use Hush on any device, what is new shows only in Hush. Hush counts as in use when its tab or app has focus and you used it in the last ${APP_FOCUS_LASTS_MS / MINUTE_MS} minutes. On: alerts go at all times.`
+		body: `Off (default): while you use Hush on any device, what is new shows only in Hush. Hush counts as in use when its tab or app has focus and you used it in the last ${FOCUS_LASTS_MS / MINUTE_MS} minutes. On: alerts go at all times.`
 	},
 	'alertChannels.push': {
 		type: 'boolean',

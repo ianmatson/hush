@@ -3,6 +3,7 @@ import type { CategoryPin } from '../../src/lib/shared/categories';
 import { allCategories, pinsAfter } from '../../src/lib/shared/categories';
 import type { Snapshot } from '../../src/lib/shared/changes';
 import { expandSections } from '../../src/lib/shared/dashboard';
+import { MINUTE_MS } from '../../src/lib/shared/durations';
 import {
 	MAX_SOURCE_COUNT_SEARCHES,
 	searchKinds,
@@ -12,11 +13,14 @@ import {
 import { MENUS_VERSION } from '../../src/lib/shared/menus';
 import { boardQueryOf, projectAccessOf } from '../../src/lib/shared/projects';
 import {
-	APP_BLUR_MESSAGE,
-	APP_FOCUS_LASTS_MS,
-	APP_FOCUS_MESSAGE,
-	MAX_PUSH_DEVICES
-} from '../../src/lib/shared/push-policy';
+	isPresence,
+	leaseOf,
+	longestLease,
+	NOT_PRESENT,
+	type PresenceLease
+} from '../../src/lib/shared/presence';
+import { MAX_PUSH_DEVICES } from '../../src/lib/shared/push-policy';
+import { SESSION_ENDED_CODE } from '../../src/lib/shared/session';
 import { DEFAULT_SETTINGS, parseSettings } from '../../src/lib/shared/settings';
 import { mergeSettings, validateSettings } from '../../src/lib/shared/settings-schema';
 import type { SnoozeChoice } from '../../src/lib/shared/item-snooze';
@@ -33,7 +37,7 @@ import { authorizationJson, settingsAuthorization } from '../../src/lib/shared/v
 import { compileViews } from '../../src/lib/model/compile';
 import { createEvaluator } from '../../src/lib/model/evaluate';
 import { presentItems, type ItemsResponse, type ViewRow } from '../../src/lib/model/present';
-import { itemsPatch } from '../../src/lib/model/patch';
+import { changesNothing, itemsPatch } from '../../src/lib/model/patch';
 import type { SubjectFacts } from '../../src/lib/shared/subject';
 import { parseCategoryFeed, parseViewFeed } from '../../src/lib/shared/views';
 import { itemFeedEntry, type FeedEntry } from '../feed-entries';
@@ -65,6 +69,7 @@ import {
 import { nextPulse, type Sync } from './work';
 import { githubReaders, modelAnalyzer, type Credential } from './readers';
 import { d1RouteTable } from './routes';
+import { sessionOf } from './socket';
 import { webhooksEnabled } from '../webhooks';
 import { WorkspaceStore, type ChannelOutcome, type SqlStorage } from './store';
 
@@ -76,6 +81,7 @@ const ALERT_HISTORY_SHOWN = 100;
 const MAX_MARKS = 50;
 const FEED_ENTRIES = 50;
 const SOON_MS = 1000;
+const FAILED_RUN_RETRY_MS = MINUTE_MS;
 
 export interface PollStatus {
 	lastPollAt: number | null;
@@ -106,9 +112,13 @@ interface Account {
 	userId: number;
 }
 
-interface SocketFocus {
-	focusedUntil: number;
+interface SocketState extends PresenceLease {
+	endsAt: number;
 }
+
+const stateOf = (socket: WebSocket) => socket.deserializeAttachment() as SocketState;
+
+const endSocket = (socket: WebSocket) => socket.close(SESSION_ENDED_CODE, 'The session ended.');
 
 const snoozeOf = (choice: SnoozeChoice, now: number, activityAt: string): Snooze => {
 	const id = crypto.randomUUID();
@@ -227,27 +237,41 @@ export class Workspace extends DurableObject<Env> {
 			},
 			announce: (before, after) => this.announceItems(before, after),
 			announceAlerts: () => this.broadcast({ type: 'alerts' }),
-			credentialRejected: () => {
-				const account = this.account();
-				if (account)
-					this.ctx.waitUntil(
-						this.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(account.userId).run()
-					);
-			}
+			credentialRejected: () => this.ctx.waitUntil(this.signOutEverywhere())
 		};
+	}
+
+	private async signOutEverywhere() {
+		const userId = this.account()?.userId;
+		if (!userId) return;
+		await this.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId).run();
+		this.ctx.getWebSockets().forEach(endSocket);
+		const sender = this.sender();
+		await sender.send(
+			{
+				title: 'Hush stopped',
+				body: 'GitHub no longer accepts your sign-in. Sign in again to get alerts.',
+				url: `${this.env.APP_URL}/login`,
+				tag: 'signed-out'
+			},
+			await sender.channels()
+		);
+	}
+
+	async sessionsEnded(sessions: string[]): Promise<void> {
+		for (const session of sessions) this.ctx.getWebSockets(session).forEach(endSocket);
 	}
 
 	private announceItems(before: WorkspaceMoment, after: WorkspaceMoment) {
 		if (!this.ctx.getWebSockets().length) return;
 		const shown = ({ data, at }: WorkspaceMoment) => this.present(data, at);
-		this.broadcast({
-			type: 'items',
-			patch: before.at > 0 ? itemsPatch(shown(before), shown(after)) : null
-		});
+		const patch = before.at > 0 ? itemsPatch(shown(before), shown(after)) : null;
+		if (!patch || !changesNothing(patch)) this.broadcast({ type: 'items', patch });
 	}
 
 	private open(): WorkspaceEngine | null {
 		if (this.engine && !this.engine.broken) return this.engine;
+		if (!this.store.exists()) return null;
 		this.store.migrate();
 		this.engine = WorkspaceEngine.open(this.deps(), Date.now());
 		return this.engine;
@@ -316,9 +340,11 @@ export class Workspace extends DurableObject<Env> {
 
 	private broadcast(message: LiveMessage) {
 		const text = JSON.stringify(message);
+		const now = Date.now();
 		for (const socket of this.ctx.getWebSockets())
 			try {
-				socket.send(text);
+				if (now < stateOf(socket).endsAt) socket.send(text);
+				else endSocket(socket);
 			} catch {
 				continue;
 			}
@@ -331,6 +357,7 @@ export class Workspace extends DurableObject<Env> {
 				await (await this.active()).run(Date.now);
 			} catch (error) {
 				console.error('workspace run failed', (error as Error).message);
+				if (this.account()) this.wantedAlarm ??= Date.now() + FAILED_RUN_RETRY_MS;
 			} finally {
 				this.running = null;
 				this.broadcast({ type: 'syncing', on: false });
@@ -369,6 +396,7 @@ export class Workspace extends DurableObject<Env> {
 		const userId = this.account()?.userId ?? Number(this.ctx.id.name);
 		this.engine?.close();
 		this.engine = null;
+		this.ctx.getWebSockets().forEach(endSocket);
 		await this.routeTable()
 			?.clear()
 			.catch((error: Error) => console.error('route delete failed', error.message));
@@ -377,31 +405,19 @@ export class Workspace extends DurableObject<Env> {
 		if (Number.isInteger(userId)) await this.legacy(userId).forget();
 	}
 
-	private existing(): WorkspaceEngine | null {
-		if (this.engine && !this.engine.broken) return this.engine;
-		if (!this.store.exists()) return null;
-		this.engine = WorkspaceEngine.open(this.deps(), Date.now());
-		return this.engine;
-	}
-
 	async invalidate(routes: string[]): Promise<void> {
-		this.existing()?.invalidate(routes, Date.now());
-		await this.settle();
-	}
-
-	async touch(): Promise<void> {
-		(await this.active()).touch(Date.now());
+		this.open()?.invalidate(routes, Date.now());
 		await this.settle();
 	}
 
 	async alarm(): Promise<void> {
-		if (!this.open()) return;
-		await this.runNow();
+		if (this.open()) await this.runNow();
 	}
 
 	async pollNow(): Promise<PollStatus> {
-		(await this.active()).touch(Date.now());
-		(await this.active()).refreshEverything(Date.now());
+		const engine = await this.active();
+		engine.touch(Date.now());
+		engine.refreshEverything(Date.now());
 		await this.runNow();
 		return this.statusOf(await this.active());
 	}
@@ -632,6 +648,8 @@ export class Workspace extends DurableObject<Env> {
 
 	async feedEntries(feedView: string): Promise<{ name: string; entries: FeedEntry[] } | null> {
 		const engine = await this.active();
+		engine.used(Date.now());
+		await this.settle();
 		const { settings } = engine.snapshot.config;
 		const rows = this.present(engine.snapshot, Date.now()).rows.filter(
 			(row) => row.state === 'open' && !row.dismissed && row.views.length > 0
@@ -742,39 +760,40 @@ export class Workspace extends DurableObject<Env> {
 	async fetch(request: Request): Promise<Response> {
 		if (request.headers.get('Upgrade') !== 'websocket')
 			return new Response('Expected a WebSocket', { status: 426 });
+		const session = sessionOf(request.url);
 		const [client, server] = Object.values(new WebSocketPair());
-		this.ctx.acceptWebSocket(server);
+		this.ctx.acceptWebSocket(server, [session.id]);
+		server.serializeAttachment({
+			endsAt: session.endsAt,
+			...NOT_PRESENT
+		} satisfies SocketState);
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	private async focusChanged(closing: WebSocket | null) {
+	private async presenceChanged(closing: WebSocket | null) {
 		const engine = this.open();
 		if (!engine) return;
-		const focusedUntil = Math.max(
-			0,
-			...this.ctx
-				.getWebSockets()
-				.filter((socket) => socket !== closing)
-				.map((socket) => (socket.deserializeAttachment() as SocketFocus | null)?.focusedUntil ?? 0)
-		);
-		engine.appFocused(focusedUntil, Date.now());
+		const open = this.ctx.getWebSockets().filter((socket) => socket !== closing);
+		engine.appPresent(longestLease(open.map(stateOf)), Date.now());
 		await this.settle();
 	}
 
 	async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
-		if (message !== APP_FOCUS_MESSAGE && message !== APP_BLUR_MESSAGE) return;
-		const focusedUntil = message === APP_FOCUS_MESSAGE ? Date.now() + APP_FOCUS_LASTS_MS : 0;
-		socket.serializeAttachment({ focusedUntil } satisfies SocketFocus);
-		await this.focusChanged(null);
+		if (!isPresence(message)) return;
+		socket.serializeAttachment({
+			...stateOf(socket),
+			...leaseOf(message, Date.now())
+		} satisfies SocketState);
+		await this.presenceChanged(null);
 	}
 
 	async webSocketClose(socket: WebSocket, code: number): Promise<void> {
 		const sendable = code === 1000 || (code >= 3000 && code < 5000);
 		socket.close(sendable ? code : 1000);
-		await this.focusChanged(socket);
+		await this.presenceChanged(socket);
 	}
 
 	async webSocketError(socket: WebSocket): Promise<void> {
-		await this.focusChanged(socket);
+		await this.presenceChanged(socket);
 	}
 }

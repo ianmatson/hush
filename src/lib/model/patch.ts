@@ -30,6 +30,15 @@ export function itemsPatch(before: ItemsResponse, after: ItemsResponse): ItemsPa
 	};
 }
 
+export const changesNothing = ({
+	from,
+	revision,
+	evaluatedAt: _,
+	rows,
+	gone,
+	...rest
+}: ItemsPatch) => from === revision && !rows.length && !gone.length && !Object.keys(rest).length;
+
 export const patchFits = (shown: ItemsResponse, patch: ItemsPatch) =>
 	shown.revision === patch.from || shown.revision === patch.revision;
 

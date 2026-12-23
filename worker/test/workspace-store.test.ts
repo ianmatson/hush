@@ -23,7 +23,6 @@ function resultWith(alerts: CommitResult['alerts']): CommitResult {
 			config: false
 		},
 		alerts,
-		changedViews: [],
 		interest: new Set(),
 		nextBoundary: null
 	};

@@ -181,7 +181,6 @@ export function assistantFixture(userId = 1) {
 				config: !!changed.config
 			},
 			alerts: [],
-			changedViews: [],
 			interest: new Set(),
 			nextBoundary: null
 		};

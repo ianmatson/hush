@@ -1,24 +1,9 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { webcrypto } from 'node:crypto';
+import { hash, origin, startWorker } from './workerd.mjs';
 
-const require = createRequire(import.meta.url);
-const wranglerRequire = createRequire(require.resolve('wrangler/package.json'));
-const { build } = wranglerRequire('esbuild');
-const { Miniflare, convertV4MiniflareOptions } = wranglerRequire('miniflare');
-const root = resolve(import.meta.dirname, '..');
-const temporary = await mkdtemp(join(tmpdir(), 'hush-mcp-workerd-'));
-const origin = 'https://app.example.test';
 const resource = `${origin}/mcp`;
 const redirect = 'https://client.example.test/callback';
 const session = 'synthetic-workerd-session';
-const hash = async (value) =>
-	Buffer.from(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(value))).toString(
-		'base64url'
-	);
 const script = `
 import app, { Workspace, McpAuthorization, Poller } from './worker/index.ts';
 import { ANALYSIS_VERSION } from './worker/workspace/object.ts';
@@ -47,7 +32,7 @@ export class FixtureWorkspace extends Workspace {
     store.save({
       data: {config, items, sources, views, revision: 1},
       changes: {items: new Set(items.keys()), removedItems: new Set(), sources: new Set(sources.keys()), removedSources: new Set(), views: new Set(views.keys()), removedViews: new Set(), config: false},
-      alerts: [], changedViews: [], departed: [], interest: new Set(), nextBoundary: null
+      alerts: [], interest: new Set(), nextBoundary: null
     }, clock);
     await this.ctx.storage.put({mcpAccessVersion: crypto.randomUUID()});
   }
@@ -104,50 +89,12 @@ export default { async fetch(request, env, ctx) {
   return app.fetch(request, env, ctx);
 }};
 `;
-let mf;
+const worker = await startWorker({
+	script,
+	classes: { WORKSPACE: 'FixtureWorkspace', MCP_AUTH: 'FixtureAuthorization' }
+});
+const { db, request } = worker;
 try {
-	const bundled = await build({
-		stdin: {
-			contents: script,
-			resolveDir: root,
-			sourcefile: 'mcp-workerd-fixture.ts',
-			loader: 'ts'
-		},
-		bundle: true,
-		write: false,
-		format: 'esm',
-		platform: 'browser',
-		target: 'es2022',
-		conditions: ['workerd', 'browser'],
-		external: ['cloudflare:*']
-	});
-	const options = convertV4MiniflareOptions({
-		modules: true,
-		script: bundled.outputFiles[0].text,
-		compatibilityDate: '2026-07-01',
-		durableObjects: {
-			POLLER: { className: 'Poller', useSQLite: true },
-			WORKSPACE: { className: 'FixtureWorkspace', useSQLite: true },
-			MCP_AUTH: { className: 'FixtureAuthorization', useSQLite: true }
-		},
-		d1Databases: ['DB'],
-		bindings: { APP_URL: origin },
-		serviceBindings: { ASSETS: async () => new Response('synthetic assets') },
-		outboundService: async () => {
-			throw new Error('External network is blocked in this fixture');
-		},
-		durableObjectsPersist: false,
-		d1Persist: false
-	});
-	options.resourceTmpPath = temporary;
-	mf = new Miniflare(options);
-	const db = await mf.getD1Database('DB');
-	for (const name of (await readdir(join(root, 'migrations')))
-		.filter((name) => name.endsWith('.sql'))
-		.sort()) {
-		const sql = await readFile(join(root, 'migrations', name), 'utf8');
-		await db.exec(sql.replace(/--[^\n]*/g, '').replace(/\n/g, ' '));
-	}
 	const now = Date.now();
 	await db
 		.prepare(
@@ -161,7 +108,6 @@ try {
 		)
 		.bind(await hash(session), now, now + 3600_000, now)
 		.run();
-	const request = (path, init) => mf.dispatchFetch(`${origin}${path}`, init);
 	await request('/__fixture/time', { method: 'POST', body: JSON.stringify({ now }) });
 	assert.equal((await request('/__fixture/seed')).status, 200);
 	const registered = await request('/oauth/register', {
@@ -351,6 +297,5 @@ try {
 		'workerd: grants survive concurrent harmless saves, silent rotating refresh, and real cached reads; failed writes change nothing; reset epochs are unique; passive reads preserve storage; an unready workspace and replay fail closed.'
 	);
 } finally {
-	await mf?.dispose();
-	await rm(temporary, { recursive: true, force: true });
+	await worker.stop();
 }

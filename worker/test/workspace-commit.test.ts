@@ -541,16 +541,6 @@ describe('commit: change reporting', () => {
 		{ id: 'v', name: 'v', searches: [open], groupBy: 'none', pushNew: true }
 	];
 
-	it('announces a view whose search failed, even with the same members', () => {
-		const base = seeded(views, ['PR_1']);
-		const failed = run(base.data, {
-			kind: 'source',
-			sourceId: sourceIdOf(base.data),
-			read: { outcome: 'failed', error: 'timeout' }
-		});
-		expect(failed.changedViews).toEqual(['v']);
-	});
-
 	it('writes nothing for the same search result again', () => {
 		const base = seeded(views, ['PR_1']);
 		const again = run(base.data, {

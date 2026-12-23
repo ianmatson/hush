@@ -15,7 +15,7 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
-		"test:mcp": "node tests/mcp-workerd.mjs",
+		"test:workerd": "node tests/mcp-workerd.mjs && node tests/workspace-workerd.mjs",
 		"lint": "prettier --check .",
 		"format": "prettier --write .",
 		"db:migrate:local": "wrangler d1 migrations apply hush --local",

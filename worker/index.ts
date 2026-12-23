@@ -76,11 +76,12 @@ app.use('/api/*', async (c, next) => {
 	const now = Date.now();
 	const hash = await sha256(sid);
 	const row = await c.env.DB.prepare(
-		`SELECT u.*, s.last_seen_at AS session_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+		`SELECT u.*, s.last_seen_at AS session_seen_at, s.expires_at AS session_expires_at
+     FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?`
 	)
 		.bind(hash, now, now - SESSION_IDLE_MS)
-		.first<UserRow & { session_seen_at: number }>();
+		.first<UserRow & { session_seen_at: number; session_expires_at: number }>();
 	if (!row) return notSignedIn();
 	if (await overLimit(c.env.API_LIMIT, `user:${row.id}`)) return tooMany(c);
 	// The last use, at most once an hour: enough for the 7-day limit, and few writes.
@@ -90,9 +91,9 @@ app.use('/api/*', async (c, next) => {
 				.bind(now, hash)
 				.run()
 		);
-	const { session_seen_at: _, ...user } = row;
+	const { session_seen_at: _, session_expires_at, ...user } = row;
 	c.set('user', user);
-	c.set('session', hash);
+	c.set('session', { id: hash, endsAt: Math.min(session_expires_at, now + SESSION_IDLE_MS) });
 	await next();
 });
 
