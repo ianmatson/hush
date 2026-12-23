@@ -46,7 +46,8 @@ function apply(m: LiveMessage) {
 							...old,
 							lastPollAt: m.lastPollAt,
 							nextPollAt: m.nextPollAt,
-							lastPollError: m.lastPollError
+							lastPollError: m.lastPollError,
+							slowedUntil: m.slowedUntil
 						}
 					: old
 			);

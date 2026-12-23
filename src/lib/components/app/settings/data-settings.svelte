@@ -60,7 +60,7 @@
 	</SettingRow>
 	<SettingRow
 		label="Delete your account"
-		description="Hush forgets everything about you. Nothing changes on GitHub."
+		description="Hush forgets everything about you, and its access to GitHub ends."
 	>
 		<ConfirmButton label="Delete" question="Delete everything?" onconfirm={deleteAccount} />
 	</SettingRow>

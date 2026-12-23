@@ -372,6 +372,7 @@ export interface MeDTO {
 	lastPollAt: number | null;
 	nextPollAt: number | null;
 	lastPollError: string | null;
+	slowedUntil: number | null;
 	lastWebhookAt: number | null;
 	scopes: string[];
 	/** 'app': the token from Sign in with GitHub. 'own': a token you added in Settings. */
@@ -590,4 +591,5 @@ export type LiveMessage =
 			lastPollAt: number | null;
 			nextPollAt: number | null;
 			lastPollError: string | null;
+			slowedUntil: number | null;
 	  };

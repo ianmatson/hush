@@ -3,10 +3,11 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
 	import { awaitsFirstRead, type ItemsResponse } from '$lib/model/present';
-	import { itemsQuery, keys, meQuery, queryClient } from '$lib/queries';
+	import { itemsQuery, keys, meQuery, queryClient, refetchUnlessLive } from '$lib/queries';
 	import { saveSettings } from '$lib/save-settings';
-	import type { ItemView } from '$lib/shared/types';
+	import type { ItemView, MeDTO } from '$lib/shared/types';
 	import { withFoundRows } from '$lib/shared/view-projection';
+	import { clockTime } from '$lib/time';
 	import Dashboard from '$lib/components/app/dashboard.svelte';
 
 	const me = createQuery(meQuery);
@@ -21,9 +22,16 @@
 		return found ? { ...read, rows: withFoundRows(read.rows, found.rows, id) } : read;
 	}
 
+	function problemOf({ lastPollError, slowedUntil }: MeDTO): string | null {
+		if (lastPollError) return `The last check failed. ${lastPollError}`;
+		return slowedUntil
+			? `Your hourly GitHub limit is almost used up, so Hush checks less often until ${clockTime(slowedUntil)}.`
+			: null;
+	}
+
 	async function refresh() {
 		const { lastError } = await api.sync();
-		await queryClient.invalidateQueries({ queryKey: keys.items });
+		await refetchUnlessLive(keys.items, keys.me);
 		if (lastError) throw new Error(lastError);
 	}
 
@@ -42,7 +50,7 @@
 			answer={answer ?? undefined}
 			query={items}
 			updatedAt={me.data?.lastPollAt ?? items.data?.evaluatedAt ?? null}
-			problem={me.data?.lastPollError}
+			problem={me.data && problemOf(me.data)}
 			onrefresh={refresh}
 			onchange={(patch, message) => change(view, patch, message)}
 		/>

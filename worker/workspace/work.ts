@@ -16,6 +16,7 @@ export const USED_WRITE_GAP_MS = HOUR_MS;
 export const DISCOVERY_DELAY_MS = 10 * SECOND_MS;
 export const DISCOVERY_GAP_MS = MINUTE_MS;
 export const LOW_QUOTA_SHARE = 0.2;
+export const PULSE_POINTS_A_MINUTE = 10;
 export const CLEANUP_EVERY_MS = DAY_MS;
 export const PROJECTS_EVERY_MS = 15 * MINUTE_MS;
 export const TEAMS_EVERY_MS = 6 * HOUR_MS;
@@ -125,19 +126,29 @@ const inUse = (sync: Sync, now: number) => now < sync.visibleUntil;
 const isActive = (sync: Sync, now: number) =>
 	sync.hasPush || now - Math.max(sync.lastActive, sync.appSeenAt) < ACTIVE_WINDOW_MS;
 
-const quotaIsLow = ({ quota }: Sync, now: number) =>
-	quota !== null && now < quota.resetAt && quota.remaining < quota.limit * LOW_QUOTA_SHARE;
+export function slowedUntil({ quota }: Sync, now: number): number | null {
+	if (!quota || now >= quota.resetAt) return null;
+	return quota.remaining < quota.limit * LOW_QUOTA_SHARE ? quota.resetAt : null;
+}
 
-export function pulseGap(sync: Sync, now: number): number {
-	if (quotaIsLow(sync, now)) return PULSE_IDLE_MS;
+function wantedPulseGap(sync: Sync, now: number): number {
 	if (inUse(sync, now)) return PULSE_IN_USE_MS;
 	return isActive(sync, now) ? PULSE_ACTIVE_MS : PULSE_IDLE_MS;
 }
 
-export function sourceDue(sync: Sync, id: string, now: number): number {
-	const readAt = sync.sourceReadAt[id] ?? 0;
-	const due = readAt + pulseGap(sync, now);
-	return readAt < sync.discoverAt ? Math.min(due, sync.discoverAt) : due;
+function pulseGap(sync: Sync, now: number): number {
+	const points = Object.keys(sync.sourceReadAt).length;
+	const affordable = (points / PULSE_POINTS_A_MINUTE) * MINUTE_MS;
+	return Math.max(wantedPulseGap(sync, now), affordable);
+}
+
+function sourcesDue(sync: Sync, now: number): (readonly [id: string, due: number])[] {
+	const gap = pulseGap(sync, now);
+	const slowed = slowedUntil(sync, now) ?? 0;
+	return Object.entries(sync.sourceReadAt).map(([id, readAt]) => {
+		const due = Math.min(Math.max(readAt + gap, slowed), readAt + PULSE_IDLE_MS);
+		return [id, readAt < sync.discoverAt ? Math.min(due, sync.discoverAt) : due];
+	});
 }
 
 const safetyReadDue = (sync: Sync, id: ItemId) => (sync.readAt[id] ?? 0) + SAFETY_READ_EVERY_MS;
@@ -154,7 +165,7 @@ const earliest = (values: (number | null | undefined)[]) =>
 	);
 
 export const nextPulse = (sync: Sync, now: number): number | null => {
-	const due = earliest(Object.keys(sync.sourceReadAt).map((id) => sourceDue(sync, id, now)));
+	const due = earliest(sourcesDue(sync, now).map(([, at]) => at));
 	return due === null ? null : Math.max(due, sync.retryAt.github);
 };
 
@@ -183,9 +194,7 @@ export function nextWake(sync: Sync, interest: ReadonlySet<ItemId>, now: number)
 }
 
 export function sourcesToRead(sync: Sync, now: number): string[] {
-	const due = Object.keys(sync.sourceReadAt)
-		.map((id) => [id, sourceDue(sync, id, now)] as const)
-		.sort(([, a], [, b]) => a - b);
+	const due = sourcesDue(sync, now).sort(([, a], [, b]) => a - b);
 	if (!due.length || due[0][1] > now) return [];
 	const readTogether = now + pulseGap(sync, now) / 2;
 	return due

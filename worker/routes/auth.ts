@@ -331,6 +331,7 @@ const app = routes()
 			lastPollAt: status.lastPollAt,
 			nextPollAt: status.nextPollAt,
 			lastPollError: status.lastError,
+			slowedUntil: status.slowedUntil,
 			lastWebhookAt: status.lastWebhookAt,
 			smartDecisionsPaused: !!status.smartDecisionsPaused,
 			smartDecisionsChecking: !!status.smartDecisionsChecking,

@@ -53,7 +53,7 @@ import {
 	type WorkspaceMoment
 } from './engine';
 import { compileSearch } from './search';
-import { nextPulse, type Sync } from './work';
+import { nextPulse, slowedUntil, type Sync } from './work';
 import { countSources, githubReaders, modelAnalyzer, type Credential } from './readers';
 import { d1RouteTable } from './routes';
 import { sessionOf } from './socket';
@@ -73,6 +73,7 @@ const FAILED_RUN_RETRY_MS = MINUTE_MS;
 export interface PollStatus {
 	lastPollAt: number | null;
 	lastError: string | null;
+	slowedUntil: number | null;
 	nextPollAt: number | null;
 	lastWebhookAt: number | null;
 	smartDecisionsPaused: boolean;
@@ -362,7 +363,8 @@ export class Workspace extends DurableObject<Env> {
 			type: 'status',
 			lastPollAt: status.lastPollAt,
 			nextPollAt: status.nextPollAt,
-			lastPollError: status.lastError
+			lastPollError: status.lastError,
+			slowedUntil: status.slowedUntil
 		});
 	}
 
@@ -415,6 +417,7 @@ export class Workspace extends DurableObject<Env> {
 		return {
 			lastPollAt: sync.checkedAt,
 			lastError: sync.lastError,
+			slowedUntil: slowedUntil(sync, now),
 			nextPollAt: sync.lifecycle === 'active' ? nextPulse(sync, now) : null,
 			lastWebhookAt: sync.lastWebhookAt ?? null,
 			smartDecisionsPaused:

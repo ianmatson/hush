@@ -82,6 +82,7 @@ try {
 						lastPollAt: null,
 						nextPollAt: null,
 						lastPollError: null,
+						slowedUntil: null,
 						scopes: ['notifications', 'repo'],
 						tokenSource: 'app',
 						smartDecisionsPaused: false,

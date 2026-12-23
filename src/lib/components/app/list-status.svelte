@@ -27,16 +27,13 @@
 	const warns = $derived(!!problem && !updating);
 </script>
 
-<Tip
-	text={warns ? `The last check failed. ${problem}` : 'Refresh from GitHub'}
-	command="list.refresh"
->
+<Tip text={warns ? problem : 'Refresh from GitHub'} command="list.refresh">
 	{#snippet children(props)}
 		<button
 			{...props}
 			type="button"
 			class="group/refresh touch-target relative flex h-control pressable items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-			aria-label="{status}. {warns ? `The last check failed. ${problem} ` : ''}Refresh from GitHub"
+			aria-label="{status}. {warns ? `${problem} ` : ''}Refresh from GitHub"
 			onclick={onrefresh}
 		>
 			{#if warns}

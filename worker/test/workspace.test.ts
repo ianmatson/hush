@@ -13,7 +13,9 @@ import {
 } from '../workspace/engine';
 import type { Input } from '../workspace/commit';
 import {
+	initialSync,
 	nextPulse,
+	slowedUntil,
 	PAUSE_AFTER_NO_PUSH_MS,
 	PROJECTS_EVERY_MS,
 	PULSE_ACTIVE_MS,
@@ -128,6 +130,31 @@ describe('Workspace', () => {
 		await h.workspace.run(h.clock);
 		expect(h.readers.sourceCalls).toBe(2);
 		expect(nextPulse(h.workspace.schedule, h.clock())).toBe(h.clock() + PULSE_IDLE_MS);
+	});
+
+	it('spends at most ten points a minute on its searches', () => {
+		const now = 1_000_000;
+		const pulseAfter = (searches: number) => {
+			const sourceReadAt = Object.fromEntries(Array.from({ length: searches }, (_, k) => [k, now]));
+			const sync = { ...initialSync(now), visibleUntil: now + HOUR_MS, sourceReadAt };
+			return (nextPulse(sync, now) ?? 0) - now;
+		};
+		expect([3, 10, 20, 60].map(pulseAfter)).toEqual([1, 1, 2, 6].map((n) => n * MINUTE_MS));
+	});
+
+	it('goes back to the usual pace when the quota comes back', async () => {
+		const h = started();
+		const resetAt = h.clock() + 5 * MINUTE_MS;
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 400, limit: 5000, resetAt };
+		};
+		h.workspace.appPresent({ focusedUntil: 0, visibleUntil: h.clock() + HOUR_MS }, h.clock());
+		await h.workspace.run(h.clock);
+		const slowed = h.workspace.schedule;
+		expect(slowedUntil(slowed, h.clock())).toBe(resetAt);
+		expect(nextPulse(slowed, h.clock())).toBe(resetAt);
+		expect(slowedUntil(slowed, resetAt)).toBeNull();
 	});
 
 	it('reads an item again at once when somebody saw a newer version, and only then', async () => {
