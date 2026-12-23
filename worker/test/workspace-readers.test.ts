@@ -1,63 +1,66 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fingerprint } from '../../src/lib/model/testing';
 import type { SourceSpec } from '../../src/lib/model/types';
-import { CallBudget, fetchItems, type SearchHit } from '../github';
-import { githubReaders, readSources } from '../workspace/readers';
+import { CallBudget, fetchItems } from '../github';
+import { countSources, githubReaders, readSources } from '../workspace/readers';
 
 afterEach(() => vi.unstubAllGlobals());
 
-const spec = (id: string, adapter: SourceSpec['adapter'] = 'search'): SourceSpec => ({
+const spec = (id: string, over: Partial<SourceSpec> = {}): SourceSpec => ({
 	id,
-	adapter,
+	adapter: 'search',
 	kind: 'pr',
-	query: adapter === 'board' ? 'project:PostHog/7 status:Doing' : `is:pr ${id}`
+	query: `is:pr ${id}`,
+	...over
 });
+const board = spec('board', { adapter: 'board', query: 'project:PostHog/7 status:Doing' });
 
-const answer = (hits: SearchHit[], failed: string[] = []) => ({
-	hits,
-	errors: failed.length ? ['Search timed out'] : [],
-	failedSections: new Set(failed),
-	failedQueries: []
-});
+interface Request {
+	query: string;
+	variables: Record<string, unknown>;
+}
 
-const hit = (section: string, id: string, updatedAt = '2026-10-22T10:00:00Z'): SearchHit => ({
-	query: { section, q: '' },
-	...fingerprint(id, { updatedAt })
+function githubAnswers(answer: (request: Request) => unknown) {
+	const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
+		Response.json(answer(JSON.parse(String(init?.body)) as Request))
+	);
+	vi.stubGlobal('fetch', fetch);
+	return fetch;
+}
+
+const pull = (id: string) => ({
+	__typename: 'PullRequest',
+	id,
+	updatedAt: '2026-10-22T10:00:00Z',
+	mergeable: 'MERGEABLE'
 });
+const boardWith = (projectV2: unknown) => ({ data: { repositoryOwner: { projectV2 } } });
+const isBoardRequest = ({ query }: Request) => query.includes('projectV2');
 
 describe('readSources', () => {
-	it('gives each source its own window, and a failed search its own failure', async () => {
-		const result = await readSources(
-			't',
-			[spec('a'), spec('b'), spec('c', 'board')],
-			new CallBudget(10),
-			{
-				search: async () =>
-					answer([hit('a', 'PR_1'), hit('a', 'PR_1', '2026-10-22T11:00:00Z')], ['b']),
-				board: async () => answer([hit('c', 'PR_2')])
-			}
+	it('gives each search and each board its own window', async () => {
+		githubAnswers((request) =>
+			isBoardRequest(request)
+				? boardWith({ items: { totalCount: 1, nodes: [{ content: pull('PR_2') }] } })
+				: { data: { s0: { nodes: [pull('PR_1')] } } }
 		);
-		expect(result.get('a')).toEqual({
-			outcome: 'ok',
-			window: {
-				candidates: [fingerprint('PR_1', { updatedAt: '2026-10-22T11:00:00Z' })],
-				truncated: false
-			}
-		});
-		expect(result.get('b')).toEqual({ outcome: 'failed', error: 'Search timed out' });
-		expect(result.get('c')).toMatchObject({
-			outcome: 'ok',
-			window: { candidates: [{ id: 'PR_2' }] }
+		const reads = await readSources('t', [spec('a'), board], new CallBudget(10));
+		expect(reads.get('a')).toMatchObject({ window: { candidates: [{ id: 'PR_1' }] } });
+		expect(reads.get('board')).toMatchObject({
+			window: { candidates: [{ id: 'PR_2' }], truncated: false }
 		});
 	});
+});
 
-	it('marks a full page of results as truncated', async () => {
-		const hits = Array.from({ length: 100 }, (_, i) => hit('a', `PR_${i}`));
-		const result = await readSources('t', [spec('a')], new CallBudget(10), {
-			search: async () => answer(hits),
-			board: async () => answer([])
-		});
-		expect(result.get('a')).toMatchObject({ window: { truncated: true } });
+describe('countSources', () => {
+	it('adds the counts of searches and boards for each kind', async () => {
+		githubAnswers((request) =>
+			isBoardRequest(request)
+				? boardWith({ items: { totalCount: 4 } })
+				: { data: { c0: { issueCount: 2 }, c1: { issueCount: 3 } } }
+		);
+		const issues = spec('issues', { kind: 'issue', query: 'is:issue' });
+		expect(await countSources('t', [spec('a'), board, issues])).toEqual({ pr: 6, issue: 3 });
+		expect(await countSources('t', [board])).toEqual({ pr: 4, issue: null });
 	});
 });
 
@@ -121,29 +124,47 @@ describe('call budget', () => {
 });
 
 describe('board sources', () => {
-	it('drops a board GitHub says is gone at once, and keeps a board that only failed', async () => {
-		const board = spec('b', 'board');
-		const result = await readSources('t', [board], new CallBudget(10), {
-			search: async () => answer([]),
-			board: async () => ({ ...answer([], ['b']), errors: ['Could not resolve'] })
-		});
-		expect(result.get('b')).toEqual({ outcome: 'gone', error: 'Could not resolve' });
-		const retryable = await readSources('t', [board], new CallBudget(10), {
-			search: async () => answer([]),
-			board: async () => ({
-				...answer([], ['b']),
-				failedQueries: [{ section: 'b', q: board.query }]
-			})
-		});
-		expect(retryable.get('b')).toMatchObject({ outcome: 'failed' });
+	const readBoard = async (answer: unknown) => {
+		githubAnswers(() => answer);
+		return (await readSources('t', [board], new CallBudget(10))).get('board');
+	};
+
+	it.each([undefined, 'NOT_FOUND', 'FORBIDDEN'])(
+		'drops a board that is missing with error type %s at once',
+		async (type) => {
+			const read = await readBoard({
+				...boardWith(null),
+				...(type && { errors: [{ type, message: 'Unavailable' }] })
+			});
+			expect(read).toMatchObject({ outcome: 'gone' });
+		}
+	);
+
+	it('keeps a board that only failed', async () => {
+		expect(
+			await readBoard({ ...boardWith(null), errors: [{ message: 'Something went wrong' }] })
+		).toEqual({ outcome: 'failed', error: 'Something went wrong' });
 	});
 
-	it('takes truncation from the board page, not from the filtered rows', async () => {
-		const result = await readSources('t', [spec('b', 'board')], new CallBudget(10), {
-			search: async () => answer([]),
-			board: async () => ({ ...answer([hit('b', 'PR_1')]), truncatedSections: new Set(['b']) })
+	it('leaves out an item that Hush cannot see, and keeps the rest', async () => {
+		const read = await readBoard({
+			...boardWith({ items: { totalCount: 2, nodes: [null, { content: pull('PR_1') }] } }),
+			errors: [
+				{
+					type: 'FORBIDDEN',
+					message: 'Resource protected by organization SAML enforcement.',
+					path: ['repositoryOwner', 'projectV2', 'items', 'nodes', 0]
+				}
+			]
 		});
-		expect(result.get('b')).toMatchObject({ window: { truncated: true } });
+		expect(read).toMatchObject({ outcome: 'ok', window: { candidates: [{ id: 'PR_1' }] } });
+	});
+
+	it('takes truncation from the size of the board, not from the rows that Hush can use', async () => {
+		const read = await readBoard(
+			boardWith({ items: { totalCount: 120, nodes: [{ content: pull('PR_1') }, { content: {} }] } })
+		);
+		expect(read).toMatchObject({ window: { candidates: [{ id: 'PR_1' }], truncated: true } });
 	});
 });
 

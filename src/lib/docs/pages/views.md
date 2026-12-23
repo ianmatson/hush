@@ -29,6 +29,7 @@ To build a search from chips, choose **Condition**, then pick what to look at (t
 ## Searches
 
 - A search uses the [query language](/docs/query-language): GitHub search words, and Hush words such as `size:<50`, `-author:bots`, or `category:effort/low`. Hush sends the GitHub words to GitHub, then keeps the results that match the Hush words. See [In a view's search](/docs/query-language#in-a-views-search).
+- A search can say “this or that”: `is:open (assignee:@me OR review-requested:@me)`. See [Syntax](/docs/query-language#syntax).
 - `@me` is you. `@team` runs the search once for each team that you track. `team-review-requested:@team` is one search for all of them: Hush searches `review-requested:@me` and keeps the PRs that ask one of your tracked teams (it leaves out your own PRs).
 - A search with `is:pr`, or a word that only pull requests have (such as `review-requested:` or `reviewed-by:`), finds pull requests. With `is:issue`, issues. With neither, both.
 - Hush adds `archived:false` to each search, unless the search says `archived:`.
@@ -90,7 +91,7 @@ In **Settings → Views → Your views**:
 
 Nothing changes until you choose **Save**. You can have up to {{value:max-views}} views.
 
-**Settings → Views → All views** hides what bots open, such as dependabot or a GitHub App ([`dash.hideBots`](/docs/settings#dash-hidebots)), and the drafts of others ([`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts)). Both are on by default.
+**Settings → Views → All views** hides what bots open, such as dependabot or a GitHub App ([`dash.hideBots`](/docs/settings#dash-hidebots)), and the drafts of others ([`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts)). Both are on by default. A search that asks for them shows them: one that names an author (`author:app/dependabot`, `author:bots`) shows what bots open, and one with `is:draft` shows drafts.
 
 A view can also alert you about each item that comes in. See [What alerts you](/docs/notifications#what-alerts-you).
 

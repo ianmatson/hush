@@ -44,7 +44,7 @@ const app = routes()
 		if (!q.trim() || q.length > MAX_SEARCH_CHARS)
 			return c.json({ error: `The search must have 1–${MAX_SEARCH_CHARS} characters.` }, 400);
 		try {
-			return c.json(await workspace(c.env, c.get('user').id).countSource(q));
+			return c.json(await workspace(c.env, c.get('user').id).countSearch(q));
 		} catch (err) {
 			return c.json({ error: (err as Error).message }, 502);
 		}

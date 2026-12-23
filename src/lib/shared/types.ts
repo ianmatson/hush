@@ -176,14 +176,6 @@ export type DashKind = 'pr' | 'issue';
 export type Turn = 'you' | 'team' | 'them' | 'none';
 export type CloseReason = 'completed' | 'not_planned' | 'duplicate';
 
-/** A saved GitHub search. `@me` is you; `@team` runs the query once per tracked team. */
-export interface DashSection {
-	id: string;
-	name: string;
-	query: string;
-	filter?: string;
-}
-
 export type GroupBy =
 	| 'none'
 	| 'role'

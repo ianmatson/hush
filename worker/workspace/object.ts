@@ -2,16 +2,10 @@ import { DurableObject } from 'cloudflare:workers';
 import type { CategoryPin } from '../../src/lib/shared/categories';
 import { allCategories, pinsAfter } from '../../src/lib/shared/categories';
 import type { Snapshot } from '../../src/lib/shared/changes';
-import { expandSections } from '../../src/lib/shared/dashboard';
 import { MINUTE_MS } from '../../src/lib/shared/durations';
-import {
-	MAX_SOURCE_COUNT_SEARCHES,
-	searchKinds,
-	sectionsFor,
-	type SourceCount
-} from '../../src/lib/shared/item-views';
+import { MAX_SOURCE_COUNT_SEARCHES, type SourceCount } from '../../src/lib/shared/item-views';
 import { MENUS_VERSION } from '../../src/lib/shared/menus';
-import { boardQueryOf, projectAccessOf } from '../../src/lib/shared/projects';
+import { projectAccessOf } from '../../src/lib/shared/projects';
 import {
 	isPresence,
 	leaseOf,
@@ -27,7 +21,6 @@ import type { SnoozeChoice } from '../../src/lib/shared/item-snooze';
 import { SNOOZE_EVENT_MAX_MS } from '../../src/lib/shared/snooze';
 import type {
 	AlertDTO,
-	DashKind,
 	ItemView,
 	LiveMessage,
 	Settings,
@@ -49,8 +42,6 @@ import {
 import type { ItemId, Snooze } from '../../src/lib/model/types';
 import { getUser, scopesOf, userToken, type Env } from '../db';
 import { dailyTokenBudget } from '../decide';
-import { searchCounts } from '../github';
-import { boardCount } from '../projects';
 import { sendSlackAlerts } from '../slack-alerts';
 import { slackConnection } from '../slack-store';
 import { slackIsConfigured } from '../slack';
@@ -67,7 +58,7 @@ import {
 	type WorkspaceMoment
 } from './engine';
 import { nextPulse, type Sync } from './work';
-import { githubReaders, modelAnalyzer, type Credential } from './readers';
+import { countSources, githubReaders, modelAnalyzer, type Credential } from './readers';
 import { d1RouteTable } from './routes';
 import { sessionOf } from './socket';
 import { webhooksEnabled } from '../webhooks';
@@ -552,30 +543,12 @@ export class Workspace extends DurableObject<Env> {
 		return { teams: engine.snapshot.config.teams };
 	}
 
-	async countSource(query: string): Promise<SourceCount> {
+	async countSearch(search: string): Promise<SourceCount> {
 		const { token } = await this.credential();
-		const { config } = (await this.active()).snapshot;
-		const view: ItemView = { id: 'count', name: '', searches: [query], groupBy: 'none' };
-		const searches = searchKinds(query).flatMap((kind: DashKind) =>
-			expandSections(sectionsFor(kind, [view]), config.settings.dash, config.teams).queries.map(
-				(q) => ({ kind, q: q.q })
-			)
-		);
-		const asked = searches.slice(0, MAX_SOURCE_COUNT_SEARCHES);
-		const onBoards = asked.filter((s) => boardQueryOf(s.q));
-		const boardCounts = new Map(
-			await Promise.all(onBoards.map(async (s) => [s, await boardCount(token, s.q)] as const))
-		);
-		const searched = await searchCounts(
-			token,
-			asked.filter((s) => !boardCounts.has(s)).map((s) => s.q)
-		);
-		const counts = asked.map((s) =>
-			boardCounts.has(s) ? boardCounts.get(s)! : (searched.shift() ?? null)
-		);
-		const out: SourceCount = { pr: null, issue: null };
-		asked.forEach((s, k) => (out[s.kind] = (out[s.kind] ?? 0) + (counts[k] ?? 0)));
-		return out;
+		const { config, items, sources } = (await this.active()).snapshot;
+		const view: ItemView = { id: 'count', name: '', searches: [search], groupBy: 'none' };
+		const asked = compileViews([view], evaluationOf(config, items, sources, Date.now())).sources;
+		return countSources(token, asked.slice(0, MAX_SOURCE_COUNT_SEARCHES));
 	}
 
 	updateSettings(

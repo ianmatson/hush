@@ -36,7 +36,7 @@
 	);
 	const choices = $derived([
 		{ options: fieldChoices },
-		{ options: place === 'search' ? [] : [{ value: GROUP, label: 'Group in brackets' }] }
+		{ options: [{ value: GROUP, label: 'Group in brackets' }] }
 	]);
 
 	let root = $state<HTMLElement | null>(null);
@@ -139,7 +139,7 @@
 	{@const flip = () => write({ ...current, mode: otherMode(current.mode) })}
 	<div bind:this={root} class="flex flex-wrap items-center gap-1.5">
 		{#each current.items as item, k (k)}
-			{#if k > 0 && place !== 'search'}{@render joiner(current.mode, flip)}{/if}
+			{#if k > 0}{@render joiner(current.mode, flip)}{/if}
 			{#if isGroup(item)}
 				<div class="flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl bg-foreground/4 p-1">
 					{#each item.conditions as condition, j (j)}

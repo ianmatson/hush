@@ -18,13 +18,13 @@ import { ciWord, latestRunOfEachCheck } from '../src/lib/shared/ci';
 import { bodyExcerpt } from '../src/lib/shared/decisions';
 import { sameLogin } from '../src/lib/shared/logins';
 import { REACTION_FIELDS, reactionsOf } from '../src/lib/shared/reactions';
-import type { ExpandedQuery } from '../src/lib/shared/dashboard';
 import type { SubjectFacts, TeamMention } from '../src/lib/shared/subject';
 import { NO_STACK } from '../src/lib/shared/stack-merge';
 import { hushCanDeleteHeadBranch } from '../src/lib/shared/head-branch';
 import { hasWritePermission } from '../src/lib/shared/actions';
 import { SECOND_MS } from '../src/lib/shared/durations';
-import type { Fingerprint } from '../src/lib/model/sources';
+import type { Fingerprint, SourceRead } from '../src/lib/model/sources';
+import type { SourceSpec } from '../src/lib/model/types';
 import type { GithubQuota } from './workspace/work';
 import { readStack } from './stacks';
 
@@ -37,8 +37,11 @@ export interface GraphqlError {
 	path?: (string | number)[];
 }
 
-export function hasGraphqlErrorAt(errors: GraphqlError[], path: (string | number)[]): boolean {
-	return errors.some(
+export function graphqlErrorAt(
+	errors: GraphqlError[],
+	path: (string | number)[]
+): GraphqlError | undefined {
+	return errors.find(
 		(error) =>
 			!error.path?.length ||
 			path
@@ -46,6 +49,14 @@ export function hasGraphqlErrorAt(errors: GraphqlError[], path: (string | number
 				.every((part, i) => part === error.path![i])
 	);
 }
+
+export const hasGraphqlErrorAt = (errors: GraphqlError[], path: (string | number)[]) =>
+	!!graphqlErrorAt(errors, path);
+
+export const isNoAccess = ({ type }: GraphqlError) => type === 'NOT_FOUND' || type === 'FORBIDDEN';
+
+export const hidesOneItem = (error: GraphqlError) =>
+	isNoAccess(error) && !!error.path?.some((part) => typeof part === 'number');
 
 export class GitHubError extends Error {
 	constructor(
@@ -472,7 +483,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 const isDeletedOrNoAccess = (node: Node | null | undefined, errors: GraphqlError[]) =>
 	(node === null && !errors.length) ||
 	(errors.length > 0 &&
-		errors.every((error) => error.type === 'NOT_FOUND' || error.type === 'FORBIDDEN') &&
+		errors.every(isNoAccess) &&
 		errors.every((error) => !!error.path?.length && error.path.length <= 2));
 
 // ---------------------------------------------------------------------------
@@ -503,18 +514,21 @@ export async function fetchTeams(
 /** GitHub's answers when a request took too long (it stops after about 10 seconds). */
 const TIMED_OUT = new Set([502, 504]);
 
+interface BatchedRead<T> {
+	size: number;
+	build: (chunk: T[]) => { query: string; variables: Record<string, unknown> };
+	use: (chunk: T[], data: Record<string, Node | null> | undefined, errors: GraphqlError[]) => void;
+	failed: (chunk: T[], error: string) => void;
+}
+
 /**
  * Send items in GraphQL requests of `size`. A request that GitHub stopped (too slow) is sent
- * again in two halves, down to one item. `use` reads each answer; failures go to `errors`.
+ * again in two halves, down to one item. `use` reads each answer; `failed` gets the rest.
  */
 async function inRequests<T>(
 	token: string,
 	items: T[],
-	size: number,
-	build: (chunk: T[]) => { query: string; variables: Record<string, unknown> },
-	use: (chunk: T[], data: Record<string, Node | null> | undefined, errors: GraphqlError[]) => void,
-	errors: string[],
-	failed: (chunk: T[]) => void = () => {},
+	{ size, build, use, failed }: BatchedRead<T>,
 	budget?: CallBudget
 ): Promise<void> {
 	async function ask(chunk: T[]): Promise<void> {
@@ -525,26 +539,18 @@ async function inRequests<T>(
 			variables,
 			budget
 		).catch(() => null);
-		if (!result) {
-			failed(chunk);
-			return void errors.push('GitHub did not answer. Hush tries again on the next refresh.');
-		}
-		if (result.status === NO_CALL_LEFT) return failed(chunk);
-		if (TIMED_OUT.has(result.status) && chunk.length > 1 && budget?.open !== false) {
+		if (!result || result.status === NO_CALL_LEFT)
+			return failed(chunk, 'GitHub did not answer. Hush tries again on the next refresh.');
+		const tookTooLong = TIMED_OUT.has(result.status);
+		if (tookTooLong && chunk.length > 1 && budget?.open !== false) {
 			const half = Math.ceil(chunk.length / 2);
 			await ask(chunk.slice(0, half));
 			await ask(chunk.slice(half));
 			return;
 		}
-		if (!result.ok) {
-			failed(chunk);
-			return void errors.push(
-				TIMED_OUT.has(result.status)
-					? 'GitHub took too long to answer. Hush tries again on the next refresh.'
-					: githubStatusMessage(result.status)
-			);
-		}
-		for (const e of result.errors) errors.push(e.message);
+		if (tookTooLong)
+			return failed(chunk, 'GitHub took too long to answer. Hush tries again on the next refresh.');
+		if (!result.ok) return failed(chunk, githubStatusMessage(result.status));
 		use(chunk, result.data, result.errors);
 	}
 	const chunks: T[][] = [];
@@ -552,21 +558,14 @@ async function inRequests<T>(
 	await Promise.all(chunks.map(ask));
 }
 
-/** Results for each dashboard search (it asks for no more). */
-const SEARCH_MAX = SOURCE_RESULTS_MAX;
-/** Short searches in one request: their answers are small. */
-const SEARCH_CHUNK = 10;
+const SEARCH_CHUNK = 3;
 const DETAILS_CHUNK = 8;
-
-export interface SearchHit extends Fingerprint {
-	query: ExpandedQuery;
-}
 
 export const FINGERPRINT_FIELDS = `__typename
   ... on PullRequest { id updatedAt mergeable reviewDecision statusCheckRollup { state } }
   ... on Issue { id updatedAt }`;
 
-export const fingerprintOf = (n: Node): Fingerprint => ({
+const fingerprintOf = (n: Node): Fingerprint => ({
 	id: n.id,
 	updatedAt: n.updatedAt,
 	ci: n.statusCheckRollup?.state ?? null,
@@ -574,54 +573,61 @@ export const fingerprintOf = (n: Node): Fingerprint => ({
 	mergeable: n.mergeable ?? null
 });
 
-export async function searchShort(
+export const sightingOf = (
+	nodes: (Node | null)[],
+	truncated: boolean,
+	error?: string
+): SourceRead => ({
+	outcome: 'ok',
+	window: { candidates: nodes.flatMap((n) => (n?.id ? [fingerprintOf(n)] : [])), truncated },
+	error
+});
+
+export async function readSearches(
 	token: string,
-	queries: ExpandedQuery[],
+	specs: SourceSpec[],
 	budget?: CallBudget
-): Promise<{
-	hits: SearchHit[];
-	errors: string[];
-	failedSections: Set<string>;
-	failedQueries: ExpandedQuery[];
-}> {
-	const errors: string[] = [];
-	const hits: SearchHit[] = [];
-	const failedSections = new Set<string>();
-	const failedQueries: ExpandedQuery[] = [];
+): Promise<Map<string, SourceRead>> {
+	const reads = new Map<string, SourceRead>();
 	await inRequests(
 		token,
-		queries,
-		SEARCH_CHUNK,
-		(chunk) => ({
-			query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
-				.map(
-					(_, j) =>
-						`s${j}: search(type: ISSUE, query: $q${j}, first: ${SEARCH_MAX}) { nodes { ${FINGERPRINT_FIELDS} } }`
-				)
-				.join('\n')}\n}`,
-			variables: Object.fromEntries(chunk.map((q, j) => [`q${j}`, newestFirst(q.q)]))
-		}),
-		(chunk, data, graphqlErrors) =>
-			chunk.forEach((q, j) => {
-				if (!data?.[`s${j}`] || hasGraphqlErrorAt(graphqlErrors, [`s${j}`])) {
-					failedSections.add(q.section);
-					failedQueries.push(q);
-					if (!graphqlErrors.length)
-						errors.push('GitHub did not return a view search. Hush tries again later.');
-					return;
-				}
-				for (const n of data?.[`s${j}`]?.nodes ?? [])
-					if (n?.id) hits.push({ query: q, ...fingerprintOf(n) });
+		specs,
+		{
+			size: SEARCH_CHUNK,
+			build: (chunk) => ({
+				query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
+					.map(
+						(_, j) =>
+							`s${j}: search(type: ISSUE, query: $q${j}, first: ${SOURCE_RESULTS_MAX}) { nodes { ${FINGERPRINT_FIELDS} } }`
+					)
+					.join('\n')}\n}`,
+				variables: Object.fromEntries(chunk.map((spec, j) => [`q${j}`, newestFirst(spec.query)]))
 			}),
-		errors,
-		(chunk) =>
-			chunk.forEach((query) => {
-				failedSections.add(query.section);
-				failedQueries.push(query);
-			}),
+			use: (chunk, data, errors) => {
+				const failures = errors.filter((error) => !hidesOneItem(error));
+				const hidden = errors.filter(hidesOneItem);
+				chunk.forEach(({ id }, j) => {
+					const nodes: (Node | null)[] | undefined = data?.[`s${j}`]?.nodes;
+					const failure = graphqlErrorAt(failures, [`s${j}`]);
+					const itemHidden = graphqlErrorAt(hidden, [`s${j}`]);
+					reads.set(
+						id,
+						nodes && !failure
+							? sightingOf(nodes, nodes.length >= SOURCE_RESULTS_MAX, itemHidden?.message)
+							: {
+									outcome: 'failed',
+									error:
+										failure?.message ?? 'GitHub did not return this search. Hush tries again later.'
+								}
+					);
+				});
+			},
+			failed: (chunk, error) =>
+				chunk.forEach(({ id }) => reads.set(id, { outcome: 'failed', error }))
+		},
 		budget
 	);
-	return { hits, errors: [...new Set(errors)].slice(0, 3), failedSections, failedQueries };
+	return reads;
 }
 
 export async function searchCounts(token: string, queries: string[]): Promise<(number | null)[]> {
@@ -641,7 +647,6 @@ export interface ItemReads {
 	read: SubjectFacts[];
 	inaccessible: string[];
 	failed: string[];
-	errors: string[];
 }
 
 export async function fetchItems(
@@ -650,35 +655,31 @@ export async function fetchItems(
 	ids: string[],
 	budget?: CallBudget
 ): Promise<ItemReads> {
-	const read: SubjectFacts[] = [];
-	const inaccessible: string[] = [];
-	const failed = new Set<string>();
-	const errors: string[] = [];
+	const reads: ItemReads = { read: [], inaccessible: [], failed: [] };
 	await inRequests(
 		token,
 		ids,
-		DETAILS_CHUNK,
-		(chunk) => ({
-			query: `query($me: String!, $ids: [ID!]!) { nodes(ids: $ids) { __typename ...P ...I } }\n${SUBJECT_FIELDS}`,
-			variables: { me, ids: chunk }
-		}),
-		(chunk, data, graphqlErrors) => {
-			const nodes = (data?.nodes as unknown as (Node | null)[] | undefined) ?? [];
-			chunk.forEach((id, index) => {
-				const node = nodes[index];
-				const errorsHere = graphqlErrors.filter((error) =>
-					hasGraphqlErrorAt([error], ['nodes', index])
-				);
-				if (node?.id && !errorsHere.length) read.push(toSubject(node, me));
-				else if (data && isDeletedOrNoAccess(node, errorsHere)) inaccessible.push(id);
-				else failed.add(id);
-			});
+		{
+			size: DETAILS_CHUNK,
+			build: (chunk) => ({
+				query: `query($me: String!, $ids: [ID!]!) { nodes(ids: $ids) { __typename ...P ...I } }\n${SUBJECT_FIELDS}`,
+				variables: { me, ids: chunk }
+			}),
+			use: (chunk, data, errors) => {
+				const nodes = (data?.nodes as unknown as (Node | null)[] | undefined) ?? [];
+				chunk.forEach((id, index) => {
+					const node = nodes[index];
+					const errorsHere = errors.filter((error) => hasGraphqlErrorAt([error], ['nodes', index]));
+					if (node?.id && !errorsHere.length) reads.read.push(toSubject(node, me));
+					else if (data && isDeletedOrNoAccess(node, errorsHere)) reads.inaccessible.push(id);
+					else reads.failed.push(id);
+				});
+			},
+			failed: (chunk) => reads.failed.push(...chunk)
 		},
-		errors,
-		(chunk) => chunk.forEach((id) => failed.add(id)),
 		budget
 	);
-	return { read, inaccessible, failed: [...failed], errors: [...new Set(errors)].slice(0, 3) };
+	return reads;
 }
 
 // ---------------------------------------------------------------------------

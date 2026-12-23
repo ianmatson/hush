@@ -1,31 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boardShort, editProject, itemStatuses, readItemStatuses } from '../projects';
+import { editProject, itemStatuses, readItemStatuses } from '../projects';
 
 afterEach(() => vi.unstubAllGlobals());
-
-describe('definitive board failures', () => {
-	it.each([undefined, 'NOT_FOUND', 'FORBIDDEN'])(
-		'does not carry a missing board with error type %s',
-		async (type) => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(async () =>
-					Response.json({
-						data: { repositoryOwner: { projectV2: null } },
-						...(type ? { errors: [{ type, message: 'Unavailable' }] } : {})
-					})
-				)
-			);
-			for (let attempt = 0; attempt < 2; attempt++) {
-				const result = await boardShort('test', [
-					{ section: 'website', q: 'project:acme/7 status:Todo' }
-				]);
-				expect(result.failedQueries).toEqual([]);
-				expect(result.failedSections.has('website')).toBe(true);
-			}
-		}
-	);
-});
 
 const board = (over: Record<string, unknown> = {}) => ({
 	number: 7,

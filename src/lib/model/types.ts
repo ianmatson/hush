@@ -1,5 +1,6 @@
 import type { Snapshot } from '../shared/changes';
 import type { SnoozeEvent } from '../shared/snooze';
+import type { HiddenByDefault } from '../shared/dashboard';
 import type { SubjectFacts } from '../shared/subject';
 import type { DashItem, DashKind, ItemView } from '../shared/types';
 
@@ -75,7 +76,7 @@ export interface Clause {
 	sourceId: string;
 	kind: DashKind;
 	local: string;
-	onBoard: boolean;
+	hidden: HiddenByDefault;
 	openOnly: boolean;
 	teams: string[] | null;
 	orDirect: boolean;

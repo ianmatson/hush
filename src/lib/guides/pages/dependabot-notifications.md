@@ -67,25 +67,21 @@ Hush treats bots differently, with no setting to change:
 
 - A pull request that a bot opens is not your turn, unless it asks for your review by name. Its row says “Bot PR”.
 - A comment by a bot is not a reply to you, and it never pushes.
-- In your [views](/docs/views), bot pull requests and issues are left out by default ([`dash.hideBots`](/docs/settings#dash-hidebots)), unless your review is requested or you are assigned. Turn off **Hide what bots open** in **Settings → Views → All views** to see them.
+- In your [views](/docs/views), bot pull requests and issues are left out by default ([`dash.hideBots`](/docs/settings#dash-hidebots)), unless your review is requested, you are assigned, or the search names an author. Turn off **Hide what bots open** in **Settings → Views → All views** to see them all.
 
 A bot is a login that ends in `[bot]`, or that starts with dependabot, renovate, github-actions, or codecov.
 
 Dependabot **alerts** do not show in Hush: Hush shows only pull requests and issues. Read alerts on GitHub, or by email (Step 2).
 
-To see the Dependabot pull requests of one repository in one place, turn off hidden bots, and add a [view](/docs/views) for them. Then `-author:app/dependabot` keeps them out of your other views:
+To see the Dependabot pull requests of one repository in one place, add a [view](/docs/views) for them. Its search names Dependabot as the author, so it shows them. They stay out of your other views:
 
 ```json settings
 {
-	"dash": { "hideBots": false },
 	"views": [
 		{
 			"id": "mine",
 			"name": "Mine",
-			"searches": [
-				"is:open involves:@me -author:app/dependabot",
-				"is:pr is:open review-requested:@me"
-			],
+			"searches": ["is:open involves:@me", "is:pr is:open review-requested:@me"],
 			"groupBy": "role"
 		},
 		{

@@ -17,6 +17,7 @@
 		searchKinds
 	} from '$lib/shared/item-views';
 	import { queryInWords } from '$lib/shared/conditions';
+	import { searchChoices, type SearchChoice } from '$lib/shared/query';
 	import type { GroupBy, ItemView, ViewSection } from '$lib/shared/types';
 	import { viewFeedView } from '$lib/shared/views';
 	import { QUIET_SELECT_CLASS } from '$lib/components/ui/select/select-trigger.svelte';
@@ -63,11 +64,11 @@
 		openSearch = null;
 	}
 
-	function onGitHub(query: string) {
+	function onGitHub(choice: SearchChoice) {
 		const excluded = settings?.dash.excludedTeams ?? [];
 		const team = teams.data?.teams.find((t) => !excluded.includes(t.slug))?.slug ?? '';
-		const type = searchKinds(query).includes('issue') ? 'issues' : 'pullrequests';
-		const words = githubSearchOf(query).replaceAll('@team', team);
+		const type = searchKinds(choice).includes('issue') ? 'issues' : 'pullrequests';
+		const words = githubSearchOf(choice).replaceAll('@team', team);
 		return `https://github.com/search?type=${type}&q=${encodeURIComponent(words)}`;
 	}
 
@@ -113,6 +114,7 @@
 	{#snippet extra()}
 		<div bind:this={searches} class={BOX}>
 			{#each view.searches as query, index (index)}
+				{@const { choices, errors } = searchChoices(query)}
 				<div data-search={index}>
 					<Disclosure
 						label="Search {index + 1}"
@@ -142,7 +144,13 @@
 						{/snippet}
 						<div class="grid grid-cols-1 gap-2.5 px-3 pt-1 pb-3">
 							<QueryChips bind:value={view.searches[index]} place="search" />
-							<SearchSize {query} href={onGitHub(query)} />
+							{#if !errors.length}
+								<div class="grid grid-cols-1 gap-1">
+									{#each choices as choice, k (k)}
+										<SearchSize {choice} named={choices.length > 1} href={onGitHub(choice)} />
+									{/each}
+								</div>
+							{/if}
 						</div>
 					</Disclosure>
 				</div>

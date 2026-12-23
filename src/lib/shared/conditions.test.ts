@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseExpr } from './query';
+import { parseExpr, searchChoices } from './query';
 import {
 	conditionInWords,
 	emptyCondition,
@@ -144,6 +144,23 @@ describe('the conditions of a query', () => {
 			'not labeled wip'
 		]);
 		expect(writeConditions(conditions)).toBe(search);
+	});
+
+	it.each([
+		'is:pr (repo:acme/web OR repo:acme/api)',
+		'review-requested:@me OR (is:issue assignee:@me)',
+		'is:open -login -timeout mentions:@me',
+		'is:open (label:bug OR -label:wip) size:<50'
+	])('shows the search %s, and keeps its meaning', (search) => {
+		const conditions = readConditions(search, 'search');
+		expect(conditions).not.toBeNull();
+		expect(searchChoices(writeConditions(conditions!, 'search'))).toEqual(searchChoices(search));
+	});
+
+	it('leaves a search with a phrase or an unknown word to the text editor', () => {
+		expect(readConditions('is:pr "exact phrase"', 'search')).toBeNull();
+		expect(readConditions('is:pr language:go', 'search')).toBeNull();
+		expect(readConditions('label:"good first issue" login', 'search')?.items).toHaveLength(2);
 	});
 
 	it('offers one way to ask for a pull request or a draft', () => {

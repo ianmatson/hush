@@ -1,5 +1,6 @@
 import { keepsClosed } from './closed-items';
-import { compileExpr, splitSearch, type QueryExpr } from './query';
+import { viewChoices } from './item-views';
+import { compileExpr, type QueryExpr } from './query';
 import type { ItemView, Settings } from './types';
 
 const PRESENTATION_GROUPS = new Set([
@@ -43,7 +44,7 @@ export function settingsAuthorization(settings: Settings) {
 	const categoryDependent = settings.views.some(
 		(view) =>
 			view.groupBy.startsWith('category:') ||
-			view.searches.some((search) => usesCategories(compileExpr(splitSearch(search).hush))) ||
+			viewChoices(view).some(({ hush }) => usesCategories(compileExpr(hush))) ||
 			view.sections?.some((section) => usesCategories(compileExpr(section.rule)))
 	);
 	return {

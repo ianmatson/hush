@@ -400,21 +400,21 @@ const asList = (x: unknown): string[] =>
 
 /** The longest query that a rule or a view can store. */
 const MAX_QUERY = 300;
+export const MAX_SEARCH_CHOICES = 10;
 
 const NO_CATEGORY_IN_RULES = 'Category rules cannot use category:.';
 const NO_ABOUT_IN_SECTIONS =
 	'Sections cannot use about:. Make a category whose rule uses about:, then use category:.';
 const NO_ABOUT_IN_SEARCHES =
 	"A view's search cannot use about:. Make a category whose rule uses about:, then use category:.";
-const NO_OR_IN_SEARCHES =
-	"A view's search cannot use OR or parentheses. Add a search for each choice.";
+const TOO_MANY_CHOICES = `This makes more than ${MAX_SEARCH_CHOICES} GitHub searches, one for each combination. Use fewer choices.`;
 const HUSH_VALUE = /[*?]/;
 
 /** Why a stored query cannot be saved, or null. */
 export function queryError(query: unknown, place: QueryPlace = 'rule'): string | null {
 	if (typeof query !== 'string') return 'must be a query (text), such as "repo:acme/*".';
 	if (query.length > MAX_QUERY) return `the query must be ${MAX_QUERY} characters or fewer.`;
-	if (place === 'search') return splitSearch(query).errors[0] ?? null;
+	if (place === 'search') return searchChoices(query).errors[0] ?? null;
 	const { expr, errors } = parseExpr(query);
 	if (errors.length) return errors[0];
 	if (place === 'rule' && leavesOf(expr).some((w) => w.category?.length))
@@ -423,59 +423,113 @@ export function queryError(query: unknown, place: QueryPlace = 'rule'): string |
 	return null;
 }
 
-export interface SplitSearch {
+export interface SearchChoice {
+	text: string;
 	github: string;
 	hush: string;
-	errors: string[];
 }
 
-const runsInHush = (w: QueryWord, value: string) =>
-	w.runs === 'hush' ||
-	(w.runs === 'both' &&
-		((!!w.bots && value.toLowerCase() === BOTS_VALUE) || HUSH_VALUE.test(value)));
+type Words = string[];
 
-const unknownIsValue = (raw: string) =>
-	splitValues(raw)
-		.map((x) => x.toLowerCase())
-		.find((x) => !(x in SEARCH_IS_VALUES));
+const GITHUB_READS_COMMAS = new Set(['label', 'in']);
+const WITHOUT_MINUS: Record<string, string> = {
+	'-is:open': 'is:closed',
+	'-is:closed': 'is:open',
+	'-is:pr': 'is:issue',
+	'-is:issue': 'is:pr',
+	'-type:pr': 'is:issue',
+	'-type:issue': 'is:pr',
+	'-is:locked': 'is:unlocked',
+	'-is:unlocked': 'is:locked',
+	'-is:public': 'is:private'
+};
 
-export function splitSearch(search: string): SplitSearch {
-	if (readsBoard(search)) return { github: search.trim(), hush: '', errors: [] };
-	const github: string[] = [];
-	const hush: string[] = [];
-	const errors: string[] = [];
-	for (const t of tokenize(search)) {
-		if (t.type !== 'term') {
-			errors.push(NO_OR_IN_SEARCHES);
+const opposite = (word: string) => (isNegated(word) ? word.slice(1) : `-${word}`);
+
+const combined = (parts: Words[][]) =>
+	parts.reduce<Words[]>(
+		(choices, part) =>
+			choices
+				.flatMap((words) => part.map((more) => [...words, ...more]))
+				.slice(0, MAX_SEARCH_CHOICES + 1),
+		[[]]
+	);
+
+function choicesIn(expr: Expr<Words>, negated = false): Words[] {
+	if (expr.kind === 'match') return negated ? expr.when.map((w) => [opposite(w)]) : [expr.when];
+	if (expr.kind === 'not') return choicesIn(expr.part, !negated);
+	const parts = expr.parts.map((part) => choicesIn(part, negated));
+	const eitherOfThem = (expr.kind === 'or') !== negated;
+	return eitherOfThem ? parts.flat() : combined(parts);
+}
+
+function checkedByHush(word: string): boolean {
+	const term = parseTerm(word);
+	const w = term && WORD.get(term.key.toLowerCase());
+	if (!w || w.runs === 'github') return false;
+	if (w.runs === 'hush' || (term.negated && w.key === 'no')) return true;
+	return splitValues(term.raw).some(
+		(value) => (w.bots && value.toLowerCase() === BOTS_VALUE) || HUSH_VALUE.test(value)
+	);
+}
+
+function oneValueEach(word: string): Words[] {
+	const term = parseTerm(word);
+	const values = term ? splitValues(term.raw) : [];
+	if (!term || values.length < 2 || checkedByHush(word)) return [[word]];
+	if (GITHUB_READS_COMMAS.has(term.key.toLowerCase())) return [[word]];
+	const words = values.map((x) => `${term.negated ? '-' : ''}${term.key}:${quote(x)}`);
+	return term.negated ? [words] : words.map((w) => [w]);
+}
+
+const sayToGithub = (word: string) =>
+	isNegated(word) && !parseTerm(word) ? `NOT ${word.slice(1)}` : word;
+
+function choiceOf(words: Words): SearchChoice {
+	const text = words.join(' ');
+	if (readsBoard(text)) return { text, github: text, hush: '' };
+	const forGithub = words.filter((word) => !checkedByHush(word));
+	return {
+		text,
+		github: forGithub.map(sayToGithub).join(' '),
+		hush: words.filter(checkedByHush).join(' ')
+	};
+}
+
+function searchWordError(word: string): string | null {
+	const term = parseTerm(word);
+	const key = term?.key.toLowerCase();
+	if (!term || !key || (key !== 'is' && !WORD.has(key))) return null;
+	const values = splitValues(term.raw);
+	if (!values.length) return `“${word}” needs a value.`;
+	if (key === 'about') return NO_ABOUT_IN_SEARCHES;
+	const unknown = values.find((x) => key === 'is' && !(x.toLowerCase() in SEARCH_IS_VALUES));
+	return unknown
+		? `Unknown “is:${unknown}”. Use ${Object.keys(SEARCH_IS_VALUES).join(', ')}.`
+		: null;
+}
+
+export const readSearch = (search: string) =>
+	readExpr<Words>(search, (words) => [{ kind: 'match', when: words }]);
+
+export function searchChoices(search: string): { choices: SearchChoice[]; errors: string[] } {
+	const { expr, errors } = readSearch(search);
+	const found: Words[] = [];
+	for (const words of expr ? choicesIn(expr) : []) {
+		if (readsBoard(words.join(' '))) {
+			found.push(words);
 			continue;
 		}
-		const term = parseTerm(t.text);
-		const unknownIs = term?.key.toLowerCase() === 'is' ? unknownIsValue(term.raw) : undefined;
-		if (unknownIs) {
-			errors.push(`Unknown “is:${unknownIs}”. Use ${Object.keys(SEARCH_IS_VALUES).join(', ')}.`);
-			continue;
-		}
-		const w = term ? WORD.get(term.key.toLowerCase()) : undefined;
-		if (!term || !w) {
-			github.push(t.text);
-			continue;
-		}
-		if (w.field === 'about') {
-			errors.push(NO_ABOUT_IN_SEARCHES);
-			continue;
-		}
-		const vals = splitValues(term.raw);
-		if (vals.some((x) => runsInHush(w, x))) {
-			hush.push(t.text);
-			continue;
-		}
-		if (w.runs === 'both' && vals.length > 1 && w.key !== 'label')
-			errors.push(`In a view's search, give ${w.key}: one value. Add a search for each value.`);
-		github.push(t.text);
+		errors.push(...words.flatMap((word) => searchWordError(word) ?? []));
+		for (const each of combined(words.map(oneValueEach)))
+			found.push(each.map((word) => WITHOUT_MINUS[word.toLowerCase()] ?? word));
 	}
-	const hushText = hush.join(' ');
-	if (hushText) errors.push(...parseExpr(hushText).errors);
-	return { github: github.join(' '), hush: hushText, errors: [...new Set(errors)] };
+	if (found.length > MAX_SEARCH_CHOICES) errors.push(TOO_MANY_CHOICES);
+	const choices = new Map(
+		found.slice(0, MAX_SEARCH_CHOICES).map((words) => [words.join(' '), choiceOf(words)])
+	);
+	for (const { hush } of choices.values()) errors.push(...parseExpr(hush).errors);
+	return { choices: [...choices.values()], errors: [...new Set(errors)] };
 }
 
 const TODAY = /@today(?:-(\d{1,4})([dw]))?/g;
@@ -558,11 +612,13 @@ export function dateMatches(spec: string, iso: string | null | undefined, now: n
 	}
 }
 
-export type QueryExpr =
-	| { kind: 'match'; when: RuleMatch }
-	| { kind: 'and'; parts: QueryExpr[] }
-	| { kind: 'or'; parts: QueryExpr[] }
-	| { kind: 'not'; part: QueryExpr };
+export type Expr<Leaf> =
+	| { kind: 'match'; when: Leaf }
+	| { kind: 'and'; parts: Expr<Leaf>[] }
+	| { kind: 'or'; parts: Expr<Leaf>[] }
+	| { kind: 'not'; part: Expr<Leaf> };
+
+export type QueryExpr = Expr<RuleMatch>;
 
 type Token =
 	| { type: 'open' }
@@ -571,8 +627,18 @@ type Token =
 	| { type: 'not' }
 	| { type: 'term'; text: string };
 
+const BETWEEN_WORDS = /[\s()]/;
+const AND_WORD = 'AND';
 const OR_WORD = 'OR';
+const NOT_WORD = 'NOT';
 const EVERYTHING: QueryExpr = { kind: 'match', when: {} };
+
+function tokensOfWord(text: string): Token[] {
+	if (text === AND_WORD) return [];
+	if (text === OR_WORD) return [{ type: 'or' }];
+	if (text === NOT_WORD) return [{ type: 'not' }];
+	return [{ type: 'term', text }];
+}
 
 function tokenize(query: string): Token[] {
 	const out: Token[] = [];
@@ -586,19 +652,98 @@ function tokenize(query: string): Token[] {
 		else {
 			let j = i;
 			let quoted = false;
-			while (j < query.length && (quoted || !/[\s()]/.test(query[j]))) {
+			while (j < query.length && (quoted || !BETWEEN_WORDS.test(query[j]))) {
 				if (query[j] === '"') quoted = !quoted;
 				j++;
 			}
-			const text = query.slice(i, j);
-			out.push(text === OR_WORD ? { type: 'or' } : { type: 'term', text });
+			out.push(...tokensOfWord(query.slice(i, j)));
 			i = j;
 		}
 	}
 	return out;
 }
 
+function joined<Leaf>(kind: 'and' | 'or', parts: (Expr<Leaf> | null)[]): Expr<Leaf> | null {
+	const given = parts.filter((part) => part !== null);
+	return given.length > 1 ? { kind, parts: given } : (given[0] ?? null);
+}
+
+function readExpr<Leaf>(
+	query: string,
+	readWords: (words: string[], errors: string[]) => Expr<Leaf>[]
+): { expr: Expr<Leaf> | null; errors: string[] } {
+	const tokens = tokenize(query);
+	const errors: string[] = [];
+	let pos = 0;
+	const group = () => {
+		pos++;
+		const inner = either();
+		if (tokens[pos]?.type === 'close') pos++;
+		else errors.push('A “(” has no matching “)”.');
+		return inner;
+	};
+	const all = () => {
+		const parts: (Expr<Leaf> | null)[] = [];
+		let words: string[] = [];
+		const flush = () => {
+			if (words.length) parts.push(...readWords(words, errors));
+			words = [];
+		};
+		while (pos < tokens.length && tokens[pos].type !== 'or' && tokens[pos].type !== 'close') {
+			const negated = tokens[pos].type === 'not';
+			if (negated) pos++;
+			const token = tokens[pos];
+			if (token?.type === 'open') {
+				flush();
+				const inner = group();
+				parts.push(negated && inner ? { kind: 'not', part: inner } : inner);
+			} else if (token?.type === 'term') {
+				words.push(negated ? opposite(token.text) : token.text);
+				pos++;
+			} else if (negated) errors.push('“NOT” needs a condition after it.');
+		}
+		flush();
+		return joined('and', parts);
+	};
+	const either = (): Expr<Leaf> | null => {
+		const parts = [all()];
+		while (tokens[pos]?.type === 'or') {
+			pos++;
+			parts.push(all());
+		}
+		if (parts.length > 1 && parts.includes(null))
+			errors.push('“OR” needs a condition on both sides.');
+		return joined('or', parts);
+	};
+	const expr = either();
+	if (pos < tokens.length) errors.push('A “)” has no matching “(”.');
+	return { expr, errors };
+}
+
+export const isNegated = (word: string) => /^-[^-]/.test(word);
 const keepsItsOwnMinus = (term: string) => term.includes(':') && !parseQuery(term).errors.length;
+
+function readRuleWords(words: string[], errors: string[]): QueryExpr[] {
+	const parts: QueryExpr[] = [];
+	let plain: string[] = [];
+	const leaf = (text: string): QueryExpr => {
+		const parsed = parseQuery(text);
+		errors.push(...parsed.errors);
+		return { kind: 'match', when: parsed.when };
+	};
+	const flush = () => {
+		if (plain.length) parts.push(leaf(plain.join(' ')));
+		plain = [];
+	};
+	for (const word of words) {
+		if (isNegated(word) && !keepsItsOwnMinus(word)) {
+			flush();
+			parts.push({ kind: 'not', part: leaf(word.slice(1)) });
+		} else plain.push(word);
+	}
+	flush();
+	return parts;
+}
 
 export interface ParsedExpr {
 	expr: QueryExpr;
@@ -606,60 +751,8 @@ export interface ParsedExpr {
 }
 
 export function parseExpr(query: string): ParsedExpr {
-	const tokens = tokenize(query);
-	const errors: string[] = [];
-	let pos = 0;
-	const leaf = (text: string): QueryExpr => {
-		const parsed = parseQuery(text);
-		errors.push(...parsed.errors);
-		return { kind: 'match', when: parsed.when };
-	};
-	const group = (): QueryExpr => {
-		const inner = parseOr();
-		if (tokens[pos]?.type === 'close') pos++;
-		else errors.push('A “(” has no matching “)”.');
-		return inner;
-	};
-	const parseAnd = (): QueryExpr => {
-		const parts: QueryExpr[] = [];
-		let plain: string[] = [];
-		const flush = () => {
-			if (plain.length) parts.push(leaf(plain.join(' ')));
-			plain = [];
-		};
-		while (pos < tokens.length) {
-			const t = tokens[pos];
-			if (t.type === 'or' || t.type === 'close') break;
-			pos++;
-			if (t.type === 'open') {
-				flush();
-				parts.push(group());
-			} else if (t.type === 'not') {
-				flush();
-				pos++;
-				parts.push({ kind: 'not', part: group() });
-			} else if (t.text.startsWith('-') && t.text.length > 1 && !keepsItsOwnMinus(t.text)) {
-				flush();
-				parts.push({ kind: 'not', part: leaf(t.text.slice(1)) });
-			} else plain.push(t.text);
-		}
-		flush();
-		if (!parts.length) return EVERYTHING;
-		return parts.length === 1 ? parts[0] : { kind: 'and', parts };
-	};
-	const parseOr = (): QueryExpr => {
-		const parts = [parseAnd()];
-		while (tokens[pos]?.type === 'or') {
-			pos++;
-			parts.push(parseAnd());
-		}
-		if (parts.length > 1 && parts.some((p) => p === EVERYTHING))
-			errors.push('“OR” needs a condition on both sides.');
-		return parts.length === 1 ? parts[0] : { kind: 'or', parts };
-	};
-	const expr = parseOr();
-	if (pos < tokens.length) errors.push('A “)” has no matching “(”.');
-	return { expr, errors: [...new Set(errors)] };
+	const { expr, errors } = readExpr(query, readRuleWords);
+	return { expr: expr ?? EVERYTHING, errors: [...new Set(errors)] };
 }
 
 const compiledExprs = new Map<string, QueryExpr>();
@@ -760,12 +853,14 @@ export function suggest(
 	caret: number,
 	place: QueryPlace = 'rule'
 ): { from: number; to: number; items: Suggestion[] } {
-	let start = caret;
-	while (start > 0 && !/\s/.test(query[start - 1])) start--;
-	let end = caret;
-	while (end < query.length && !/\s/.test(query[end])) end++;
-	const token = query.slice(start, caret);
 	const none = { from: caret, to: caret, items: [] as Suggestion[] };
+	const insideQuotes = query.slice(0, caret).split('"').length % 2 === 0;
+	if (insideQuotes) return none;
+	let start = caret;
+	while (start > 0 && !BETWEEN_WORDS.test(query[start - 1])) start--;
+	let end = caret;
+	while (end < query.length && !BETWEEN_WORDS.test(query[end])) end++;
+	const token = query.slice(start, caret);
 	const colon = token.indexOf(':');
 	if (colon < 0) {
 		const neg = token.startsWith('-') ? 1 : 0;

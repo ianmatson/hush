@@ -1,6 +1,7 @@
 import {
 	BOTS_VALUE,
 	formatQuery,
+	isNegated,
 	isValuesFor,
 	ME,
 	parseExpr,
@@ -11,12 +12,13 @@ import {
 	parseTerm,
 	queryParts,
 	quote,
-	splitSearch,
+	readSearch,
+	searchChoices,
 	splitValues,
 	WORDS,
 	wordWorksIn,
 	type Comparison,
-	type QueryExpr,
+	type Expr,
 	type QueryPlace,
 	type QueryWord,
 	type WordRuns
@@ -270,37 +272,54 @@ export function writeConditions({ mode, items }: Conditions, place: QueryPlace =
 	return joinClauses(clauses, mode, place);
 }
 
-function conditionsOfText(text: string, negate: boolean): Condition[] {
+function conditionsOfText(text: string, negate: boolean): Condition[] | null {
 	const out: Condition[] = [];
 	const words: string[] = [];
 	for (const part of queryParts(text)) {
 		const term = parseTerm(part);
-		if (!term?.raw) {
-			words.push(part.replace(/"/g, ''));
+		if (term?.raw) {
+			const word = term.key.toLowerCase();
+			if (!fieldOfWord(word)) return null;
+			out.push({ word, negate: term.negated !== negate, values: splitValues(term.raw) });
 			continue;
 		}
-		out.push({
-			word: term.key.toLowerCase(),
-			negate: term.negated !== negate,
-			values: splitValues(term.raw)
-		});
+		const isPhrase = /\s/.test(part);
+		if (isPhrase) return null;
+		const word = part.replace(/"/g, '');
+		if (isNegated(word)) out.push({ word: TEXT_WORD, negate: !negate, values: [word.slice(1)] });
+		else words.push(word);
 	}
 	if (words.length) out.push({ word: TEXT_WORD, negate, values: [words.join(' ')] });
 	return out;
 }
 
-const negationKeepsItsMeaning = (c: Condition) => c.word !== TEXT_WORD || textWords(c).length === 1;
-
-function leafConditions(expr: QueryExpr): Condition[] | null {
-	if (expr.kind === 'match') return conditionsOfText(formatQuery(expr.when), false);
-	if (expr.kind === 'not' && expr.part.kind === 'match') {
-		const inner = conditionsOfText(formatQuery(expr.part.when), true);
-		return inner.length === 1 && negationKeepsItsMeaning(inner[0]) ? inner : null;
-	}
-	return null;
+function textTree<Leaf>(expr: Expr<Leaf>, write: (leaf: Leaf) => string): Expr<string> {
+	if (expr.kind === 'match') return { kind: 'match', when: write(expr.when) };
+	if (expr.kind === 'not') return { kind: 'not', part: textTree(expr.part, write) };
+	return { kind: expr.kind, parts: expr.parts.map((part) => textTree(part, write)) };
 }
 
-function groupOf(expr: QueryExpr): ConditionGroup | null {
+function readTree(query: string, place: QueryPlace): Expr<string> | null {
+	if (place === 'search') {
+		const { expr } = readSearch(query);
+		if (!expr || searchChoices(query).errors.length) return null;
+		return textTree(expr, (words) => words.join(' '));
+	}
+	const { expr, errors } = parseExpr(query);
+	return errors.length ? null : textTree(expr, formatQuery);
+}
+
+const negationKeepsItsMeaning = (c: Condition) => c.word !== TEXT_WORD || textWords(c).length === 1;
+
+function leafConditions(expr: Expr<string>): Condition[] | null {
+	const negated = expr.kind === 'not';
+	const leaf = negated ? expr.part : expr;
+	const conditions = leaf.kind === 'match' ? conditionsOfText(leaf.when, negated) : null;
+	if (!conditions || !negated) return conditions;
+	return conditions.length === 1 && negationKeepsItsMeaning(conditions[0]) ? conditions : null;
+}
+
+function groupOf(expr: Expr<string>): ConditionGroup | null {
 	if (expr.kind !== 'and' && expr.kind !== 'or') return null;
 	const mode = expr.kind === 'and' ? 'all' : 'any';
 	const conditions: Condition[] = [];
@@ -312,19 +331,10 @@ function groupOf(expr: QueryExpr): ConditionGroup | null {
 	return { mode, conditions };
 }
 
-function readSearch(search: string): Conditions | null {
-	if (splitSearch(search).errors.length) return null;
-	const conditions = conditionsOfText(search, false);
-	const shown = (c: Condition) =>
-		fieldOfWord(c.word) && (c.word !== TEXT_WORD || !/"[^"]*\s[^"]*"/.test(search));
-	return conditions.every(shown) ? { mode: 'all', items: conditions } : null;
-}
-
 export function readConditions(query: string, place: QueryPlace = 'rule'): Conditions | null {
 	if (!query.trim()) return NO_CONDITIONS;
-	if (place === 'search') return readSearch(query);
-	const { expr, errors } = parseExpr(query);
-	if (errors.length) return null;
+	const expr = readTree(query, place);
+	if (!expr) return null;
 	const mode: MatchMode = expr.kind === 'or' ? 'any' : 'all';
 	const parts = expr.kind === 'and' || expr.kind === 'or' ? expr.parts : [expr];
 	const items: Conditions['items'] = [];

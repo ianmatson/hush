@@ -1,6 +1,6 @@
 import { GH_ACTIONS, MERGE_LABEL } from '$lib/shared/actions';
 import { KEEP_CLOSED_HOURS } from '$lib/shared/closed-items';
-import { MAX_QUERIES, MAX_TEAMS_PER_SECTION } from '$lib/shared/dashboard';
+import { MAX_SEARCH_TEAMS } from '$lib/shared/dashboard';
 import {
 	DEFAULT_VIEWS,
 	MAX_SEARCH_CHARS,
@@ -27,6 +27,7 @@ import { DEFAULT_MENUS, MAX_MENU_ITEMS, MENU_ITEMS, SEP, type MenuKind } from '$
 import {
 	IS_VALUES,
 	MAX_CONDITION_CHARS,
+	MAX_SEARCH_CHOICES,
 	WORDS,
 	wordWorksIn,
 	type QueryWord
@@ -296,7 +297,7 @@ ${table(
 	},
 	'dash.excludedTeams': {
 		type: 'array of strings',
-		body: `Teams that \`@team\` searches skip, as \`"org/team"\` slugs. Hush finds your teams on GitHub (again every ${TEAMS_EVERY_MS / HOUR_MS} hours); turn off big ones, such as “everyone”, to cut noise. A search runs for the first ${MAX_TEAMS_PER_SECTION} teams at most, and all views together run up to ${MAX_QUERIES} searches for each type.
+		body: `Teams that \`@team\` searches skip, as \`"org/team"\` slugs. Hush finds your teams on GitHub (again every ${TEAMS_EVERY_MS / HOUR_MS} hours); turn off big ones, such as “everyone”, to cut noise. A search runs for the first ${MAX_SEARCH_TEAMS} teams at most.
 
 \`\`\`json settings
 { "dash": { "excludedTeams": ["acme/everyone", "acme/contractors"] } }
@@ -308,11 +309,11 @@ ${table(
 	},
 	'dash.hideOthersDrafts': {
 		type: 'boolean',
-		body: `Leave out draft PRs that someone else opened. Your own drafts always show (in Other).`
+		body: `Leave out draft PRs that someone else opened. Your own drafts always show (in Other). A search that asks for drafts, such as \`is:draft repo:acme/web\`, shows them all.`
 	},
 	'dash.hideBots': {
 		type: 'boolean',
-		body: `Leave out PRs and issues that bots opened, unless your review is requested from you by name.`
+		body: `Leave out PRs and issues that bots opened, unless your review is requested from you by name. A search that names an author, such as \`author:app/dependabot\` or \`author:bots\`, shows what the search finds.`
 	},
 	'menus.dash': {
 		type: 'array of menu item ids',
@@ -575,7 +576,7 @@ function limitsReference(): string {
 			['Alert history (the bell)', dur(ALERT_HISTORY_MS)],
 			['Views', String(MAX_VIEWS)],
 			['Searches in a view', String(MAX_VIEW_SEARCHES)],
-			['GitHub searches for pull requests, and for issues', String(MAX_QUERIES)],
+			['Choices in all the searches of a view', String(MAX_SEARCH_CHOICES)],
 			['Items per menu', String(MAX_MENU_ITEMS)],
 			['Keys per command', String(MAX_KEYS_PER_COMMAND)],
 			['Push devices', String(MAX_PUSH_DEVICES)],
@@ -630,6 +631,7 @@ export const VALUES: Record<string, string> = {
 	'max-views': String(MAX_VIEWS),
 	'max-view-searches': String(MAX_VIEW_SEARCHES),
 	'max-search-chars': String(MAX_SEARCH_CHARS),
+	'max-search-choices': String(MAX_SEARCH_CHOICES),
 	'max-view-sections': String(MAX_VIEW_SECTIONS),
 	'max-category-groups': String(MAX_CATEGORY_GROUPS),
 	'max-categories': String(MAX_CATEGORIES),

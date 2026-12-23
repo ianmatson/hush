@@ -168,7 +168,7 @@ export function createEvaluator(ctx: EvaluationContext) {
 		if (facts.kind !== clause.kind) return false;
 		if (clause.openOnly && facts.state !== 'open') return false;
 		if (!passesTeams(clause, facts, ctx.me)) return false;
-		if (!clause.onBoard && !keepItem(derived.facts, ctx.me, ctx.dash)) return false;
+		if (!keepItem(derived.facts, ctx.me, clause.hidden)) return false;
 		return queryTri(
 			clause.local,
 			derived.ruleFacts,

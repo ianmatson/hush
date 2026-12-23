@@ -32,13 +32,13 @@
 		{/if}
 		<SwitchRow
 			label="Hide what bots open"
-			description="Except when it asks for your review, or is assigned to you."
+			description="Except when it asks for your review, is assigned to you, or a search names its author."
 			checked={dash.hideBots}
 			onsave={(hideBots) => saveSettings({ dash: { hideBots } })}
 		/>
 		<SwitchRow
 			label="Hide drafts of others"
-			description="Your own drafts always show."
+			description="Except when a search asks for drafts. Your own always show."
 			checked={dash.hideOthersDrafts}
 			onsave={(hideOthersDrafts) => saveSettings({ dash: { hideOthersDrafts } })}
 		/>

@@ -54,6 +54,21 @@ describe('membership', () => {
 		expect(board.has(bot.id)).toBe(true);
 	});
 
+	it('shows the bot PRs and the drafts that a search asks for by name', () => {
+		const bot = facts(3, { author: 'dependabot', authorIsBot: true });
+		const draft = facts(4, { draft: true });
+		const w = world({
+			views: [
+				view('bots', ['is:pr repo:PostHog/posthog author:dependabot*']),
+				view('drafts', ['is:pr repo:PostHog/posthog is:draft'])
+			],
+			items: [item(bot), item(draft)],
+			results: { 0: [bot.id, draft.id], 1: [draft.id] }
+		});
+		const members = w.compiled.views.map((v) => [...w.evaluator.membership(v).members]);
+		expect(members).toEqual([[bot.id], [draft.id]]);
+	});
+
 	it('drops a closed item from an open-only search at once, before the search runs again', () => {
 		const closed = facts(4, { state: 'merged', closedAt: new Date(NOW - MINUTE_MS).toISOString() });
 		const w = world({

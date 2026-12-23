@@ -14,7 +14,7 @@ If the org uses SAML single sign-on, and its items do not show in your views, si
 Hush shows only the pull requests and issues that the searches of your views find. An item that only sent you a GitHub notification does not show in Hush.
 
 - Check that one of your [views](/docs/views) finds the PR or issue. If none finds it, change a view's searches, or add a view that finds it, in **Settings → Views**.
-- Views hide some items by default: drafts that others opened, and PRs and issues that bots or GitHub Apps opened. Show them in **Settings → Views → All views**. See [`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts) and [`dash.hideBots`](/docs/settings#dash-hidebots).
+- Views hide some items by default: drafts that others opened, and PRs and issues that bots or GitHub Apps opened. Show them in **Settings → Views → All views**, or ask for them in a search (`is:draft`, `author:bots`). See [`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts) and [`dash.hideBots`](/docs/settings#dash-hidebots).
 - Hush does not show releases, CI and workflow runs, discussions, commits, security alerts, or invitations. Read them on GitHub.
 - A new item can take a minute to show, and GitHub's own search can be a little late. When you come back after a pause, Hush checks at once. Press {{key:list.refresh}} to search now.
 - Snoozed and muted items do not show: press {{key:dash.showSnoozed}} to list them.

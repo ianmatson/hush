@@ -44,6 +44,21 @@ describe('source windows', () => {
 		});
 	});
 
+	it('keeps the results when GitHub hid some of them, with what GitHub said', () => {
+		const read = applySourceRead(
+			newSource(spec),
+			{ outcome: 'ok', window: sighting(['A']), error: 'Protected by SAML' },
+			NOW
+		);
+		expect(sourceHealth(read, spec.id, NOW)).toMatchObject({
+			stale: false,
+			unknown: false,
+			error: 'Protected by SAML'
+		});
+		const next = applySourceRead(read, { outcome: 'ok', window: sighting(['A']) }, NOW);
+		expect(sourceHealth(next, spec.id, NOW).error).toBeNull();
+	});
+
 	it('drops the window at once when the source is gone', () => {
 		const good = applySourceRead(newSource(spec), { outcome: 'ok', window: sighting(['A']) }, NOW);
 		expect(

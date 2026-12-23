@@ -2,27 +2,22 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { searchCountQuery } from '$lib/queries';
 	import { searchIsUnscoped, SOURCE_RESULTS_MAX, type SourceCount } from '$lib/shared/item-views';
-	import { splitSearch } from '$lib/shared/query';
+	import type { SearchChoice } from '$lib/shared/query';
 	import { counted, listed } from '$lib/shared/text';
 
-	let { query, href }: { query: string; href: string } = $props();
+	let { choice, named, href }: { choice: SearchChoice; named: boolean; href: string } = $props();
 
 	const TYPING_PAUSE_MS = 600;
 
-	let settled = $state({ query: '' });
+	let settled = $state('');
 	$effect(() => {
-		const next = { query: query.trim() };
+		const next = choice.text;
 		const timer = setTimeout(() => (settled = next), TYPING_PAUSE_MS);
 		return () => clearTimeout(timer);
 	});
 
-	const parts = $derived(splitSearch(query));
-	const countable = $derived(!!query.trim() && !parts.errors.length);
-	const isSettled = $derived(settled.query === query.trim());
-	const count = createQuery(() => ({
-		...searchCountQuery(settled.query),
-		enabled: countable && isSettled
-	}));
+	const isSettled = $derived(settled === choice.text);
+	const count = createQuery(() => ({ ...searchCountQuery(settled), enabled: isSettled }));
 
 	const found = ({ pr, issue }: SourceCount) =>
 		listed(
@@ -36,26 +31,25 @@
 		Math.max(pr ?? 0, issue ?? 0) > SOURCE_RESULTS_MAX;
 </script>
 
-{#if countable}
-	<p class="text-xs text-pretty text-muted-foreground" role="status">
-		{#if !isSettled || count.isPending}
-			Counting what GitHub finds…
-		{:else}
-			GitHub {count.data ? 'finds' : 'could not count this.'}
-			<a class="text-link" {href} target="_blank" rel="noreferrer"
-				>{count.data ? found(count.data) : 'Try it there'}</a
-			>.
-			{#if count.data && tooMany(count.data)}
-				Hush keeps the {SOURCE_RESULTS_MAX} that changed last.
-			{/if}
-			{#if parts.hush}
-				Of these, it keeps what matches <code>{parts.hush}</code>.
-			{/if}
+<p class="text-xs text-pretty text-muted-foreground" role="status">
+	{#if named}<code class="wrap-anywhere text-foreground">{choice.text}</code>:{/if}
+	{#if !isSettled || count.isPending}
+		Counting what GitHub finds…
+	{:else}
+		GitHub {count.data ? 'finds' : 'could not count this.'}
+		<a class="text-link" {href} target="_blank" rel="noreferrer"
+			>{count.data ? found(count.data) : 'Try it there'}</a
+		>.
+		{#if count.data && tooMany(count.data)}
+			Hush keeps the {SOURCE_RESULTS_MAX} that changed last.
 		{/if}
-		{#if searchIsUnscoped(query)}
-			<span class="text-signal-warn"
-				>This searches all of GitHub: add a person, a team, a repository, or an owner.</span
-			>
+		{#if choice.hush}
+			Of these, it keeps what matches <code>{choice.hush}</code>.
 		{/if}
-	</p>
-{/if}
+	{/if}
+	{#if searchIsUnscoped(choice)}
+		<span class="text-signal-warn"
+			>This searches all of GitHub: add a person, a team, a repository, or an owner.</span
+		>
+	{/if}
+</p>

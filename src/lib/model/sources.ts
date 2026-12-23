@@ -15,7 +15,7 @@ export interface SourceSighting {
 }
 
 export type SourceRead =
-	| { outcome: 'ok'; window: SourceSighting }
+	| { outcome: 'ok'; window: SourceSighting; error?: string }
 	| { outcome: 'failed'; error: string }
 	| { outcome: 'gone'; error: string };
 
@@ -44,7 +44,12 @@ export const newSource = (spec: SourceSpec): Source => ({
 
 export function applySourceRead(source: Source, read: SourceRead, now: number): Source {
 	if (read.outcome === 'ok')
-		return { ...source, window: membersOf(read.window), failedSince: null, error: null };
+		return {
+			...source,
+			window: membersOf(read.window),
+			failedSince: null,
+			error: read.error ?? null
+		};
 	if (read.outcome === 'gone')
 		return { ...source, window: null, failedSince: null, error: read.error };
 	return { ...source, failedSince: source.failedSince ?? now, error: read.error };

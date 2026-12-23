@@ -14,7 +14,7 @@ import {
 	rateLimitRetryAt,
 	refusal,
 	restWriteFailure,
-	searchShort,
+	readSearches,
 	SUBJECT_FIELDS,
 	toSubject
 } from '../github';
@@ -82,75 +82,124 @@ describe('gh', () => {
 	});
 });
 
-describe('searchShort', () => {
+describe('readSearches', () => {
+	const search = (id: string) => ({
+		id,
+		adapter: 'search' as const,
+		kind: 'pr' as const,
+		query: `is:pr ${id}`
+	});
+	const node = {
+		__typename: 'PullRequest',
+		id: 'PR_1',
+		updatedAt: '2026-09-02T00:00:00Z',
+		mergeable: 'MERGEABLE',
+		reviewDecision: 'APPROVED',
+		statusCheckRollup: { state: 'SUCCESS' }
+	};
+	const fingerprint = {
+		id: 'PR_1',
+		updatedAt: '2026-09-02T00:00:00Z',
+		ci: 'SUCCESS',
+		reviewDecision: 'APPROVED',
+		mergeable: 'MERGEABLE'
+	};
+	const answers = (answer: (request: { query: string }) => Response | Promise<Response>) => {
+		const fetch = vi.fn(async (_url: string, init?: RequestInit) => answer(body(init)));
+		vi.stubGlobal('fetch', fetch);
+		return fetch;
+	};
+	const searchesIn = (query: string) => (query.match(/search\(/g) ?? []).length;
+
 	it('asks for a fingerprint of each item, and not for its details', async () => {
 		const sent: string[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_url: string, init?: RequestInit) => {
-				sent.push(body(init).query);
-				const node = {
-					__typename: 'PullRequest',
-					id: 'PR_1',
-					updatedAt: '2026-09-02T00:00:00Z',
-					mergeable: 'MERGEABLE',
-					reviewDecision: 'APPROVED',
-					statusCheckRollup: { state: 'SUCCESS' }
-				};
-				return new Response(
-					JSON.stringify({ data: { s0: { nodes: [node] }, s1: { nodes: [node] } } })
-				);
-			})
-		);
-		const q = [
-			{ section: 'mine', q: 'is:pr author:@me' },
-			{ section: 'reviewed', q: 'is:pr reviewed-by:@me' }
-		];
-		const r = await searchShort('t', q);
+		answers(({ query }) => {
+			sent.push(query);
+			return Response.json({ data: { s0: { nodes: [node] }, s1: { nodes: [] } } });
+		});
+		const reads = await readSearches('t', [search('mine'), search('reviewed')]);
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).not.toMatch(/reviewThreads|comments/);
-		const fingerprint = {
-			id: 'PR_1',
-			updatedAt: '2026-09-02T00:00:00Z',
-			ci: 'SUCCESS',
-			reviewDecision: 'APPROVED',
-			mergeable: 'MERGEABLE'
-		};
-		expect(r.hits).toEqual(q.map((query) => ({ query, ...fingerprint })));
+		expect(reads.get('mine')).toEqual({
+			outcome: 'ok',
+			window: { candidates: [fingerprint], truncated: false }
+		});
+		expect(reads.get('reviewed')).toMatchObject({ outcome: 'ok', window: { candidates: [] } });
+	});
+
+	it('sends 3 searches in a request, and marks a full page as truncated', async () => {
+		const page = Array.from({ length: 100 }, (_, k) => ({ ...node, id: `PR_${k}` }));
+		const fetch = answers(({ query }) =>
+			Response.json({
+				data: Object.fromEntries(
+					Array.from({ length: searchesIn(query) }, (_, k) => [`s${k}`, { nodes: page }])
+				)
+			})
+		);
+		const reads = await readSearches('t', ['a', 'b', 'c', 'd'].map(search));
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect([...reads.keys()].sort()).toEqual(['a', 'b', 'c', 'd']);
+		expect(reads.get('d')).toMatchObject({ window: { truncated: true } });
+	});
+
+	it('gives a search that failed its own error, and keeps the others', async () => {
+		answers(() =>
+			Response.json({
+				data: { s0: { nodes: [node] }, s1: null },
+				errors: [{ message: 'Search timed out', path: ['s1'] }]
+			})
+		);
+		const reads = await readSearches('t', [search('a'), search('b')]);
+		expect(reads.get('a')).toMatchObject({ outcome: 'ok' });
+		expect(reads.get('b')).toEqual({ outcome: 'failed', error: 'Search timed out' });
+	});
+
+	it('leaves out an item of an organization that blocks Hush, says so, and keeps the rest', async () => {
+		const message = 'Resource protected by organization SAML enforcement.';
+		answers(() =>
+			Response.json({
+				data: { s0: { nodes: [null, node] } },
+				errors: [
+					{
+						type: 'FORBIDDEN',
+						message,
+						path: ['s0', 'nodes', 0]
+					}
+				]
+			})
+		);
+		const reads = await readSearches('t', [search('a')]);
+		expect(reads.get('a')).toMatchObject({
+			outcome: 'ok',
+			window: { candidates: [fingerprint] },
+			error: message
+		});
 	});
 
 	it('asks again in halves when GitHub takes too long', async () => {
 		const sizes: number[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_url: string, init?: RequestInit) => {
-				const n = (body(init).query.match(/search\(/g) ?? []).length;
-				sizes.push(n);
-				if (n > 1) return new Response('', { status: 502 });
-				return new Response(JSON.stringify({ data: { s0: { nodes: [] } } }));
-			})
-		);
-		const q = Array.from({ length: 6 }, (_, i) => ({ section: 'mine', q: `is:pr q${i}` }));
-		const r = await searchShort('t', q);
-		expect(r.errors).toEqual([]);
+		answers(({ query }) => {
+			sizes.push(searchesIn(query));
+			return searchesIn(query) > 1
+				? new Response('', { status: 502 })
+				: Response.json({ data: { s0: { nodes: [] } } });
+		});
+		const reads = await readSearches('t', ['a', 'b', 'c', 'd', 'e', 'f'].map(search));
+		expect([...reads.values()].every((read) => read.outcome === 'ok')).toBe(true);
 		expect(sizes.filter((n) => n === 1)).toHaveLength(6);
 	});
 
 	it('says so when even one search takes too long, or gets no answer', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => new Response('', { status: 504 }))
-		);
-		expect((await searchShort('t', [{ section: 'm', q: 'x' }])).errors[0]).toMatch(/too long/);
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => {
-				throw new DOMException('The operation timed out.', 'TimeoutError');
-			})
-		);
-		expect((await searchShort('t', [{ section: 'm', q: 'x' }])).errors[0]).toMatch(
-			/did not answer/
-		);
+		const errorOf = async () => {
+			const read = (await readSearches('t', [search('a')])).get('a');
+			return read?.outcome === 'failed' ? read.error : null;
+		};
+		answers(() => new Response('', { status: 504 }));
+		expect(await errorOf()).toMatch(/too long/);
+		answers(() => {
+			throw new DOMException('The operation timed out.', 'TimeoutError');
+		});
+		expect(await errorOf()).toMatch(/did not answer/);
 	});
 });
 

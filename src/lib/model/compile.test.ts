@@ -44,15 +44,67 @@ describe('compileViews', () => {
 	});
 
 	it('marks board searches and open-only searches on their clauses', () => {
-		const { views } = compileViews(
+		const { views, sources } = compileViews(
 			[
 				view('board', ['project:PostHog/7 status:Doing']),
 				view('open', ['is:pr is:open author:@me'])
 			],
 			compileContext()
 		);
-		expect(views[0].clauses.every((c) => c.onBoard)).toBe(true);
-		expect(views[1].clauses[0]).toMatchObject({ onBoard: false, openOnly: true, kind: 'pr' });
+		expect(sources.map((source) => source.adapter)).toEqual(['board', 'board', 'search']);
+		expect(sources.map((source) => source.query)).toEqual([
+			'is:pr project:PostHog/7 status:Doing',
+			'is:issue project:PostHog/7 status:Doing',
+			'is:pr is:open author:@me archived:false'
+		]);
+		expect(views[1].clauses[0]).toMatchObject({ openOnly: true, kind: 'pr' });
+	});
+
+	it('leaves archived repositories out, unless the search names them', () => {
+		const queriesOf = (search: string) =>
+			compileViews([view('a', [search])], compileContext()).sources.map((s) => s.query);
+		expect(queriesOf('is:pr repo:o/r')).toEqual(['is:pr repo:o/r archived:false']);
+		expect(queriesOf('is:pr repo:o/r archived:true')).toEqual(['is:pr repo:o/r archived:true']);
+	});
+
+	it('hides bots and drafts of others by default, unless the search names them', () => {
+		const hiddenIn = (search: string, dash = compileContext().dash) =>
+			compileViews([view('a', [search])], compileContext({ dash })).views[0].clauses[0].hidden;
+		const both = { hideBots: true, hideOthersDrafts: true };
+		expect(hiddenIn('is:pr repo:o/r')).toEqual(both);
+		expect(hiddenIn('is:pr repo:o/r -author:alice')).toEqual(both);
+		expect(hiddenIn('is:pr repo:o/r author:bots').hideBots).toBe(false);
+		expect(hiddenIn('is:pr repo:o/r author:app/dependabot').hideBots).toBe(false);
+		expect(hiddenIn('is:pr repo:o/r is:draft').hideOthersDrafts).toBe(false);
+		expect(hiddenIn('is:pr repo:o/r draft:true').hideOthersDrafts).toBe(false);
+		expect(hiddenIn('project:PostHog/7 status:Doing')).toEqual({
+			hideBots: false,
+			hideOthersDrafts: false
+		});
+		expect(
+			hiddenIn('is:pr repo:o/r', { ...compileContext().dash, ...both, hideBots: false })
+		).toEqual({ hideBots: false, hideOthersDrafts: true });
+	});
+
+	it('runs each side of an OR as its own source, with its own filter', () => {
+		const { views, sources } = compileViews(
+			[view('a', ['repo:o/r (is:pr size:<50 updated:>@today-7d OR is:issue label:bug)'])],
+			compileContext()
+		);
+		expect(sources.map(({ kind, query }) => [kind, query])).toEqual([
+			['pr', 'repo:o/r is:pr updated:>2026-10-15 archived:false'],
+			['issue', 'repo:o/r is:issue label:bug archived:false']
+		]);
+		expect(views[0].clauses.map((clause) => clause.local)).toEqual(['size:<50', '']);
+	});
+
+	it('keeps the source and the binding of a choice when another one joins it', () => {
+		const clausesOf = (search: string) =>
+			compileViews([view('a', [search])], compileContext()).views[0].clauses;
+		const [alone] = clausesOf('is:pr repo:o/one');
+		const [first, second] = clausesOf('is:pr (repo:o/one OR repo:o/two)');
+		expect(first).toEqual(alone);
+		expect(second.binding).not.toBe(alone.binding);
 	});
 
 	it('changes the scope when what decides membership changes, and not for display settings', () => {

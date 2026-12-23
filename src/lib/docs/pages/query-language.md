@@ -29,10 +29,9 @@ repo:acme/web is:pr -author:bots size:<50
 
 Here GitHub finds the pull requests in `acme/web`. Hush keeps the ones that people opened, with fewer than 50 changed lines.
 
-- Hush checks the Hush words only on the 100 newest results of each search. Put the GitHub words that narrow the search the most first: a person, a team, a repository, or an organization.
-- All the words of a search must match. For “this or that”, give the view more than one search.
-- A search cannot use `OR`, parentheses, or `about:`. For `about:`, make a category whose rule uses it, then use `category:` in the search.
-- A GitHub and Hush word takes one value in a search: `author:alice`, not `author:alice,bob`. `label:` is the exception: GitHub reads `label:bug,crash` as either label.
+- Hush checks the Hush words only on the 100 newest results of each search. Give each search a GitHub word that narrows it: a person, a team, a repository, or an organization.
+- A search can give GitHub a **choice**: each side of an `OR`, and each value of `author:alice,bob`. Hush sends one GitHub search for each choice, and puts the results together. `label:bug,crash` is one choice, because GitHub reads it as either label. All the searches of a view can have {{value:max-search-choices}} choices together.
+- A search cannot use `about:`. Make a category whose rule uses it, then use `category:` in the search.
 - Other words go to GitHub as you wrote them, so every [GitHub search word](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) works.
 - A search that reads a [project board](/docs/views#project-boards) goes to the board as you wrote it. It uses the board's filter words.
 
@@ -44,14 +43,12 @@ Hush checks the whole rule on what it knows about each pull request or issue:
 repo:acme/* type:pr -author:bots (label:bug OR label:crash)
 ```
 
-- `OR` (in capitals) matches when either side matches.
-- Parentheses group conditions.
-- `word:a,b` (or the same word twice) matches **any** of the values: `repo:acme/web,acme/api`.
 - A rule cannot use GitHub only words, or `category:`: a rule cannot depend on another category.
+- The same word twice matches either value: `label:bug label:crash` is `label:bug,crash`. In a view's search, GitHub reads it as both labels.
 
 ## In a custom section
 
-A section's rule works like a category rule, with `OR` and parentheses. It can also use `category:`, but not `about:` or the GitHub only words:
+A section's rule works like a category rule. It can also use `category:`, but not `about:` or the GitHub only words:
 
 ```query
 status:failure OR (review:changes_requested -author:@me)
@@ -60,7 +57,9 @@ status:failure OR (review:changes_requested -author:@me)
 ## Syntax
 
 - `word:value` is a condition. All conditions must match.
-- `-` in front of a condition means “not”: `-label:wontfix`. In a rule, also in front of a group: `-(label:a OR label:b)`.
+- `OR` (in capitals) matches when either side matches. Parentheses group conditions: `type:pr (label:bug OR status:failure)`.
+- `word:a,b` matches **any** of the values: `repo:acme/web,acme/api`.
+- `-` in front of a condition means “not”: `-label:wontfix`. It also works in front of a group: `-(label:a OR label:b)`. `NOT` (in capitals) means the same.
 - `@me` means you, wherever a login goes: `author:@me`, `assignee:@me`, `review-requested:@me`.
 - `*` matches anything, and `?` one character: `repo:acme/*`, `author:dependabot*`. Only Hush reads wildcards.
 - Quote a value that has spaces or commas: `label:"good first issue"`.
@@ -134,12 +133,14 @@ It needs [smart decisions](/docs/settings#smartdecisions) on. Jev, a decision mo
 
 Searches for views:
 
-| Search                                             | Finds                                                  |
-| -------------------------------------------------- | ------------------------------------------------------ |
-| `is:open review-requested:@me size:<50`            | Small pull requests that wait for your review.         |
-| `is:open involves:@me category:effort/low`         | Open items that involve you, with Low effort.          |
-| `repo:acme/web is:pr -author:bots status:failure`  | Pull requests by people in acme/web whose CI failed.   |
-| `org:acme is:issue no:assignee created:>@today-7d` | New issues in the acme org that nobody is assigned to. |
+| Search                                             | Finds                                                   |
+| -------------------------------------------------- | ------------------------------------------------------- |
+| `is:open review-requested:@me size:<50`            | Small pull requests that wait for your review.          |
+| `is:open involves:@me category:effort/low`         | Open items that involve you, with Low effort.           |
+| `repo:acme/web is:pr -author:bots status:failure`  | Pull requests by people in acme/web whose CI failed.    |
+| `org:acme is:issue no:assignee created:>@today-7d` | New issues in the acme org that nobody is assigned to.  |
+| `is:open (assignee:@me OR review-requested:@me)`   | Open items that you are assigned to or asked to review. |
+| `repo:acme/web is:pr author:alice,bob`             | Pull requests that Alice or Bob opened in acme/web.     |
 
 ## In settings.json
 

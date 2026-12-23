@@ -1,6 +1,7 @@
 import type { DecisionAnswers, DecisionRequest } from '../../src/lib/shared/decisions';
 import { DAY_MS, MINUTE_MS } from '../../src/lib/shared/durations';
 import { projectKeyOf } from '../../src/lib/shared/grouping';
+import { viewChoices } from '../../src/lib/shared/item-views';
 import { readsBoard } from '../../src/lib/shared/projects';
 import type { PresenceLease } from '../../src/lib/shared/presence';
 import { keptSends, MAX_PUSH_DEVICES } from '../../src/lib/shared/push-policy';
@@ -647,7 +648,7 @@ export class WorkspaceEngine {
 		const { settings, projectAccess } = this.data.config;
 		if (projectAccess === 'none') return [];
 		const wanted = settings.views.filter(
-			(view) => projectKeyOf(view.groupBy) || view.searches.some(readsBoard)
+			(view) => projectKeyOf(view.groupBy) || viewChoices(view).some(({ text }) => readsBoard(text))
 		);
 		const ids = new Set(
 			wanted.flatMap((view) => {

@@ -1,9 +1,14 @@
 import { CUSTOM_GROUP_BY, EVERYTHING_ELSE_SECTION, groupByOk } from './grouping';
-import { queryError, resolveToday, splitSearch } from './query';
-
+import {
+	MAX_SEARCH_CHOICES,
+	queryError,
+	resolveToday,
+	searchChoices,
+	type SearchChoice
+} from './query';
 import { viewSortError } from './sorting';
 import { MAX_NAME_CHARS } from './text';
-import type { DashKind, DashSection, ItemView } from './types';
+import type { DashKind, ItemView } from './types';
 
 export const MAX_VIEWS = 12;
 export const MAX_VIEW_SEARCHES = 5;
@@ -23,10 +28,13 @@ export interface SourceCount {
 const SCOPING =
 	/(?:^|\s)(?:author|assignee|mentions|commenter|involves|reviewed-by|review-requested|user-review-requested|team-review-requested|team|repo|org|user|project):\S/i;
 
-export const searchIsUnscoped = (query: string) => !SCOPING.test(splitSearch(query).github);
+export const viewChoices = (view: Pick<ItemView, 'searches'>): SearchChoice[] =>
+	view.searches.flatMap((search) => searchChoices(search).choices);
 
-export const githubSearchOf = (query: string, now = Date.now()) =>
-	resolveToday(splitSearch(query).github, now);
+export const searchIsUnscoped = ({ github }: SearchChoice) => !SCOPING.test(github);
+
+export const githubSearchOf = ({ github }: SearchChoice, now = Date.now()) =>
+	resolveToday(github, now);
 
 export const DEFAULT_VIEWS: ItemView[] = [
 	{
@@ -47,34 +55,19 @@ const ONLY_ISSUES = /(?:^|\s)(?:is:issue|type:issue)(?:\s|$)/i;
 const NAMES_A_KIND = /(?:^|\s)(?:is:pr|is:issue|type:pr|type:issue)(?:\s|$)/i;
 const DASH_KINDS: DashKind[] = ['pr', 'issue'];
 
-export function searchKinds(query: string): DashKind[] {
-	if (ONLY_ISSUES.test(query)) return ['issue'];
-	if (ONLY_PRS.test(query)) return ['pr'];
+export function searchKinds({ text }: SearchChoice): DashKind[] {
+	if (ONLY_ISSUES.test(text)) return ['issue'];
+	if (ONLY_PRS.test(text)) return ['pr'];
 	return DASH_KINDS;
 }
 
 export function viewKinds(view: Pick<ItemView, 'searches'>): DashKind[] {
-	return DASH_KINDS.filter((kind) => view.searches.some((q) => searchKinds(q).includes(kind)));
+	const kinds = new Set(viewChoices(view).flatMap(searchKinds));
+	return DASH_KINDS.filter((kind) => kinds.has(kind));
 }
 
 export const withKind = (kind: DashKind, query: string) =>
 	NAMES_A_KIND.test(query) ? query : `is:${kind} ${query}`.trim();
-
-export function sectionsFor(kind: DashKind, views: ItemView[], now = Date.now()): DashSection[] {
-	return views.flatMap((v) =>
-		v.searches
-			.filter((q) => searchKinds(q).includes(kind))
-			.map((q) => {
-				const { hush } = splitSearch(q);
-				return {
-					id: v.id,
-					name: v.name,
-					query: withKind(kind, githubSearchOf(q, now)),
-					...(hush && { filter: hush })
-				};
-			})
-	);
-}
 
 function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null {
 	const needsSections = v.groupBy === CUSTOM_GROUP_BY;
@@ -122,6 +115,9 @@ function validateView(
 		const err = checkSearches ? queryError(q, 'search') : null;
 		if (err) return `"${v.name}": ${err}`;
 	}
+	const choices = viewChoices({ searches: v.searches }).length;
+	if (checkSearches && choices > MAX_SEARCH_CHOICES)
+		return `"${v.name}": its searches have ${choices} choices together, and up to ${MAX_SEARCH_CHOICES} are allowed.`;
 	if (!groupByOk(v.groupBy))
 		return `"${v.name}": "groupBy" must be none, role, status, repo, author, label, assignee, custom, category:<group id>, or project:<owner>/<number>.`;
 	const sectionsErr = sectionsError(v, checkSearches);
