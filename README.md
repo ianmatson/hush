@@ -25,9 +25,10 @@ Workspace (Durable Object, one per user; plans/core-model.md)
   stored:  items (GitHub facts, project status, AI answers, your marks), sources (one result
            window per search), view state (members, closed items kept, quiet baseline), config
            and schedule, alerts
-  inputs:  the pulse: searches and boards (1 min in use, 3 min active or with push, 15 min idle)
+  inputs:  the pulse: searches and boards (1 min on screen, 3 min active or with push, 15 min idle)
            → replace their windows, read only the items whose fingerprint changed
            webhooks → read that item, or run the pulse soon when a new item can be yours
+           an item that you open → read its facts when they are older than what you saw
            safety reads (6 h), project status, teams, Jev answers
            your actions (snooze, mute, pin, seen, settings)
   commit() (worker/workspace/commit.ts, pure): apply inputs → evaluate views → new view state,
@@ -39,15 +40,18 @@ Static assets  → the SPA (build/)
 ```
 
 - **Store facts, compute the rest.** The Workspace keeps what GitHub said (item facts, search results), what you chose, and what a change needs to remember (each view's members, closed items it keeps for a day, its quiet baseline). Turn, categories, membership, unread, groups, and counts come from one pure evaluator whenever something reads them.
-- **One pulse finds every change.** The searches and boards of your views run together, usually as one GraphQL request of about one point. Each result carries a fingerprint (update time, CI, review decision, merge conflict). The Workspace reads an item's details only when its fingerprint differs from what it stored, so checking often is cheap. Hush does not read GitHub notifications.
+- **One pulse finds every change.** The searches and boards of your views run at the same time, each as one GraphQL request of one point. Each result carries a fingerprint: the update time, and each fact that can change without it (CI, a conflict with the base, the open review threads). The Workspace reads an item's details only when its fingerprint differs from what it stored, so checking often is cheap. Hush does not read GitHub notifications.
+- **Opening an item is one more sighting.** The peek comes directly from GitHub, in two parallel requests, and carries the same fingerprint. The Workspace compares it, and reads the item's facts only when they are older. The browser keeps an open item as a copy of one version: when its row has a newer version, it reads the item again, so an open item follows live changes.
 - **Turn** (`shared/dashboard.ts`, `computeTurn`): whose turn it is on each item, from its facts. Bots' PRs are not your turn unless they ask your review by name; bot comments are not replies; a review request ends only when GitHub no longer asks you; new commits after your review make it your turn; a team request is your team's turn. With smart decisions on, Jev decides whether new comments need a reply.
 - **Alerts** (`worker/workspace/commit.ts`, `deliver.ts`): each commit compares what it read with what it had and makes at most one alert per item from the facts that you chose (review requested, mentioned, replied, CI failed…), a view's new items (`pushNew`), and the end of a snooze. Delivery applies quiet hours, digests, limits, and repeats, and records each send per channel.
-- **Views** (`/v/<id>`): each view is up to 5 GitHub searches; its page shows its pull requests, its issues, or both, in sections chosen by its Group by (`shared/grouping.ts`). `@me` is you; `@team` runs a search once per tracked team. Each search's Hush words filter only that search's results (`src/lib/model/compile.ts`). Snooze takes an item out of a view until new activity, a time, or an event; Mute until you unmute it. An item is unread until you look at it, and again when it changes.
+- **Views** (`/v/<id>`): each view is up to 5 GitHub searches; its page shows its pull requests, its issues, or both, in sections chosen by its Group by (`shared/grouping.ts`). `@me` is you; `@team` runs a search once per tracked team. A search can use `OR`, parentheses, and `NOT`: Hush sends it to GitHub as up to 10 plain searches (`searchChoices` in `shared/query.ts`), because GitHub ignores or misreads these words in many searches. Each search's Hush words filter only that search's results (`src/lib/model/compile.ts`). A view says what it hides (closed items, bots, the drafts of others), and how many. Snooze takes an item out of a view until new activity, a time, or an event; Mute until you unmute it. An item is unread until you look at it, and again when it changes.
+- **A question is a view that is not saved** (`/search`, `worker/workspace/search.ts`): the same compiler, evaluator, and rows, for one search. Items that your views track come from the Workspace; the others are read from GitHub for this answer only. Nothing of it is stored.
 - **Categories** (`shared/categories.ts`, `src/lib/model/eligibility.ts`): category groups place each PR or issue by a pin, a rule, or Jev. An answer that Jev has not given yet is unknown, not false.
 - **Data fetching**: one TanStack query (`/api/items`) has every row with the views it is in, with the cache persisted to `localStorage` (cleared on sign-out). The live socket sends the rows that changed; a tab that missed a revision loads the list again.
+- **What you see is GitHub's data plus your changes on their way** (`src/lib/pending-changes.ts`). A change shows at once, the writes of one item go in order, and one refresh follows the last one. Hush takes back a change that GitHub refuses. The browser names the item of each write, so that the Worker needs only one GitHub request for it.
 - **Sign-in**: Sign in with GitHub (an OAuth app, scopes `repo read:org project`, with PKCE). The token is stored encrypted. In Settings → Account, a user can add their own token for the same account (for example `gh auth token`), for orgs that have not approved the app; signing in again keeps it.
-- **Limits**: Workers rate-limit bindings (approximate, per location): sign-in 10/min per IP, feeds 30/min per IP, API 300/min per user. Each Workspace run makes at most 40 GitHub requests and stops at a rate limit. Max 10 push devices per user. The Workspace pauses accounts with no visits for 14 days (90 with push devices); opening Hush resumes it.
-- **Live updates**: each open tab holds one WebSocket to its user's Durable Object (`/api/live`), which carries the changed rows, so tabs do not poll or load the whole list again.
+- **Limits**: Workers rate-limit bindings (approximate, per location): sign-in 10/min per IP, feeds 30/min per IP, API 300/min per user. Each Workspace run makes at most 38 GitHub requests (the Free plan allows 50 for each run, and alerts can need 12), and stops at a rate limit. Max 10 push devices per user. The Workspace pauses accounts with no visits for 14 days (90 with push devices); opening Hush resumes it.
+- **Live updates**: each open tab holds one WebSocket to its user's Durable Object (`/api/live`), which carries the changed rows, so tabs do not poll or load the whole list again. The tab reports on it whether it is visible and in focus (`shared/presence.ts`): this sets the pace of the pulse, and whether an alert can stay in Hush. The socket ends with the session of its browser.
 - **Storage**: each user's Workspace has five SQLite tables (`worker/workspace/store.ts`): items, sources, view state, state (config, schedule, push devices), and alerts. D1 has only global data: users (identity and encrypted token), sessions, and feeds. The old `Poller` Durable Object only gives its saved settings to a new Workspace once.
 - Shared logic lives in `src/lib/shared/` and `src/lib/model/`, and runs in both the Worker and the browser.
 - **Typed API**: the Worker's routes (`worker/routes/`) are one Hono chain, exported as `AppType`. `pnpm types:api` writes its declarations to `.api-types/` (also on install, `pnpm dev`, and `pnpm check`), and `src/lib/api.ts` calls the routes through Hono's typed client. A route that changes its path, input, or output is a type error in the browser code.
@@ -89,6 +93,7 @@ To test the production build (service worker, push): `pnpm preview` → http://l
 
 ```sh
 pnpm test         # turn rules, push facts, Web Push encryption (checked against http_ece), crypto
+pnpm test:workerd # the Worker and its Durable Objects in the real runtime, without the network
 pnpm check        # svelte-check + Worker tsc
 ```
 
@@ -177,10 +182,10 @@ Keep `TOKEN_ENC_KEY` stable: changing it makes stored tokens unreadable (users m
 
 With the GitHub App, every delivery of an installed org is one Worker request and one D1 read, also when nobody tracks the item. A tracked item adds one Durable Object request for each user who tracks it (at most 60 a minute for each user), and route sync writes one D1 row for each item that joins or leaves a user's views. Measure an org's delivery volume before you install the app there: above about 30,000 deliveries a day, install it on selected repositories only.
 
-The Workspace sets its alarm for the next due check only: the searches of your views every minute while you use Hush, every 3 minutes when you used it in the last 15 minutes or have push on, and every 15 minutes otherwise, and item reads when something changed. When less than 20% of the GitHub quota is left, it checks every 15 minutes. Open tabs get changes over their WebSocket, so they do not poll.
+The Workspace sets its alarm for the next due check only: the searches of your views every minute while Hush is on your screen, every 3 minutes when you used it in the last 15 minutes or have push on, and every 15 minutes otherwise, and item reads when something changed. One check costs one GraphQL point for each search, and the pulse uses at most 10 points a minute: with 20 searches, it runs every 2 minutes. When less than 20% of the GitHub quota is left, it checks every 15 minutes until the quota comes back, and the list says so. Open tabs get changes over their WebSocket, so they do not poll.
 
 ## Known limits (MVP)
 
-- Hush sees only the PRs and issues that your view searches find. A change that is not in the fingerprint and does not move the item's update time shows at the next safety read, within 6 hours, or when you open the item.
+- Hush sees only the PRs and issues that your view searches find. A change that is not in the fingerprint and does not move the item's update time (for example, new branch rules or code owners) shows in its row at the next safety read, within 6 hours. An open item always shows what GitHub says now.
 - A fine-grained PAT covers one owner only, so searches miss everything else. Use a classic PAT, or an OAuth app token (`gh auth token`) for orgs that block classic PATs.
 - iOS delivers Web Push only to a Home Screen web app (iOS 16.4+).

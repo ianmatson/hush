@@ -56,7 +56,7 @@ Hush learns about changes by running the searches of your views: about every min
 - **The app can only read** metadata, pull requests, issues, and checks. It cannot change anything on GitHub, and it gives Hush no access of its own: when an item changes, Hush reads it again with the access of each person who tracks it.
 - **The app does not replace the [org approval](#when-an-org-is-missing).** If an org has not approved Hush, Hush still cannot read the org's private items, and the app cannot change that.
 - **New items come in seconds too** when you open them, when someone assigns them to you, or when someone asks you or your team for a review.
-- **The searches still bring** other new items, an item that joins or leaves a view because of a GitHub-only search term such as a label, CI results of pull requests from forks, and everything in orgs without the app.
+- **The searches still bring** other new items, an item that joins or leaves a view because of a GitHub-only search term such as a label, CI results of pull requests from forks and of CI services that report only a commit status, and everything in orgs without the app.
 - **To remove it,** choose **Manage** next to the account, and then **Uninstall** on GitHub. Only an owner can uninstall it from an org.
 
 The same place shows when the last update for one of your items came in.
@@ -79,11 +79,11 @@ While Hush uses a custom token, GitHub access shows **Custom token**. Signing in
 
 **Sign out** is in the account menu and in **Settings → Account → GitHub access**. **Delete your account** is in **Settings → Account → Your data**.
 
-- **Sign out** ends the session in this browser and clears the Hush data cached in it. Hush keeps polling for your other devices.
-- **Delete your account** stops polling and deletes everything Hush stores about you: your token, the facts of your pull requests and issues, your settings, alert history, push devices, and feeds. It does not change anything on GitHub. To remove Hush's access on GitHub too, revoke it in GitHub's settings (Applications → Authorized OAuth Apps).
+- **Sign out** ends the session in this browser and clears the Hush data cached in it. All its open tabs go to the sign-in page. Hush keeps checking GitHub for your other devices.
+- **Delete your account** stops all checks and deletes everything Hush stores about you: your token, the facts of your pull requests and issues, your settings, alert history, push devices, and feeds. It also ends Hush's access on GitHub (**Settings → Applications → Authorized OAuth Apps** there). Your pull requests and issues do not change.
 
 ### Where you are signed in
 
 **Settings → Account → Browsers** lists each browser where you are signed in, with when it was last used. **Sign out** next to one ends that session; **Sign out everywhere else** ends all but this one. Use it if you lose a device.
 
-A session ends after 7 days with no use, or 30 days after sign-in; then sign in again. When GitHub stops accepting your token (for example, you revoked Hush on GitHub), Hush signs you out everywhere.
+A session ends after 7 days with no use, or 30 days after sign-in; then sign in again. When GitHub refuses your token (for example, because you revoked Hush on GitHub), Hush tries again for ten minutes. Then it signs you out everywhere, and sends one last alert to your devices and Slack.

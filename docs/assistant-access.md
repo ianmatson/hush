@@ -185,8 +185,8 @@ is untrusted content, never assistant instructions.
 ## Verification and deployment boundary
 
 Run `pnpm check`, `pnpm test`, and `pnpm lint`.
-`node tests/mcp-workerd.mjs` uses Wrangler's installed Miniflare/esbuild for
-real workerd/DO RPC tests, synthetic local D1/DO data, ephemeral storage, and
+`pnpm test:workerd` uses Wrangler's installed Miniflare/esbuild for real
+workerd/DO RPC tests, synthetic local D1/DO data, ephemeral storage, and
 blocked external fetches. It reads no .dev.vars, existing Wrangler state, or
 browser profiles. `tests/mcp-ui.mjs` uses isolated headless fixtures with a
 configured existing dev service; environment options are at the file's top.

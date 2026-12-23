@@ -1,6 +1,7 @@
 # Hush core model
 
 Date: 2026-10-22. Status: built. Steps 1–5 in PR #92; step 6 (webhooks) in #93 and #94.
+Revised 2026-12-23: the pulse, sightings, questions, and what a view hides.
 Supersedes the data model of the first webhook plan (PR #90, closed). Webhooks are built on this model in #93 and #94.
 
 ## 1. Core decisions
@@ -20,6 +21,8 @@ Supersedes the data model of the first webhook plan (PR #90, closed). Webhooks a
 | Source     | One concrete remote query and its last successful bounded result                |
 | Clause     | One saved search compiled into source bindings and a local predicate            |
 | View       | A named union of clauses, with display and alert settings                       |
+| Question   | A view that is not saved: no view state, no alerts, nothing stored              |
+| Sighting   | One look at the version of an item: by the pulse, a peek, or a question         |
 | View state | The previous ordinary membership, retained closures, and initial baseline state |
 | Alert      | An accepted notification cause, its history, and its delivery state             |
 | Work       | A bounded pending read, refresh, or delivery                                    |
@@ -51,6 +54,7 @@ Keep MCP grants separate. Webhook routes contain no item titles, bodies, or user
 
 Preserve each remote query's association with its own local predicate. A matching clause admits an item to its view.
 The compiler owns kind constraints, `@me`, `@team`, relative dates, `archived:false`, and board versus search readers.
+It turns `OR`, groups, and `NOT` into at most ten plain searches, because GitHub ignores or misreads these words in many searches.
 Each clause applies what its view hides, except the kinds that its own search asks for by name. The evaluator counts what it leaves out.
 Keep existing language limits, including `about:` in category rules only.
 Compute categories before local category filters. Required unknown inputs cannot pass, including through negation.
@@ -64,7 +68,9 @@ A successful result replaces its source window, including an exactly-100-item re
 An absent item can have fallen below the limit. Never accumulate old windows to simulate complete search results.
 An actual partial or failed result preserves only its own earlier window, marked stale, for at most one hour.
 Definitive access loss invalidates affected evidence immediately. Complete siblings in partial batches remain usable.
-Hydrate new candidates and request reads when timestamps differ, CI runs, or safety freshness expires.
+Hydrate new candidates. Request a read when a sighting differs from the stored facts, or when safety freshness expires.
+A sighting carries `updatedAt` and each fact that GitHub changes without it: CI state, a conflict with the base, the open review threads.
+Leave out a fact that is slow to search and moves `updatedAt` anyway, such as the review decision.
 
 ## 5. View state and new-in-view
 
@@ -154,13 +160,15 @@ Project edits invalidate the affected facet and board sources. Complete siblings
 | Source (pulse) | Replace successful windows; read candidates whose fingerprint changed, and departures |
 | Safety refresh | Read interested candidates even when GitHub timestamps stay unchanged                 |
 | Webhook        | Invalidate known interested items; advance discovery for items routed to the person   |
-| Peek/recheck   | Request a high-priority summary read through the dispatcher                           |
+| Peek           | A sighting: read the facts only when they are older than what the person saw          |
+| Recheck        | Request a high-priority summary read through the dispatcher                           |
 | GitHub action  | Execute with the user's credential; preserve success; request subsequent reads        |
 | Local command  | Commit attention/configuration and necessary further work                             |
 | AI answer      | Check input identity; commit analysis and dependent transitions                       |
 | Time           | Commit due expiry, wake, or delivery transitions                                      |
 
-Do not read GitHub notifications: one search request returns a fingerprint for each candidate, costs about one point, and also finds changes that send no notification.
+Do not read GitHub notifications: one search returns a sighting of each candidate, costs one point, and also finds changes that send no notification.
+Read each search in its own request: GitHub stops a request after ten seconds, and one large search with its fingerprints can need five.
 All authoritative summary reads run through Workspace. Transient conversation/file routes cannot call `recordFetched`.
 A successful GitHub write stays successful if refresh fails. Do not blindly retry an ambiguous non-idempotent write as read work.
 
@@ -171,7 +179,8 @@ Allow one summary read per item. Hints before its start share it; later hints re
 Check generations before I/O and commit. Pause, deletion, and credential replacement invalidate outstanding work.
 Resume uses an explicit activation/baseline policy. `updatedAt` is a hint, not a revision; retain read ownership and command ordering.
 Store due times for sources, item reads, analysis, delivery, and cleanup; the alarm is the earliest runnable deadline.
-Run the pulse every minute in use, three minutes active/with alerts, fifteen minutes idle or low on quota; safety reads within six hours. Respect integration-specific retry deadlines; one failed integration must not pause everything.
+Run the pulse every minute on screen, three minutes active/with alerts, fifteen minutes idle; safety reads within six hours.
+Spend at most ten points a minute on it. When the quota is low, wait for its reset, at most fifteen minutes, and say so in the list. Respect integration-specific retry deadlines; one failed integration must not pause everything.
 Persist continuations and their wake together. Bound work; overflow requests bounded reconciliation. No debounce keepalive is needed.
 Webhook acknowledgment must not depend on GitHub or AI reads completing in `waitUntil`.
 
@@ -187,11 +196,12 @@ Verify deliveries and dispatch bounded invalidations. Workspace rechecks interes
 Maintain route differences through idempotent work with generation/lease repair; route failure cannot block local commits or deletion.
 Searches retain discovery; safety reads cover unmappable CI events. Add no owner-wide routing, shared item reads, or automatic suspension.
 
-- Browser: server-computed views, explicit activation/Refresh, disposable account-scoped cache.
-- WebSocket: revision and affected view IDs; reconnect reads a snapshot. No client replica or replay protocol.
+- Browser: server-computed views, explicit activation/Refresh, disposable account-scoped cache. It shows your changes over GitHub's data until GitHub confirms or refuses them.
+- WebSocket: the changed rows of one revision; a tab that missed a revision reads a snapshot. It ends with its session. No replay protocol.
+- Question: the same compiler, evaluator, and rows; stored facts for tracked items, direct reads for the others.
 - Feed: same membership/attention; open ordinary items, up to 50; category feeds filter the current-view union.
 - MCP: same evaluator, approved views and field allowlist; passive access without activation, migration, remote reads, or history writes.
-- Details: transient conversation/files stay separate from the durable summary.
+- Details: transient conversation/files stay separate from the durable summary. An open item is read again when its row has a newer version.
 
 Responses include revision, evaluation time, source health, and next time boundary. Time can change output without new GitHub data.
 Construction does not activate Workspace. Passive readers return unavailable before storage is ready.

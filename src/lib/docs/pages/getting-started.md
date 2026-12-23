@@ -7,7 +7,7 @@ description: Sign in, learn the top bar, turn on push, and work through your fir
 
 Open [app.hush-gh.com](https://app.hush-gh.com) and choose **Sign in with GitHub**. Any GitHub account can sign in. GitHub asks you to give Hush access to your repositories, your teams, and your project boards. If your org uses SAML single sign-on, GitHub also asks you to authorize Hush for it.
 
-After you sign in, Hush runs the searches of your [views](/docs/views), and opens your first view. The first sync can take a minute. After that, Hush checks GitHub every few minutes by itself (see [Limits](/docs/limits)).
+After you sign in, Hush runs the searches of your [views](/docs/views), and opens your first view. The first sync can take a minute. After that, Hush checks GitHub about every minute while you use it (see [Limits](/docs/limits)).
 
 If an org that you work in is missing, its owners may not have approved Hush yet. Hush shows the orgs it can see in a note after sign-in. See [GitHub access](/docs/github-access).
 

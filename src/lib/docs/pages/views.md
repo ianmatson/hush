@@ -103,7 +103,7 @@ Hush opens your start view when you open the app (`app.hush-gh.com` or `/v`). By
 Hush tracks the pull requests and issues that your views find. It runs the searches of all your views again and again, and reads an item's details only when the result says that the item changed.
 
 - While you use Hush, it checks about every minute. With push on, it checks every 3 minutes when you are away. See [Limits](/docs/limits).
-- A check finds new items, and also CI results, reviews, comments, and merge conflicts of the items that you have.
+- A check finds new items, and also CI results, reviews, comments, resolved threads, and merge conflicts of the items that you have.
 - With the [Hush GH app](/docs/github-access#instant-updates), changes arrive in seconds.
 - When the searches of all your views stop finding an item (for example, a review request ended), it leaves your views, and Hush stops watching it. A merged or closed item first stays in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed).
 - When you change your views, Hush stops at once to track the items that no view finds now.

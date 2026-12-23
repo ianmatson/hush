@@ -21,7 +21,11 @@ Hush shows only the pull requests and issues that the searches of your views fin
 
 ## “GitHub rejected the token”
 
-The token no longer works: you revoked Hush on GitHub, the token expired, or a custom token was deleted. Sign in again. With a custom token, replace it in **Settings → Account → GitHub access**.
+The token no longer works: you revoked Hush on GitHub, the token expired, or a custom token was deleted. Hush tries again for ten minutes, because GitHub sometimes refuses a good token. Then it signs you out everywhere. Sign in again. With a custom token, replace it in **Settings → Account → GitHub access**.
+
+## “Your hourly GitHub limit is almost used up”
+
+Your tools share one limit on GitHub, and another tool probably used most of it. Hush checks every 15 minutes until the time in the message. See [Your GitHub limit](/docs/limits#your-github-limit).
 
 ## An item is in the wrong section
 

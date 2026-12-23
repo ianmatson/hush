@@ -9,6 +9,12 @@ description: How often Hush checks GitHub, what it stores, how long it keeps it,
 
 Hush checks more often while you use it, because a check costs GitHub requests and Cloudflare requests for each user. When you open Hush after a pause, it checks again within a few seconds.
 
+### Your GitHub limit
+
+GitHub lets each account use a [limited number of points](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api) each hour, usually 5,000. The limit is for all your tools together: Hush, the GitHub CLI, and agents that use it. A check costs one point for each search of your views. With more than 10 searches, Hush checks a little less often (with 20 searches, every 2 minutes), so its checks never use more than 600 points an hour.
+
+When less than 20% is left, Hush leaves the rest to your other tools: it checks every 15 minutes until the limit starts again, and the list says so. You can still refresh, and act on items. To see what is left, run `gh api rate_limit`.
+
 ## What Hush sees
 
 Hush sees the pull requests and issues of your views, and of the searches that you run, and their facts. It does not read your GitHub notifications. It reads code only when you open the Files tab of a PR.
