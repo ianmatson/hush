@@ -4,7 +4,8 @@ import {
 	canEditItemFields,
 	validItemFieldChanges,
 	withFieldChange,
-	withPendingEdits
+	withFieldEdit,
+	type FieldEdit
 } from './item-fields';
 
 describe('item field edits', () => {
@@ -61,7 +62,7 @@ describe('item field edits', () => {
 	});
 });
 
-describe('pending label and assignee edits', () => {
+describe('label, assignee, and reviewer edits', () => {
 	const fetched = {
 		labels: [{ name: 'bug', color: 'd73a4a' }],
 		assignees: [{ login: 'ada', avatar: null, bot: false }]
@@ -70,34 +71,31 @@ describe('pending label and assignee edits', () => {
 	const bob = { login: 'bob', avatar: null, bot: false };
 
 	it('shows the edits on top of an older read, in the order they were made', () => {
-		const shown = withPendingEdits(fetched, [
-			{ id: 1, field: 'labels', on: true, label: ui },
-			{ id: 2, field: 'labels', on: false, label: ui },
-			{ id: 3, field: 'labels', on: false, label: { name: 'bug', color: '' } },
-			{ id: 4, field: 'assignees', on: true, person: bob }
-		]);
+		const edits: FieldEdit[] = [
+			{ field: 'labels', on: true, label: ui },
+			{ field: 'labels', on: false, label: ui },
+			{ field: 'labels', on: false, label: { name: 'bug', color: '' } },
+			{ field: 'assignees', on: true, person: bob }
+		];
+		const shown = edits.reduce(withFieldEdit, fetched);
 		expect(shown.labels).toEqual([]);
 		expect(shown.assignees.map((a) => a.login)).toEqual(['ada', 'bob']);
 	});
 
 	it('keeps an edit that a newer read already shows only once', () => {
 		const read = { ...fetched, labels: [...fetched.labels, ui] };
-		expect(
-			withPendingEdits(read, [{ id: 1, field: 'labels', on: true, label: ui }]).labels
-		).toEqual(read.labels);
+		expect(withFieldEdit(read, { field: 'labels', on: true, label: ui }).labels).toEqual(
+			read.labels
+		);
 	});
 
 	it('shows review requests on a PR and leaves an issue alone', () => {
 		const core = { name: 'Core', team: true, slug: 'acme/core', avatar: null };
 		const ada = { name: 'ada', team: false, slug: null, avatar: null };
 		const pr = { ...fetched, pr: { requested: [core] } };
-		const shown = withPendingEdits(pr, [
-			{ id: 1, field: 'reviewers', on: true, reviewer: ada },
-			{ id: 2, field: 'reviewers', on: false, reviewer: core }
-		]);
-		expect(shown.pr?.requested).toEqual([ada]);
-		expect(
-			withPendingEdits(fetched, [{ id: 1, field: 'reviewers', on: true, reviewer: ada }])
-		).toEqual(fetched);
+		const requestAda: FieldEdit = { field: 'reviewers', on: true, reviewer: ada };
+		const dropCore: FieldEdit = { field: 'reviewers', on: false, reviewer: core };
+		expect([requestAda, dropCore].reduce(withFieldEdit, pr).pr.requested).toEqual([ada]);
+		expect(withFieldEdit(fetched, requestAda)).toEqual(fetched);
 	});
 });

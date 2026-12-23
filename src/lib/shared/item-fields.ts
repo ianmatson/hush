@@ -90,13 +90,13 @@ export function withFieldChange<T>(
 	return [...kept, ...change.add.filter((value) => !present.has(key(value).toLowerCase()))];
 }
 
-export type PendingFieldEdit = { id: number; on: boolean } & (
+export type FieldEdit = { on: boolean } & (
 	| { field: 'labels'; label: PeekDTO['labels'][number] }
 	| { field: 'assignees'; person: PeekPerson }
 	| { field: 'reviewers'; reviewer: RequestedReviewer }
 );
 
-export const pendingEditValue = (edit: PendingFieldEdit): string =>
+export const fieldEditValue = (edit: FieldEdit): string =>
 	edit.field === 'labels'
 		? edit.label.name
 		: edit.field === 'assignees'
@@ -107,8 +107,8 @@ type EditableFields = Pick<PeekDTO, 'labels' | 'assignees'> & {
 	pr?: { requested: RequestedReviewer[] };
 };
 
-function withPendingEdit<T extends EditableFields>(shown: T, edit: PendingFieldEdit): T {
-	const remove = edit.on ? [] : [pendingEditValue(edit)];
+export function withFieldEdit<T extends EditableFields>(shown: T, edit: FieldEdit): T {
+	const remove = edit.on ? [] : [fieldEditValue(edit)];
 	switch (edit.field) {
 		case 'labels':
 			return {
@@ -140,8 +140,3 @@ function withPendingEdit<T extends EditableFields>(shown: T, edit: PendingFieldE
 			};
 	}
 }
-
-export const withPendingEdits = <T extends EditableFields>(
-	fields: T,
-	edits: PendingFieldEdit[]
-): T => edits.reduce(withPendingEdit, fields);

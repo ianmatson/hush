@@ -26,10 +26,13 @@ import {
 	suggestionIn,
 	threadExcerpt,
 	threadsByPath,
+	withComment,
+	withoutComment,
 	type FileTreeNode,
 	type PullCommit,
 	type PullFile,
-	type ReviewThread
+	type ReviewThread,
+	type ThreadComment
 } from './diff';
 
 const file = (overrides: Partial<PullFile>): PullFile => ({
@@ -60,6 +63,40 @@ const thread = (overrides: Partial<ReviewThread>): ReviewThread => ({
 	comments: [],
 	totalComments: 0,
 	...overrides
+});
+
+describe('the comments of a thread', () => {
+	const comment = (id: string, body = 'Hello'): ThreadComment => ({
+		id,
+		body,
+		author: { login: 'ada', avatar: null },
+		html: `<p>${body}</p>`,
+		at: '2026-12-01T10:00:00Z',
+		url: `https://github.com/acme/web/pull/7#discussion_r${id}`,
+		pending: false,
+		canEdit: true,
+		canDelete: true
+	});
+	const two = thread({ comments: [comment('1'), comment('2')], totalComments: 2 });
+
+	it('get a new one at the end, and count it', () => {
+		const shown = withComment(two, comment('3'));
+		expect(shown.comments.map((c) => c.id)).toEqual(['1', '2', '3']);
+		expect(shown.totalComments).toBe(3);
+	});
+
+	it('keep the place of an edited one', () => {
+		const shown = withComment(two, comment('1', 'Edited'));
+		expect(shown.comments.map((c) => c.body)).toEqual(['Edited', 'Hello']);
+		expect(shown.totalComments).toBe(2);
+	});
+
+	it('lose a deleted one once', () => {
+		const shown = withoutComment(two, '1');
+		expect(shown.comments.map((c) => c.id)).toEqual(['2']);
+		expect(shown.totalComments).toBe(1);
+		expect(withoutComment(shown, '1')).toEqual(shown);
+	});
 });
 
 describe('parsePatch', () => {

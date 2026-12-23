@@ -21,6 +21,7 @@
 		reviewThreadsQuery
 	} from '$lib/queries';
 	import { refreshItemDetails } from '$lib/peek-cache';
+	import { refreshThreads, shownThreads } from '$lib/review-threads';
 	import { ago } from '$lib/time';
 	import { goto } from '$app/navigation';
 	import {
@@ -215,12 +216,10 @@
 	const threadsOfFile = $derived(
 		showingSinceReview
 			? new Map<string, ReviewThread[]>()
-			: threadsByPath(threadsQ.data?.threads ?? [])
+			: threadsByPath(shownThreads({ repo, number }, threadsQ.data?.threads))
 	);
 	const fileThreads = (file: PullFile) => threadsOfFile.get(file.filename) ?? NO_THREADS;
 	const openThreadsOf = (file: PullFile) => fileThreads(file).filter((t) => !t.resolved).length;
-	const refreshThreads = () =>
-		queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
 
 	const pendingReview = $derived(threadsQ.data?.pendingReview ?? null);
 	const shownCommit = $derived(allQ.data?.head);
@@ -278,7 +277,7 @@
 				single
 			);
 			if (selection === submitted) selection = null;
-			await refreshThreads();
+			await refreshThreads({ repo, number });
 		};
 		const added = await (single
 			? withProgress('Posting comment…', 'Comment posted', add)
@@ -797,7 +796,6 @@
 							viewedState={viewed[file.filename]}
 							{split}
 							threads={fileThreads(file)}
-							onthreadschanged={refreshThreads}
 							selection={selectionIn(file)}
 							targetLine={targetLine?.filename === file.filename ? targetLine.line : null}
 							{targetThread}

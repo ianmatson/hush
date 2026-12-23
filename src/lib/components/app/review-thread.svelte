@@ -1,14 +1,19 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { api } from '$lib/api';
+	import { attempt } from '$lib/attempt';
 	import { clearSentDraft, loadDraft, saveDraft } from '$lib/drafts';
 	import { withProgress } from '$lib/progress-toast';
+	import {
+		deleteThreadComment,
+		editThreadComment,
+		replyToThread,
+		resolveThread
+	} from '$lib/review-threads';
 	import { threadElementId, type ReviewThread } from '$lib/shared/diff';
 	import { counted } from '$lib/shared/text';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Comment from './comment.svelte';
 	import Composer from './composer.svelte';
 	import DiffExcerpt from './diff-excerpt.svelte';
@@ -18,13 +23,15 @@
 	import GhLink from './gh-link.svelte';
 
 	let {
+		repo,
+		number,
 		thread,
-		onchanged,
 		diffHref,
 		highlighted = false
 	}: {
+		repo: string;
+		number: number;
 		thread: ReviewThread;
-		onchanged: () => Promise<unknown>;
 		diffHref?: string;
 		highlighted?: boolean;
 	} = $props();
@@ -38,7 +45,6 @@
 	let reply = $state(untrack(() => loadDraft(replyKey)));
 	$effect(() => saveDraft(replyKey, reply));
 	let replying = $state(false);
-	let resolving = $state(false);
 
 	const hiddenComments = $derived(thread.totalComments - thread.comments.length);
 	const isPending = $derived(thread.comments.some((c) => c.pending));
@@ -47,24 +53,24 @@
 		`${thread.comments[0]?.author.login ?? 'someone'} · ${counted(thread.totalComments, 'comment')}`
 	);
 
-	const change = (pending: string, done: string, work: () => Promise<unknown>) =>
-		withProgress(pending, done, async () => {
-			await work();
-			await onchanged();
-		});
+	const item = $derived({ repo, number });
 
 	const saveComment = (id: string) => (text: string) =>
-		change('Saving comment…', 'Comment saved', () => api.editReviewComment(id, text));
+		withProgress('Saving comment…', 'Comment saved', () =>
+			editThreadComment(item, thread.id, id, text)
+		);
 
 	const removeComment = (id: string) => () =>
-		change('Deleting comment…', 'Comment deleted', () => api.editReviewComment(id, null));
+		withProgress('Deleting comment…', 'Comment deleted', () =>
+			deleteThreadComment(item, thread.id, id)
+		);
 
 	async function sendReply() {
 		const sent = reply;
 		const sentKey = replyKey;
 		replying = true;
-		const posted = await change('Posting reply…', 'Reply posted', () =>
-			api.replyToThread(thread.id, sent.trim())
+		const posted = await withProgress('Posting reply…', 'Reply posted', () =>
+			replyToThread(item, thread.id, sent.trim())
 		);
 		replying = false;
 		if (!posted) return;
@@ -74,16 +80,8 @@
 
 	async function toggleResolved() {
 		const resolve = !thread.resolved;
-		resolving = true;
-		const toggled = resolve
-			? await change('Resolving…', 'Conversation resolved', () =>
-					api.setThreadResolved(thread.id, true)
-				)
-			: await change('Reopening…', 'Conversation reopened', () =>
-					api.setThreadResolved(thread.id, false)
-				);
-		resolving = false;
-		if (toggled) open = !resolve;
+		open = !resolve;
+		if (!(await attempt(() => resolveThread(item, thread.id, resolve)))) open = resolve;
 	}
 </script>
 
@@ -116,11 +114,9 @@
 						thread.resolved ? 'text-signal-merge hover:text-signal-merge' : 'text-muted-foreground'
 					)}
 					aria-pressed={thread.resolved}
-					disabled={resolving}
 					onclick={toggleResolved}
 				>
-					{#if resolving}<LoaderCircle class="animate-spin" />{:else}<CircleCheck />{/if}
-					{thread.resolved ? 'Resolved' : 'Resolve'}
+					<CircleCheck />{thread.resolved ? 'Resolved' : 'Resolve'}
 				</Button>
 			{:else if thread.resolved}
 				<Fact label="Resolved" tone="good" icon={CircleCheck} />

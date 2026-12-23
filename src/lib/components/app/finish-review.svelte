@@ -63,12 +63,12 @@
 
 	const submit = () =>
 		finish('submit', ['Submitting review…', 'Review submitted'], () =>
-			api.submitReview(pending.id, verdict, summary)
+			api.submitReview({ repo, number }, pending.id, verdict, summary)
 		);
 
 	const discard = () =>
 		finish('discard', ['Discarding review…', 'Review discarded'], () =>
-			api.discardReview(pending.id)
+			api.discardReview({ repo, number }, pending.id)
 		);
 </script>
 

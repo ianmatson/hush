@@ -515,6 +515,23 @@ export interface ReviewThread {
 	totalComments: number;
 }
 
+export function withComment(thread: ReviewThread, comment: ThreadComment): ReviewThread {
+	const known = thread.comments.some(({ id }) => id === comment.id);
+	return known
+		? { ...thread, comments: thread.comments.map((c) => (c.id === comment.id ? comment : c)) }
+		: {
+				...thread,
+				comments: [...thread.comments, comment],
+				totalComments: thread.totalComments + 1
+			};
+}
+
+export function withoutComment(thread: ReviewThread, commentId: string): ReviewThread {
+	const comments = thread.comments.filter(({ id }) => id !== commentId);
+	const removed = thread.comments.length - comments.length;
+	return { ...thread, comments, totalComments: thread.totalComments - removed };
+}
+
 const threadAnchor = (side: 'LEFT' | 'RIGHT', line: number) => `${side}:${line}`;
 
 export const threadElementId = (threadId: string) => `thread-${threadId}`;

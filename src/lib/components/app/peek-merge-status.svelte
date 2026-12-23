@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { acting, sendAction } from '$lib/gh-act.svelte';
-	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
+	import { canEditFields, itemFieldEditor } from '$lib/item-field-editor.svelte';
+	import { shownFields } from '$lib/item-field-sync';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
 	import type { PeekDTO } from '$lib/shared/types';
 	import { cn } from '$lib/utils';

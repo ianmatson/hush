@@ -32,6 +32,16 @@ export function parseRepoFullName(value: unknown): RepoFullName | null {
 	return isGitHubName(owner) && isGitHubName(name) && extra === undefined ? { owner, name } : null;
 }
 
+export interface ItemRef {
+	repo: string;
+	number: number;
+}
+
+export const isItemRef = <Value extends { repo?: unknown; number?: unknown }>(
+	value: Value
+): value is Value & ItemRef =>
+	!!parseRepoFullName(value.repo) && Number.isInteger(value.number) && Number(value.number) > 0;
+
 export const isDashKind = (value: unknown): value is DashKind =>
 	value === 'pr' || value === 'issue';
 

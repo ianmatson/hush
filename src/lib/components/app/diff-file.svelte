@@ -83,7 +83,6 @@
 		threads,
 		ontoggle,
 		onviewed,
-		onthreadschanged,
 		selection,
 		targetLine,
 		targetThread,
@@ -101,7 +100,6 @@
 		threads: ReviewThreadData[];
 		ontoggle: () => void;
 		onviewed: () => void;
-		onthreadschanged: () => Promise<unknown>;
 		selection: LineRange | null;
 		targetLine: DiffLineTarget | null;
 		targetThread: string | null;
@@ -373,11 +371,7 @@
 {#snippet conversations(threads: ReviewThreadData[])}
 	<div class="grid max-w-3xl grid-cols-1 gap-2">
 		{#each threads as thread (thread.id)}
-			<ReviewThread
-				{thread}
-				onchanged={onthreadschanged}
-				highlighted={thread.id === targetThread}
-			/>
+			<ReviewThread {repo} {number} {thread} highlighted={thread.id === targetThread} />
 		{/each}
 	</div>
 {/snippet}
