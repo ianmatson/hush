@@ -145,6 +145,13 @@
 		!!targetLine && targetLine.side === side && targetLine.line === value;
 	const MARKED_NUMBER_TONE = 'bg-signal-review/25 text-foreground';
 	const COLUMNS = 4;
+	const codeCell = $derived(cn(DIFF_CELL.code, split && 'pl-4'));
+	const commentButtonClass = $derived(
+		cn(
+			'absolute inset-y-0 cursor-pointer outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset',
+			split ? '-left-(--number-width) w-[calc(var(--number-width)+1rem)]' : '-right-4 -left-full'
+		)
+	);
 	const openThreadCount = $derived(threads.filter((t) => !t.resolved).length);
 	function threadsAt(cells: (LineAt | null)[]): ReviewThreadData[] {
 		const anchors = new Set(cells.flatMap((cell) => (cell ? lineAnchors(cell.line) : [])));
@@ -334,10 +341,10 @@
 	{#each lines as line (line.newLine)}
 		<tr>
 			<td id={numberCellId(line.oldLine, 'L')} class={DIFF_CELL.number}>{line.oldLine}</td>
-			{#if split}<td class={DIFF_CELL.code}>{@render revealedCode(line)}</td>{/if}
+			{#if split}<td class={codeCell}>{@render revealedCode(line)}</td>{/if}
 			<td id={numberCellId(line.newLine, 'R')} class={DIFF_CELL.number}>{line.newLine}</td>
 			{#if !split}<td></td>{/if}
-			<td class={DIFF_CELL.code}>{@render revealedCode(line)}</td>
+			<td class={codeCell}>{@render revealedCode(line)}</td>
 		</tr>
 	{/each}
 {/snippet}
@@ -347,7 +354,7 @@
 	{#if linesAreSkipped(g)}
 		<tr class="bg-foreground/3 text-muted-foreground">
 			<td colspan={split ? 1 : 2} class="h-6 p-0">{@render expandButtons(g)}</td>
-			<td colspan={split ? 3 : 2} class={cn('truncate pr-3', !split && 'pl-4')}>{hunk.section}</td>
+			<td colspan={split ? 3 : 2} class="truncate pr-3 pl-4">{hunk.section}</td>
 		</tr>
 	{/if}
 	{@render revealedRows(shownGapLines[g].bottom)}
@@ -390,21 +397,23 @@
 	{/if}
 {/snippet}
 
-{#snippet lineNumber(value: number | null, h: number, at: number)}
-	{#if canComment && value !== null}<button
+{#snippet commentButton(line: number | null, h: number, at: number)}
+	{#if canComment && line !== null}
+		<button
 			type="button"
-			class="w-full cursor-pointer text-right tabular-nums hover:text-foreground"
-			aria-label="Comment on line {value}"
+			class={commentButtonClass}
+			aria-label="Comment on line {line}"
 			onpointerdown={(e) => press(e, h, at)}
 			onclick={(e) => {
 				if (e.detail === 0) onselect(linesTo(h, at, e.shiftKey));
 			}}
-			>{value}<span
-				aria-hidden="true"
-				class="pointer-events-none absolute top-0.5 -right-2 z-1 hidden size-4 place-items-center rounded-[5px] bg-primary text-primary-foreground pointer-fine:group-hover/line:grid"
+		>
+			<span
+				class="absolute top-0.5 right-1 hidden size-4 place-items-center rounded-[5px] bg-primary text-primary-foreground pointer-fine:group-hover/line:grid"
 				><Plus class="size-3 stroke-[2.5]" /></span
-			></button
-		>{:else}{value ?? ''}{/if}
+			>
+		</button>
+	{/if}
 {/snippet}
 
 {#snippet splitHalf(cell: LineAt | null, h: number, side: 'old' | 'new')}
@@ -412,20 +421,19 @@
 		{@const look = DIFF_LINE_LOOK[cell.line.kind]}
 		{@const number = side === 'old' ? cell.line.oldLine : cell.line.newLine}
 		{@const diffSide = side === 'old' ? 'L' : 'R'}
-		{@const onpointerenter = () => dragOver(cell.line, h, cell.at)}
 		<td
-			{onpointerenter}
 			id={numberCellId(number, diffSide)}
 			class={cn(
-				'group/line relative',
 				DIFF_CELL.number,
 				isPickedHalf(cell.line, h, cell.at) || isTargetLine(number, diffSide)
 					? MARKED_NUMBER_TONE
 					: look.number
-			)}>{@render lineNumber(number, h, cell.at)}</td
+			)}>{number}</td
 		>
-		<td {onpointerenter} class={cn(DIFF_CELL.code, look.code)}
-			>{@render code(cell.line, h, cell.at)}</td
+		<td
+			class={cn('group/line relative', codeCell, look.code)}
+			onpointerenter={() => dragOver(cell.line, h, cell.at)}
+			>{@render commentButton(number, h, cell.at)}{@render code(cell.line, h, cell.at)}</td
 		>
 	{:else}
 		<td class="bg-muted/40"></td>
@@ -437,17 +445,14 @@
 	{@const look = DIFF_LINE_LOOK[line.kind]}
 	{@const marked =
 		isPicked(h, at) || isTargetLine(line.oldLine, 'L') || isTargetLine(line.newLine, 'R')}
-	{@const numberCell = cn('relative', DIFF_CELL.number, marked ? MARKED_NUMBER_TONE : look.number)}
+	{@const numberCell = cn(DIFF_CELL.number, marked ? MARKED_NUMBER_TONE : look.number)}
 	<tr class="group/line" onpointerenter={() => dragOver(line, h, at)}>
-		<td id={numberCellId(line.oldLine, 'L')} class={numberCell}
-			>{#if line.kind === 'del'}{@render lineNumber(line.oldLine, h, at)}{:else}{line.oldLine ??
-					''}{/if}</td
-		>
-		<td id={numberCellId(line.newLine, 'R')} class={numberCell}
-			>{@render lineNumber(line.newLine, h, at)}</td
+		<td id={numberCellId(line.oldLine, 'L')} class={numberCell}>{line.oldLine}</td>
+		<td id={numberCellId(line.newLine, 'R')} class={cn('relative', numberCell)}
+			>{line.newLine}{@render commentButton(line.newLine ?? line.oldLine, h, at)}</td
 		>
 		<td class={cn(DIFF_CELL.sign, look.code)}>{look.sign}</td>
-		<td class={cn(DIFF_CELL.code, look.code)}>{@render code(line, h, at)}</td>
+		<td class={cn(codeCell, look.code)}>{@render code(line, h, at)}</td>
 	</tr>
 {/snippet}
 
@@ -516,11 +521,14 @@
 				{#if placed.atTop.length}
 					<div class="border-b border-hairline p-2">{@render conversations(placed.atTop)}</div>
 				{/if}
-				<table class="w-full table-fixed border-collapse font-mono text-xs leading-5">
+				<table
+					style:--number-width={numberWidth}
+					class="w-full table-fixed border-collapse font-mono text-xs leading-5"
+				>
 					<colgroup>
-						<col style:width={numberWidth} />
+						<col class="w-(--number-width)" />
 						{#if split}<col />{/if}
-						<col style:width={numberWidth} />
+						<col class="w-(--number-width)" />
 						{#if !split}<col class="w-4" />{/if}
 						<col />
 					</colgroup>
