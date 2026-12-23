@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SEARCH_VIEW_ID } from './shared/item-views';
-import { DEFAULT_VIEW_SORT } from './shared/sorting';
-import type { DashItem } from './shared/types';
+import type { DashItem, ItemView } from './shared/types';
 import type { ListContext } from './item-commands';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -28,14 +27,20 @@ const item = (id: string, views: string[]) =>
 
 const items = [item('yours', ['mine', SEARCH_VIEW_ID]), item('found', [SEARCH_VIEW_ID])];
 
+const mine: ItemView = {
+	id: 'mine',
+	name: 'Mine',
+	searches: ['is:open involves:@me'],
+	groupBy: 'none',
+	hide: ['bots']
+};
+
 const context = (over: Partial<ListContext> = {}) =>
 	({
 		byId: (id: string) => items.find((i) => i.id === id),
 		categoryGroups: [],
-		projects: [],
-		sort: DEFAULT_VIEW_SORT,
-		groupBy: 'none',
-		hasSections: false,
+		groupByChoices: [],
+		view: mine,
 		unreadCount: 0,
 		showSnoozed: false,
 		editPath: '/settings/views#view-mine',
@@ -65,5 +70,16 @@ describe('listCommands', () => {
 		const search = lastGroup(null);
 		expect(search.heading).toBe('This search');
 		expect(search.commands.some(({ key }) => key === 'edit-view')).toBe(false);
+	});
+
+	it('shows and hides what a saved view can hide', () => {
+		const change = vi.fn();
+		const { commands } = listCommands(context({ change }), []).at(-1)!;
+		const named = (label: string) => commands.find((command) => command.label === label);
+		named('Show what bots open')?.run();
+		expect(change).toHaveBeenLastCalledWith({ hide: [] });
+		named('Hide drafts of others')?.run();
+		expect(change).toHaveBeenLastCalledWith({ hide: ['bots', 'drafts'] });
+		expect(named('Hide merged and closed')).toBeDefined();
 	});
 });

@@ -203,7 +203,7 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 - \`name\`: up to ${MAX_NAME_CHARS} characters. The tab label.
 - \`searches\`: up to ${MAX_VIEW_SEARCHES} searches in the [query language](/docs/query-language#in-a-views-search), 1 to ${MAX_SEARCH_CHARS} characters each. Hush sends the GitHub words to GitHub and checks the Hush words on the results. \`@me\` is you. \`@team\` runs the search once for each team you track. A search with \`is:pr\` (or a PR-only word such as \`review-requested:\`) finds pull requests; with \`is:issue\`, issues; with neither, both. Hush adds \`archived:false\` unless the search says \`archived:\`.
 - \`pushNew\` (optional, \`false\` when left out): alert you when a pull request or issue comes in. Items that you opened do not.
-- \`keepClosed\` (optional, \`true\` when left out): an item that is merged or closed stays in the view for ${KEEP_CLOSED_HOURS} hours, in a **Merged and closed** section at the end. \`false\` takes it out at once. See [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). The **Display** button on the view changes it.
+- \`hide\` (optional, nothing when left out): what the view leaves out of what its searches find, as a list. \`"closed"\`: an item that is merged or closed, at once (else it stays for ${KEEP_CLOSED_HOURS} hours, in a [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed) section at the end). \`"bots"\`: what bots open, unless it asks for your review or is assigned to you. \`"drafts"\`: draft pull requests of others. See [What a view hides](/docs/views#what-a-view-hides). The **Display** button on the view changes it.
 - \`groupBy\`: how the view puts its list into sections: \`"none"\`, \`"role"\` (your role), \`"status"\`, \`"repo"\`, \`"author"\`, \`"label"\`, \`"assignee"\`, \`"custom"\` (the view's own \`sections\`), \`"category:<group id>"\`, or \`"project:<owner>/<number>"\` (the Status of a GitHub project, such as \`"project:acme/7"\`). See [Group by](/docs/pull-requests-and-issues#group-by). The **Display** button on the view changes it.
 - \`sort\` (optional, whose turn when left out): how the view orders the items in each section, \`{ "by", "dir", "turnFirst" }\`. \`by\` is ${SORT_BY_ORDER.map((by) => `\`"${by}"\` (${SORT_BY[by].label.toLowerCase()})`).join(', ')}. \`dir\` is \`"asc"\` or \`"desc"\`. \`turnFirst\`: \`true\` keeps your turn, then your team's, then theirs, and sorts each part. See [Sort](/docs/pull-requests-and-issues#sort). The **Display** button on the view changes it.
 - \`sections\` (optional): up to ${MAX_VIEW_SECTIONS} custom sections, each \`{ "name", "rule" }\`: a unique name of up to ${MAX_NAME_CHARS} characters, and a rule in the [query language](/docs/query-language). An item goes into the first section whose rule matches, then **Everything else**. \`"groupBy": "custom"\` needs at least one. See [Custom sections](/docs/pull-requests-and-issues#custom-sections).
@@ -219,7 +219,9 @@ A change to \`views\` replaces the whole list. To add a view, write the defaults
     {
       "id": "mine",
       "name": "Mine",
-      "searches": ["is:open involves:@me", "is:pr is:open review-requested:@me"], "groupBy": "role"
+      "searches": ["is:open involves:@me", "is:pr is:open review-requested:@me"],
+      "groupBy": "role",
+      "hide": ["bots", "drafts"]
     },
     {
       "id": "website",
@@ -306,14 +308,6 @@ ${table(
 	'dash.staleDays': {
 		type: 'whole number, 1 to 60',
 		body: `An item whose turn started more than this many days ago is **stale**: it shows how long it waited (“waiting 5d”) in amber. Items that wait on nobody are never stale.`
-	},
-	'dash.hideOthersDrafts': {
-		type: 'boolean',
-		body: `Leave out draft PRs that someone else opened. Your own drafts always show (in Other). A search that asks for drafts, such as \`is:draft repo:acme/web\`, shows them all.`
-	},
-	'dash.hideBots': {
-		type: 'boolean',
-		body: `Leave out PRs and issues that bots opened, unless your review is requested from you by name. A search that names an author, such as \`author:app/dependabot\` or \`author:bots\`, shows what the search finds.`
 	},
 	'menus.dash': {
 		type: 'array of menu item ids',

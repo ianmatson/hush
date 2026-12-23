@@ -86,12 +86,12 @@ describe('validateViews', () => {
 		expect(bad({ by: 'size', dir: 'asc' })).toMatch(/sort\.turnFirst/);
 		expect(bad('size')).toMatch(/"sort" must be an object/);
 	});
-	it('accepts keepClosed as true or false only', () => {
-		expect(validateViews([view({ keepClosed: false })])).toBeNull();
-		expect(validateViews([view({ keepClosed: true })])).toBeNull();
-		expect(validateViews([view({ keepClosed: 'no' } as unknown as Partial<ItemView>)])).toMatch(
-			/"keepClosed" must be true or false/
-		);
+	it('accepts what a view can hide, and nothing else', () => {
+		const withHide = (hide: unknown) => validateViews([view({ hide } as Partial<ItemView>)]);
+		expect(withHide([])).toBeNull();
+		expect(withHide(['closed', 'bots', 'drafts'])).toBeNull();
+		for (const bad of [['people'], 'bots', true])
+			expect(withHide(bad)).toMatch(/"hide" must be a list of "closed", "bots", "drafts"/);
 	});
 	it('refuses bad views', () => {
 		expect(validateViews([])).toMatch(/at least one/);

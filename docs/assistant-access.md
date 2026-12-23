@@ -50,7 +50,7 @@ Missing access versions always receive a random version on save. Sign-in after
 storage reset also receives a random version.
 
 Existing grants with a current stored random access version remain valid. View
-fingerprints use a `v2:` semantic projection, so presentation edits do not
+fingerprints use a `v3:` semantic projection, so presentation edits do not
 change them. Grants with older fingerprints, and grants issued with the fallback
 `initial` version, need a new connection. Already-invalid versions are never
 restored. No database migration or passive-read write is required.

@@ -1,6 +1,7 @@
 import { matchesCategoryFilters, type CategoryFilter } from './categories';
-import { closedSectionLabel, keepsClosed } from './closed-items';
+import { closedSectionLabel } from './closed-items';
 import { groupWithClosed, type GroupContext } from './grouping';
+import { hides } from './hideable';
 import { SEARCH_VIEW_ID } from './item-views';
 import { sortItemsBy, sortOfView } from './sorting';
 import type { CategoryGroup, DashItem, DashKind, ItemView } from './types';
@@ -26,7 +27,7 @@ export function withFoundRows(yours: DashItem[], found: DashItem[], view: string
 }
 
 export const inSavedView = (item: DashItem, view: ItemView) =>
-	item.views.includes(view.id) || (keepsClosed(view) && item.retainedIn.includes(view.id));
+	item.views.includes(view.id) || (!hides(view, 'closed') && item.retainedIn.includes(view.id));
 
 export const inViewPopulation = (item: DashItem, view: ItemView, showSnoozed = false) =>
 	item.dismissed === showSnoozed && inSavedView(item, view);

@@ -89,7 +89,7 @@ When Hush sees a pull request or issue in a view get merged or closed, it does n
 - The section is the same for every Group by. Choose its name to close it or open it, as with other sections.
 - The numbers on the tabs and on the app icon do not count these items: they need nothing from you.
 - To remove one before the 24 hours end, snooze it until new activity ({{key:dash.snooze}}).
-- To turn this off for a view, turn off **Merged and closed** in the **Display** button. Each view keeps its own choice (the [`keepClosed`](/docs/settings#views) of the view).
+- To turn this off for a view, turn off **Merged and closed** under **Also show** in the **Display** menu. Each view keeps its own choice. See [What a view hides](/docs/views#what-a-view-hides).
 - A view whose searches find merged or closed items themselves, for example with `is:merged`, lists them in their usual sections, for as long as the searches find them.
 
 ## Order and reasons

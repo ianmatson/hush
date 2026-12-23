@@ -1,4 +1,5 @@
 import { stillKept } from '../shared/closed-items';
+import { hides } from '../shared/hideable';
 import { usableWindow } from './sources';
 import type { CompiledView, Item, ItemId, Membership, Source, ViewState } from './types';
 
@@ -58,7 +59,7 @@ function seed(view: CompiledView, previous: ViewState, found: Membership, ctx: T
 }
 
 function retain(view: CompiledView, previous: ViewState, ctx: TransitionContext): ItemId[] {
-	if (view.view.keepClosed === false) return [];
+	if (hides(view.view, 'closed')) return [];
 	const closedAndKept = (id: ItemId) => {
 		const item = ctx.items.get(id);
 		return !!item && item.facts.state !== 'open' && stillKept(item.facts, ctx.now);

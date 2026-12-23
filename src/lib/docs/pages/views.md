@@ -62,7 +62,6 @@ A search can read a GitHub project board. Name the project with `project:` and o
 - `acme/12` is the owner of the project and its number, from the project's address (`github.com/orgs/acme/projects/12`).
 - Hush does not add `archived:false` to a board search.
 - Draft items on the board are left out: they are not pull requests or issues.
-- Hidden bots and others' drafts are not hidden here: someone put them on the board.
 - It needs the `project` scope. A token from before Hush read boards does not have it: then a note above the list says so. See [project boards](/docs/github-access#project-boards).
 
 A search with `project:` but no `status:` is a normal GitHub search: it finds every open item in the project, whatever its column.
@@ -80,6 +79,20 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 - The number on a tab counts the unread items in the view that are not snoozed, muted, or in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). See [Unread](/docs/pull-requests-and-issues#unread).
 - {{key:dash.view.1}} to {{key:dash.view.9}} open your first nine views.
 - On a narrow window, views that do not fit go in **More**. On a phone, the top bar is one menu.
+
+## What a view hides
+
+A view shows everything that its searches find, except what you tell it to hide. A view that you make hides nothing at first. The **Mine** view that Hush starts with hides bots and the drafts of others.
+
+Choose what a view also shows under **Also show**, in the **Display** menu or in the view in **Settings → Views**:
+
+- **Merged and closed**: an item stays for 24 hours after it closed. See [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed).
+- **What bots open**, such as dependabot or a GitHub App. An item that asks for your review, or is assigned to you, always shows.
+- **Drafts of others**. Your own drafts always show.
+
+A search that asks for them by name always shows them: one with `author:` (such as `author:app/dependabot` or `author:bots`) shows what bots open, and one with `is:draft` shows drafts.
+
+When a view hides something, a line below its list says how much, such as “This view hides 3 from bots and 1 draft of others”. Choose **Show** there to show them from then on.
 
 ## Your start view
 
@@ -101,13 +114,11 @@ Hush does not read or change your GitHub notifications. An item that sent you a 
 
 In **Settings → Views → Your views**:
 
-- Choose a view to open it. Then change its name, its searches, and its Group by, make an [Atom feed](/docs/feeds) of it, or delete it with the trash button. You keep at least one view.
+- Choose a view to open it. Then change its name, its searches, [what it hides](#what-a-view-hides), and its Group by, make an [Atom feed](/docs/feeds) of it, or delete it with the trash button. You keep at least one view.
 - Drag a view to move it. The top bar shows the views in this order.
 - **Reset** puts back the Mine view and removes the others.
 
 Nothing changes until you choose **Save**. You can have up to {{value:max-views}} views.
-
-**Settings → Views → All views** hides what bots open, such as dependabot or a GitHub App ([`dash.hideBots`](/docs/settings#dash-hidebots)), and the drafts of others ([`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts)). Both are on by default. A search that asks for them shows them: one that names an author (`author:app/dependabot`, `author:bots`) shows what bots open, and one with `is:draft` shows drafts.
 
 A view can also alert you about each item that comes in. See [What alerts you](/docs/notifications#what-alerts-you).
 
@@ -122,7 +133,8 @@ Views are the [`views`](/docs/settings#views) setting:
 			"id": "mine",
 			"name": "Mine",
 			"searches": ["is:pr is:open review-requested:@me", "is:open involves:@me"],
-			"groupBy": "role"
+			"groupBy": "role",
+			"hide": ["bots", "drafts"]
 		},
 		{
 			"id": "website",

@@ -1,3 +1,4 @@
+import { countHidden, type HiddenGroup } from '../shared/hideable';
 import type { DashItem, DashProject, TeamDTO } from '../shared/types';
 import type { createEvaluator } from './evaluate';
 import type { CompiledView, ItemId, Row, SourceHealth, ViewState } from './types';
@@ -8,6 +9,7 @@ export interface ViewSummary {
 	id: string;
 	health: SourceHealth[];
 	skipped: string | null;
+	hidden: HiddenGroup[];
 	nextBoundary: number | null;
 }
 
@@ -44,6 +46,7 @@ export function presentItems(input: PresentInput): ItemsResponse {
 			id: view.view.id,
 			health: result.membership.health,
 			skipped: view.skipped,
+			hidden: countHidden(result.membership.hidden.values()),
 			nextBoundary: result.nextBoundary
 		});
 		for (const row of result.rows) {

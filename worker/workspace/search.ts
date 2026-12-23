@@ -17,11 +17,8 @@ export const tryAgainAfter = (retryAt: number, now: number) =>
 		'minute'
 	)}.`;
 
-export function compileSearch(search: string, data: WorkspaceData, now: number): Compiled {
-	const context = evaluationOf(data.config, data.items, data.sources, now);
-	const dash = { ...context.dash, hideBots: false, hideOthersDrafts: false };
-	return compileViews([unsavedView(search)], { ...context, dash });
-}
+export const compileSearch = (search: string, data: WorkspaceData, now: number): Compiled =>
+	compileViews([unsavedView(search)], evaluationOf(data.config, data.items, data.sources, now));
 
 const candidatesOf = (read: SourceRead) => (read.outcome === 'ok' ? read.window.candidates : []);
 

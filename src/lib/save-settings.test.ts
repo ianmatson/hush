@@ -82,11 +82,8 @@ describe('applySettings', () => {
 	});
 
 	it('changes only the given keys of a group', async () => {
-		const saving = applySettings({ dash: { hideBots: !DEFAULT_SETTINGS.dash.hideBots } });
-		expect(cachedSettings()?.dash).toEqual({
-			...DEFAULT_SETTINGS.dash,
-			hideBots: !DEFAULT_SETTINGS.dash.hideBots
-		});
+		const saving = applySettings({ dash: { staleDays: 5 } });
+		expect(cachedSettings()?.dash).toEqual({ ...DEFAULT_SETTINGS.dash, staleDays: 5 });
 		await flush();
 		pending[0].answer();
 		await saving;

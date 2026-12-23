@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { countHidden } from '../shared/hideable';
 import { awaitsFirstRead, type ViewSummary } from './present';
 import type { SourceHealth } from './types';
 
@@ -11,7 +12,7 @@ const health = (over: Partial<SourceHealth> = {}): SourceHealth => ({
 	...over
 });
 const answer = (...health: SourceHealth[]): { views: ViewSummary[] } => ({
-	views: [{ id: 'mine', health, skipped: null, nextBoundary: null }]
+	views: [{ id: 'mine', health, skipped: null, hidden: [], nextBoundary: null }]
 });
 
 describe('awaitsFirstRead', () => {

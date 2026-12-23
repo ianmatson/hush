@@ -207,7 +207,7 @@ describe('closed items', () => {
 
 	it('does not keep closed items when the view turns that off', () => {
 		const a = facts(1);
-		const noKeep = [view('v', open, { keepClosed: false })];
+		const noKeep = [view('v', open, { hide: ['closed'] })];
 		const member = step({ views: noKeep, items: [item(a)], results: { 0: [a.id] } }, null);
 		const closed = step(
 			{ views: noKeep, items: [item(merged(5))], results: { 0: [] } },
@@ -269,7 +269,7 @@ describe('closed items', () => {
 
 	it('lists closed items of a closed-item search as ordinary members, also with retention off', () => {
 		const done = merged((3 * DAY_MS) / MINUTE_MS);
-		const search = [view('v', ['is:pr is:merged repo:PostHog/posthog'], { keepClosed: false })];
+		const search = [view('v', ['is:pr is:merged repo:PostHog/posthog'], { hide: ['closed'] })];
 		const result = step({ views: search, items: [item(done)], results: { 0: [done.id] } }, null);
 		expect(result.state.members).toEqual([done.id]);
 	});

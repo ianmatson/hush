@@ -51,8 +51,8 @@ Keep MCP grants separate. Webhook routes contain no item titles, bodies, or user
 
 Preserve each remote query's association with its own local predicate. A matching clause admits an item to its view.
 The compiler owns kind constraints, `@me`, `@team`, relative dates, `archived:false`, and board versus search readers.
-Compile applicable hide rules into the predicate. Derive the board bot/draft exception from the adapter; no visibility-policy object is needed.
-One board clause cannot exempt another clause's results. Keep existing language limits, including `about:` in category rules only.
+Each clause applies what its view hides, except the kinds that its own search asks for by name. The evaluator counts what it leaves out.
+Keep existing language limits, including `about:` in category rules only.
 Compute categories before local category filters. Required unknown inputs cannot pass, including through negation.
 
 Deduplicate sources by concrete query, adapter, kind, and credential generation within one user.
@@ -89,9 +89,9 @@ Combine fact and admission causes per item in the commit and with its pending al
 
 ## 6. Closure and interest
 
-An observed open-to-closed transition retains the item in previous member views that enable `keepClosed`, until `closedAt + 24h`.
+An observed open-to-closed transition retains the item in previous member views that do not hide `closed`, until `closedAt + 24h`.
 Reopening cancels retention. Snooze/mute still apply. Access loss removes the item regardless of retention.
-Explicit closed-item searches supply ordinary membership independently of retention. `keepClosed:false` must not remove their results.
+Explicit closed-item searches supply ordinary membership independently of retention. A view that hides `closed` must not lose their results.
 Never preserve false source hits to implement retention; shared sources can serve views with different retention settings.
 
 Keep a bounded summary read of departed open members before committing the source replacement, where the work budget permits.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { closedSectionLabel, keepsClosed } from './closed-items';
+import { closedSectionLabel } from './closed-items';
+import { hides } from './hideable';
 import { matchesCategoryFilters } from './categories';
 import { groupWithClosed } from './grouping';
 import { SORT_BY_ORDER, sortItemsBy, sortOfView } from './sorting';
@@ -108,7 +109,7 @@ describe('shared saved view projection', () => {
 		expect(
 			viewPopulation(items, view, groups, [{ notSortedIn: 'effort' }]).map((i) => i.id)
 		).toEqual(['b', 'closed']);
-		expect(inSavedView(items[3], { ...view, keepClosed: false })).toBe(false);
+		expect(inSavedView(items[3], { ...view, hide: ['closed'] })).toBe(false);
 	});
 
 	it('uses saved category order, manual category placement, and the closed section', () => {
@@ -164,7 +165,8 @@ describe('shared saved view projection', () => {
 							.filter(
 								(i) =>
 									i.dismissed === false &&
-									(i.views.includes(v.id) || (keepsClosed(v) && i.retainedIn.includes(v.id))) &&
+									(i.views.includes(v.id) ||
+										(!hides(v, 'closed') && i.retainedIn.includes(v.id))) &&
 									matchesCategoryFilters(i.categories, [], groups)
 							)
 							.map((i) => ({ ...i, retained: !i.views.includes(v.id) }));

@@ -1,8 +1,7 @@
 import type { Snapshot } from '../shared/changes';
 import type { SnoozeEvent } from '../shared/snooze';
-import type { HiddenByDefault } from '../shared/dashboard';
 import type { SubjectFacts } from '../shared/subject';
-import type { DashItem, DashKind, ItemView } from '../shared/types';
+import type { DashItem, DashKind, HiddenKind, ItemView } from '../shared/types';
 
 export type ItemId = string;
 
@@ -76,7 +75,7 @@ export interface Clause {
 	sourceId: string;
 	kind: DashKind;
 	local: string;
-	hidden: HiddenByDefault;
+	hidden: HiddenKind[];
 	openOnly: boolean;
 	teams: string[] | null;
 	orDirect: boolean;
@@ -111,6 +110,7 @@ export interface SourceHealth {
 export interface Membership {
 	candidates: Set<ItemId>;
 	members: Set<ItemId>;
+	hidden: Map<ItemId, { kind: DashKind; as: HiddenKind[] }>;
 	unsettled: Set<ItemId>;
 	validBindings: Set<string>;
 	acceptedBy: Map<string, Set<ItemId>>;

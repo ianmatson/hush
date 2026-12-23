@@ -27,8 +27,11 @@
 		if (lastError) throw new Error(lastError);
 	}
 
-	const change = (changed: ItemView, patch: Partial<ItemView>) =>
-		void saveSettings({ views: views.map((v) => (v === changed ? { ...v, ...patch } : v)) });
+	const change = (changed: ItemView, patch: Partial<ItemView>, message?: string) =>
+		void saveSettings(
+			{ views: views.map((v) => (v === changed ? { ...v, ...patch } : v)) },
+			message
+		);
 </script>
 
 <svelte:head><title>{view?.name ?? 'View'} · Hush</title></svelte:head>
@@ -41,7 +44,7 @@
 			updatedAt={me.data?.lastPollAt ?? items.data?.evaluatedAt ?? null}
 			problem={me.data?.lastPollError}
 			onrefresh={refresh}
-			onchange={(patch) => change(view, patch)}
+			onchange={(patch, message) => change(view, patch, message)}
 		/>
 	{/key}
 {:else if me.data}

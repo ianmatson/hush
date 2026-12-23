@@ -1,6 +1,7 @@
 import type { PushMark } from '../../src/lib/shared/push-policy';
 import type { Item, ItemId, Source, ViewState } from '../../src/lib/model/types';
 import type { AlertCause, CommitResult, Config, WorkspaceData } from './commit';
+import { withHidePerView } from './hide-per-view';
 
 export type SqlValue = string | number | null;
 
@@ -125,6 +126,9 @@ export class WorkspaceStore {
 
 	migrate() {
 		this.storage.sql.exec(WORKSPACE_SCHEMA);
+		const config = this.readState<Config>(CONFIG_KEY);
+		const converted = config && withHidePerView(config);
+		if (converted !== config) this.writeState(CONFIG_KEY, converted);
 	}
 
 	readState<T>(key: string): T | null {

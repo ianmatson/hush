@@ -7,17 +7,28 @@ import type { PaletteCommand, PaletteGroup } from '$lib/palette.svelte';
 import type { Selection } from '$lib/selection.svelte';
 import type { CategoryPin } from '$lib/shared/categories';
 import { ASK_LABEL } from '$lib/shared/dashboard';
-import { groupByOptions } from '$lib/shared/grouping';
+import type { GroupByOption } from '$lib/shared/grouping';
+import { hideChoices } from '$lib/shared/hideable';
 import { itemPagePath } from '$lib/shared/item-page';
 import { DEFAULT_MENUS, MENU_ITEMS } from '$lib/shared/menus';
-import { SORT_BY, SORT_BY_ORDER, dirLabel, reversedSort, sortWithBy } from '$lib/shared/sorting';
-import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSort } from '$lib/shared/types';
+import {
+	SORT_BY,
+	SORT_BY_ORDER,
+	dirLabel,
+	reversedSort,
+	sortOfView,
+	sortWithBy
+} from '$lib/shared/sorting';
+import { lowerFirstWord } from '$lib/shared/text';
+import type { CategoryGroup, DashItem, Hideable, ItemView } from '$lib/shared/types';
 import { inYourViews } from '$lib/shared/view-projection';
 import { snoozeMenu } from '$lib/snooze-menu';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
 import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
 import CheckCheck from '@lucide/svelte/icons/check-check';
+import Eye from '@lucide/svelte/icons/eye';
+import EyeOff from '@lucide/svelte/icons/eye-off';
 import Mail from '@lucide/svelte/icons/mail';
 import Pencil from '@lucide/svelte/icons/pencil';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -38,13 +49,10 @@ export interface ItemContext extends ItemActions {
 export interface ListContext extends ItemContext {
 	readonly showSnoozed: boolean;
 	readonly unreadCount: number;
-	readonly groupBy: GroupBy;
-	readonly hasSections: boolean;
+	readonly view: ItemView;
 	readonly editPath: string | null;
-	setGroupBy(by: GroupBy): void;
-	readonly sort: ViewSort;
-	setSort(sort: ViewSort): void;
-	readonly projects: DashProject[];
+	change(patch: Partial<ItemView>): void;
+	readonly groupByChoices: GroupByOption[];
 	/** The visible items' ids, in list order. */
 	readonly order: string[];
 	/** Your menu order (Settings → Shortcuts). */
@@ -193,6 +201,44 @@ const editCommand = (path: string): PaletteCommand => ({
 	run: () => goto(path)
 });
 
+const HIDE_KEYWORDS: Record<Hideable, string[]> = {
+	closed: ['done', 'recent'],
+	bots: ['dependabot', 'renovate', 'apps'],
+	drafts: ['pull requests']
+};
+
+const hideCommands = ({ view, change }: ListContext): PaletteCommand[] =>
+	hideChoices(view).map(({ kind, label, hidden, toggled }) => ({
+		key: `hide-${kind}`,
+		label: `${hidden ? 'Show' : 'Hide'} ${lowerFirstWord(label)}`,
+		icon: hidden ? Eye : EyeOff,
+		keywords: HIDE_KEYWORDS[kind],
+		whenSearched: true,
+		run: () => change({ hide: toggled })
+	}));
+
+const sortCommands = ({ view, change }: ListContext): PaletteCommand[] => {
+	const sort = sortOfView(view);
+	return [
+		...SORT_BY_ORDER.filter((by) => by !== sort.by).map((by) => ({
+			key: `sort-by-${by}`,
+			label: `Sort by: ${SORT_BY[by].label}`,
+			icon: ArrowUpDown,
+			keywords: ['order'],
+			whenSearched: true,
+			run: () => change({ sort: sortWithBy(sort, by) })
+		})),
+		{
+			key: 'sort-reverse',
+			label: `Sort: ${dirLabel(reversedSort(sort))}`,
+			icon: ArrowUpDown,
+			keywords: ['order', 'reverse'],
+			whenSearched: true,
+			run: () => change({ sort: reversedSort(sort) })
+		}
+	];
+};
+
 const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 	{
 		key: 'refresh',
@@ -221,33 +267,18 @@ const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 				}
 			]
 		: []),
-	...(ctx.editPath ? [editCommand(ctx.editPath)] : []),
-	...groupByOptions(ctx.categoryGroups, ctx.projects, ctx.hasSections)
-		.filter((option) => option.id !== ctx.groupBy)
+	...(ctx.editPath ? [editCommand(ctx.editPath), ...hideCommands(ctx)] : []),
+	...ctx.groupByChoices
+		.filter((option) => option.id !== ctx.view.groupBy)
 		.map((option) => ({
 			key: `group-by-${option.id}`,
 			label: `Group by: ${option.label}`,
 			icon: Rows3,
 			keywords: ['sections'],
 			whenSearched: true,
-			run: () => ctx.setGroupBy(option.id)
+			run: () => ctx.change({ groupBy: option.id })
 		})),
-	...SORT_BY_ORDER.filter((by) => by !== ctx.sort.by).map((by) => ({
-		key: `sort-by-${by}`,
-		label: `Sort by: ${SORT_BY[by].label}`,
-		icon: ArrowUpDown,
-		keywords: ['order'],
-		whenSearched: true,
-		run: () => ctx.setSort(sortWithBy(ctx.sort, by))
-	})),
-	{
-		key: 'sort-reverse',
-		label: `Sort: ${dirLabel(reversedSort(ctx.sort))}`,
-		icon: ArrowUpDown,
-		keywords: ['order', 'reverse'],
-		whenSearched: true,
-		run: () => ctx.setSort(reversedSort(ctx.sort))
-	}
+	...sortCommands(ctx)
 ];
 
 export function listCommands(ctx: ListContext, ids: string[]): PaletteGroup[] {

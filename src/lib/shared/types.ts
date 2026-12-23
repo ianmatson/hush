@@ -202,6 +202,9 @@ export interface ViewSort {
 	turnFirst: boolean;
 }
 
+export type HiddenKind = 'bots' | 'drafts';
+export type Hideable = 'closed' | HiddenKind;
+
 export interface ItemView {
 	id: string;
 	name: string;
@@ -209,7 +212,7 @@ export interface ItemView {
 	groupBy: GroupBy;
 	sort?: ViewSort;
 	pushNew?: boolean;
-	keepClosed?: boolean;
+	hide?: Hideable[];
 	sections?: ViewSection[];
 }
 
@@ -218,10 +221,6 @@ export interface DashSettings {
 	excludedTeams: string[];
 	/** An item that waits longer than this is marked stale. */
 	staleDays: number;
-	/** Hide draft PRs that you did not open. */
-	hideOthersDrafts: boolean;
-	/** Hide PRs and issues that bots opened (dependabot, renovate…). */
-	hideBots: boolean;
 }
 
 export interface TeamDTO {

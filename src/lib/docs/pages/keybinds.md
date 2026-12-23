@@ -11,9 +11,9 @@ Hush works from the keyboard. Press {{key:help}} on any page to see every shortc
 
 - **Pull requests and issues** of your views, by title, repository, number, label, or author. Enter peeks at the item, and `Mod`+Enter opens it on GitHub.
 - **Actions** on your selection, on the item in the peek or under the cursor, or on the item of a full page. All the choices of its menus are here, so you can type “snooze monday”, “effort low”, or “merge”.
-- **This view**: refresh from GitHub, mark all as read, edit the view, or change **Group by** and **Sort by**.
+- **This view**: refresh from GitHub, mark all as read, edit the view, hide or show what bots open, or change **Group by** and **Sort by**.
 - **Views** and **Settings**: every view, and each settings page.
-- **Turn on or off**: type a word from a setting, for example “bots”, “drafts”, or “push”. Enter turns it on or off.
+- **Turn on or off**: type a word from a setting, for example “push”, “blockers”, or “Jev”. Enter turns it on or off.
 - **Hush**: undo the last action, switch to dark (or light) mode, choose a theme, or sign out.
 
 Paste the link of a pull request or issue on GitHub to open it in Hush. Search finds only what Hush already has, so its last choice always [searches GitHub](/docs/views#search-github) for the same words.

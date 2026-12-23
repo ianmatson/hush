@@ -9,9 +9,7 @@ import type { Ask, DashItem, DashSettings, TeamDTO, Turn, TurnedItem } from './t
 
 export const DEFAULT_DASH: DashSettings = {
 	excludedTeams: [],
-	staleDays: 3,
-	hideOthersDrafts: true,
-	hideBots: true
+	staleDays: 3
 };
 
 export const MAX_SEARCH_TEAMS = 15;
@@ -232,17 +230,6 @@ export function finishItem(
 	return { ...facts, ...t, stale, dismissed: false };
 }
 
-export type HiddenByDefault = Pick<DashSettings, 'hideOthersDrafts' | 'hideBots'>;
-
-/** Server-side filters from the settings. */
-export function keepItem(i: DashFacts, me: string, hidden: HiddenByDefault): boolean {
-	const mine = sameLogin(i.author, me);
-	const assignedToMe = i.assignees.some((a) => sameLogin(a, me));
-	if (hidden.hideOthersDrafts && i.draft && !mine) return false;
-	if (hidden.hideBots && i.authorIsBot && !i.requestedMe && !assignedToMe) return false;
-	return true;
-}
-
 export const TURN_ORDER: Record<Turn, number> = { you: 0, team: 1, them: 2, none: 3 };
 
 export function sortItems<
@@ -274,7 +261,5 @@ export function validateDash(d: unknown): string | null {
 		(!Number.isInteger(x.staleDays) || x.staleDays < 1 || x.staleDays > 60)
 	)
 		return 'Stale days must be a whole number from 1 to 60.';
-	for (const k of ['hideOthersDrafts', 'hideBots'] as const)
-		if (x[k] !== undefined && typeof x[k] !== 'boolean') return `"${k}" must be true or false.`;
 	return null;
 }

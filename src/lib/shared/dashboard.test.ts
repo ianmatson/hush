@@ -3,7 +3,6 @@ import {
 	computeTurn,
 	DEFAULT_DASH,
 	expandTeams,
-	keepItem,
 	sortItems,
 	validateDash,
 	type DashFacts
@@ -219,21 +218,7 @@ describe('expandTeams', () => {
 	});
 });
 
-describe('filters, sorting, validation', () => {
-	it('hides drafts and bot PRs by others unless my review is requested or I am assigned', () => {
-		expect(keepItem(base({ draft: true }), 'ian', DEFAULT_DASH)).toBe(false);
-		expect(keepItem(base({ draft: true, author: 'ian' }), 'ian', DEFAULT_DASH)).toBe(true);
-		const bot = { author: 'dependabot[bot]', authorIsBot: true };
-		expect(keepItem(base(bot), 'ian', DEFAULT_DASH)).toBe(false);
-		expect(keepItem(base({ ...bot, requestedMe: true }), 'ian', DEFAULT_DASH)).toBe(true);
-		expect(
-			keepItem(
-				base({ author: 'posthog', authorIsBot: true, assignees: ['Ian'] }),
-				'ian',
-				DEFAULT_DASH
-			)
-		).toBe(true);
-	});
+describe('sorting and validation', () => {
 	it('sorts your turn first, then priority, then the longest wait', () => {
 		const items = [
 			{ id: 'a', turn: 'them' as const, priority: 0, waitingSince: '2026-01-01T00:00:00Z' },

@@ -1,7 +1,6 @@
 import { viewKinds } from '../../src/lib/shared/item-views';
 import { savedViewSections, viewPopulation } from '../../src/lib/shared/view-projection';
 import type { DashKind, ItemView } from '../../src/lib/shared/types';
-import { keepsClosed } from '../../src/lib/shared/closed-items';
 import { sortOfView } from '../../src/lib/shared/sorting';
 import type { SavedViewsSnapshot } from './snapshot';
 import { categoriesOfView, grantedSnapshot, itemInView, type SavedViewGrant } from './grant';
@@ -42,7 +41,7 @@ const viewInfo = (view: ItemView) => ({
 	kinds: viewKinds(view),
 	groupBy: view.groupBy,
 	sort: sortOfView(view),
-	keepClosed: keepsClosed(view),
+	hide: view.hide ?? [],
 	sections: view.sections?.map(({ name }) => ({ name }))
 });
 

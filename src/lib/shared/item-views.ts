@@ -9,7 +9,7 @@ import {
 } from './query';
 import { viewSortError } from './sorting';
 import { MAX_NAME_CHARS } from './text';
-import type { DashKind, ItemView } from './types';
+import type { DashKind, HiddenKind, Hideable, ItemView } from './types';
 
 export const MAX_VIEWS = 12;
 export const MAX_VIEW_SEARCHES = 5;
@@ -56,7 +56,8 @@ export const DEFAULT_VIEWS: ItemView[] = [
 			'is:open involves:@me',
 			'is:pr is:open reviewed-by:@me -author:@me'
 		],
-		groupBy: 'role'
+		groupBy: 'role',
+		hide: ['bots', 'drafts']
 	}
 ];
 
@@ -65,6 +66,8 @@ const ONLY_PRS =
 const ONLY_ISSUES = /(?:^|\s)(?:is:issue|type:issue)(?:\s|$)/i;
 const NAMES_A_KIND = /(?:^|\s)(?:is:pr|is:issue|type:pr|type:issue)(?:\s|$)/i;
 const DASH_KINDS: DashKind[] = ['pr', 'issue'];
+export const HIDDEN_KINDS: readonly HiddenKind[] = ['bots', 'drafts'];
+export const HIDEABLE: readonly Hideable[] = ['closed', ...HIDDEN_KINDS];
 
 export function searchKinds({ text }: SearchChoice): DashKind[] {
 	if (ONLY_ISSUES.test(text)) return ['issue'];
@@ -122,6 +125,9 @@ function searchesError({ name, searches }: Pick<ItemView, 'name' | 'searches'>):
 		: null;
 }
 
+const hideOk = (hide: unknown) =>
+	Array.isArray(hide) && hide.every((kind) => HIDEABLE.includes(kind));
+
 function validateView(
 	v: Partial<ItemView> | null,
 	ids: Set<string>,
@@ -148,8 +154,8 @@ function validateView(
 	if (sortErr) return `"${v.name}": ${sortErr}`;
 	if (v.pushNew !== undefined && typeof v.pushNew !== 'boolean')
 		return `"${v.name}": "pushNew" must be true or false.`;
-	if (v.keepClosed !== undefined && typeof v.keepClosed !== 'boolean')
-		return `"${v.name}": "keepClosed" must be true or false.`;
+	if (v.hide !== undefined && !hideOk(v.hide))
+		return `"${v.name}": "hide" must be a list of ${HIDEABLE.map((kind) => `"${kind}"`).join(', ')}.`;
 	return null;
 }
 

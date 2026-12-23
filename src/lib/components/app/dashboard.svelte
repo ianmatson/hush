@@ -27,7 +27,6 @@
 	import { Selection } from '$lib/selection.svelte';
 	import { listTarget } from '$lib/list-target';
 	import { tokenHelp } from '$lib/token-help';
-	import { sortOfView } from '$lib/shared/sorting';
 	import {
 		inSavedView,
 		inViewPopulation,
@@ -42,7 +41,7 @@
 		groupByOptions,
 		projectsHolding
 	} from '$lib/shared/grouping';
-	import { closedSectionLabel, keepsClosed } from '$lib/shared/closed-items';
+	import { HIDDEN_LABELS, hiddenIn, hides, withHidden } from '$lib/shared/hideable';
 	import { projectAccessOf } from '$lib/shared/projects';
 	import {
 		findStacks,
@@ -55,15 +54,9 @@
 	} from '$lib/shared/stacks';
 	import StackStrip from './stack-strip.svelte';
 	import StackOutsideRow from './stack-outside-row.svelte';
-	import type {
-		DashItem,
-		DashKind,
-		DashProject,
-		GroupBy,
-		ItemView,
-		ViewSort
-	} from '$lib/shared/types';
+	import type { DashItem, DashKind, DashProject, ItemView } from '$lib/shared/types';
 	import { isSavedView, viewKinds } from '$lib/shared/item-views';
+	import { listed as inWords, lowerFirstWord } from '$lib/shared/text';
 	import {
 		matchesCategoryFilter,
 		type CategoryFilter,
@@ -117,7 +110,7 @@
 		updatedAt: number | null;
 		problem?: string | null;
 		onrefresh: () => Promise<unknown>;
-		onchange: (patch: Partial<ItemView>) => void;
+		onchange: (patch: Partial<ItemView>, message?: string) => void;
 	} = $props();
 	const PREFETCH_AFTER_MS = 500;
 	const saved = $derived(isSavedView(view));
@@ -181,8 +174,6 @@
 
 	const marksFor = (i: DashItem): RowMark[] => rowMarks(i.categories, me.data?.settings);
 
-	const keepClosed = $derived(keepsClosed(view));
-	const closedLabel = $derived(closedSectionLabel(kinds));
 	const inView = (i: DashItem) => inSavedView(i, view);
 	const visibleItems = $derived(rows.filter((i) => !i.dismissed && inView(i)));
 	const inShownPopulation = (i: DashItem) => inViewPopulation(i, view, showSnoozed);
@@ -216,12 +207,14 @@
 		id !== null && id === peek.heldId && owns && filtered.some((i) => i.id === id);
 
 	const groupBy = $derived(view.groupBy);
-	const viewSort = $derived(sortOfView(view));
-	const population = $derived(JSON.stringify([showing, showSnoozed, categoryFilter, keepClosed]));
+	const population = $derived(
+		JSON.stringify([showing, showSnoozed, categoryFilter, hides(view, 'closed')])
+	);
 	const projects = $derived<DashProject[]>(projectsHolding(visibleItems, projectsRead, groupBy));
 	const noProjectAccess = $derived(!!me.data && projectAccessOf(me.data.scopes ?? []) === 'none');
-	const hasSections = $derived(!!view.sections?.length);
-	const groupByChoices = $derived(groupByOptions(categoryGroups, projects, hasSections));
+	const groupByChoices = $derived(
+		groupByOptions(categoryGroups, projects, !!view.sections?.length)
+	);
 	const editPath = $derived(saved ? `/settings/views#view-${view.id}` : null);
 	const groupByName = $derived(groupByLabel(groupBy, categoryGroups, projectsRead));
 	const sections = $derived(
@@ -515,9 +508,16 @@
 			(i) => i.kind === k && i.views.includes(view.id) && inShownPopulation(i)
 		).length;
 
-	const setGroupBy = (by: GroupBy) => by !== view.groupBy && onchange({ groupBy: by });
-	const setSort = (sort: ViewSort) => onchange({ sort });
-	const setKeepClosed = (on: boolean) => onchange({ keepClosed: on ? undefined : false });
+	const hidden = $derived(
+		summary && !showSnoozed ? hiddenIn(summary.hidden, kinds) : { kinds: [], inWords: '' }
+	);
+	function showHidden() {
+		const names = hidden.kinds.map((kind) => lowerFirstWord(HIDDEN_LABELS[kind]));
+		onchange(
+			{ hide: withHidden(view, hidden.kinds, false) },
+			`${view.name} now shows ${inWords(names, 'and')}`
+		);
+	}
 
 	function pinCategory(ids: string[], categoryPin: CategoryPin) {
 		sel.drop(ids);
@@ -667,20 +667,13 @@
 		get unreadCount() {
 			return unreadCount;
 		},
-		get groupBy() {
-			return groupBy;
-		},
-		get hasSections() {
-			return hasSections;
+		get view() {
+			return view;
 		},
 		get editPath() {
 			return editPath;
 		},
-		setGroupBy,
-		get sort() {
-			return viewSort;
-		},
-		setSort,
+		change: (patch) => onchange(patch),
 		get order() {
 			return order;
 		},
@@ -690,8 +683,8 @@
 		get categoryGroups() {
 			return categoryGroups;
 		},
-		get projects() {
-			return projects;
+		get groupByChoices() {
+			return groupByChoices;
 		},
 		pinCategory,
 		sel,
@@ -740,17 +733,12 @@
 				onclick={() => (showSnoozed = !showSnoozed)}
 			/>
 			<DisplayMenu
-				{groupBy}
+				{view}
 				{groupByName}
 				{groupByChoices}
-				{setGroupBy}
-				sort={viewSort}
-				{setSort}
 				{editPath}
 				{noProjectAccess}
-				{keepClosed}
-				{setKeepClosed}
-				{closedLabel}
+				onchange={(patch) => onchange(patch)}
 			/>
 			<KindSelect
 				kinds={viewKinds(view)}
@@ -824,6 +812,9 @@
 				<AppMenu entries={menuFor(menuIds)} kind="context" />
 			</ContextMenu.Content>
 		</ContextMenu.Root>
+		{#if listed.length && hidden.inWords}
+			<p class="px-3 text-xs text-pretty text-muted-foreground">{@render whatIsHidden()}</p>
+		{/if}
 	{/if}
 </main>
 
@@ -845,7 +836,11 @@
 	{:else if answer && !failed && saved}
 		<EmptyState icon={Check} title="All quiet" drawn>
 			No open {nouns} in {view.name}.
-			<a class="text-link" href={editPath}>Edit its searches</a>
+			{#if hidden.inWords}
+				{@render whatIsHidden()}
+			{:else}
+				<a class="text-link" href={editPath}>Edit its searches</a>
+			{/if}
 		</EmptyState>
 	{:else if answer && !failed}
 		<EmptyState
@@ -856,6 +851,11 @@
 			No {nouns} match this search.
 		</EmptyState>
 	{/if}
+{/snippet}
+
+{#snippet whatIsHidden()}
+	This view hides {hidden.inWords}.
+	<button type="button" class="text-link" onclick={showHidden}>Show</button>
 {/snippet}
 
 {#snippet showHiddenMatches()}

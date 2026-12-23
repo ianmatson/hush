@@ -84,7 +84,16 @@ To push less, choose fewer facts. To see less, leave big teams out of `@team` se
 ```json settings
 {
 	"pushFacts": ["review-requested", "mentioned", "ci-failed"],
-	"dash": { "excludedTeams": ["acme/everyone"], "hideBots": true, "hideOthersDrafts": true }
+	"dash": { "excludedTeams": ["acme/everyone"] },
+	"views": [
+		{
+			"id": "mine",
+			"name": "Mine",
+			"searches": ["is:pr is:open review-requested:@me", "is:open involves:@me"],
+			"groupBy": "role",
+			"hide": ["bots", "drafts"]
+		}
+	]
 }
 ```
 

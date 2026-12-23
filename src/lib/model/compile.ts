@@ -1,14 +1,23 @@
 import { searchFindsOnlyOpen } from '../shared/closed-items';
-import { expandTeams, type HiddenByDefault } from '../shared/dashboard';
+import { expandTeams } from '../shared/dashboard';
 import { cyrb53 } from '../shared/decisions';
-import { searchesUseCategories, searchKinds, viewChoices, withKind } from '../shared/item-views';
+import { hides } from '../shared/hideable';
+import {
+	HIDDEN_KINDS,
+	searchesUseCategories,
+	searchKinds,
+	viewChoices,
+	withKind
+} from '../shared/item-views';
 import { readsBoard } from '../shared/projects';
 import { resolveToday, type SearchChoice } from '../shared/query';
-import type { CategoryGroup, DashSettings, ItemView, TeamDTO } from '../shared/types';
+import type { CategoryGroup, DashSettings, HiddenKind, ItemView, TeamDTO } from '../shared/types';
 import type { Clause, CompiledView, SourceSpec } from './types';
 
-const NAMES_AUTHORS = /(?:^|\s)author:/i;
-const NAMES_DRAFTS = /(?:^|\s)-?(?:is:draft|draft:)/i;
+const NAMED_BY: Record<HiddenKind, RegExp> = {
+	bots: /(?:^|\s)author:/i,
+	drafts: /(?:^|\s)-?(?:is:draft|draft:)/i
+};
 const NAMES_ARCHIVED = /(?:^|\s)-?archived:/i;
 
 export interface CompileContext {
@@ -26,13 +35,11 @@ export interface Compiled {
 }
 
 export function viewScope(view: ItemView, ctx: Omit<CompileContext, 'teams' | 'now'>): string {
-	const { hideBots, hideOthersDrafts, excludedTeams } = ctx.dash;
 	return cyrb53(
 		JSON.stringify([
 			view.searches,
-			hideBots,
-			hideOthersDrafts,
-			[...excludedTeams].sort(),
+			...HIDDEN_KINDS.map((kind) => hides(view, kind)),
+			[...ctx.dash.excludedTeams].sort(),
 			searchesUseCategories(view)
 				? [ctx.categoryGroups, ctx.smartDecisions, ctx.analysisVersion]
 				: null
@@ -53,10 +60,8 @@ function sourceSpecOf(kind: SourceSpec['kind'], template: string, now: number): 
 const withoutArchivedRepos = (query: string) =>
 	readsBoard(query) || NAMES_ARCHIVED.test(query) ? query : `${query} archived:false`;
 
-const hiddenFrom = ({ text }: SearchChoice, dash: DashSettings): HiddenByDefault => ({
-	hideBots: dash.hideBots && !readsBoard(text) && !NAMES_AUTHORS.test(text),
-	hideOthersDrafts: dash.hideOthersDrafts && !readsBoard(text) && !NAMES_DRAFTS.test(text)
-});
+const hiddenFrom = (view: ItemView, { text }: SearchChoice) =>
+	HIDDEN_KINDS.filter((kind) => hides(view, kind) && !NAMED_BY[kind].test(text));
 
 function compileView(view: ItemView, ctx: CompileContext, sources: Map<string, SourceSpec>) {
 	const clauses: Clause[] = [];
@@ -74,7 +79,7 @@ function compileView(view: ItemView, ctx: CompileContext, sources: Map<string, S
 					sourceId: spec.id,
 					kind,
 					local: choice.hush,
-					hidden: hiddenFrom(choice, ctx.dash),
+					hidden: hiddenFrom(view, choice),
 					openOnly: searchFindsOnlyOpen(q),
 					teams,
 					orDirect

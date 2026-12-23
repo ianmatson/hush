@@ -4,7 +4,6 @@ import {
 	closedLabel,
 	closedSectionLabel,
 	closedTimeOf,
-	keepsClosed,
 	newestCloseFirst,
 	searchFindsOnlyOpen,
 	stillKept
@@ -15,12 +14,6 @@ const UPDATED_AT = '2026-10-13T12:00:00Z';
 const closedAtMs = Date.parse(CLOSED_AT);
 
 describe('closed items', () => {
-	it('keeps closed items in a view unless the view turns it off', () => {
-		expect(keepsClosed({})).toBe(true);
-		expect(keepsClosed({ keepClosed: true })).toBe(true);
-		expect(keepsClosed({ keepClosed: false })).toBe(false);
-	});
-
 	it('keeps an item for a day after it closed', () => {
 		const item = { closedAt: CLOSED_AT, updatedAt: UPDATED_AT };
 		expect(stillKept(item, closedAtMs + KEEP_CLOSED_MS - 1)).toBe(true);

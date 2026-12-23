@@ -1,4 +1,5 @@
-import { keepsClosed } from './closed-items';
+import { hides } from './hideable';
+import { HIDEABLE } from './item-views';
 import { searchesUseCategories } from './item-views';
 import { compileExpr, usesCategories } from './query';
 import type { ItemView, Settings } from './types';
@@ -22,7 +23,7 @@ export function viewAuthorization(view: ItemView) {
 		...without(view, ['name', 'sort', 'pushNew', 'sections']),
 		id: view.id,
 		groupBy: PRESENTATION_GROUPS.has(view.groupBy) ? 'items' : view.groupBy,
-		keepClosed: keepsClosed(view),
+		hide: HIDEABLE.filter((kind) => hides(view, kind)),
 		sections: view.sections?.map((section) => without(section, ['name'])),
 		sort: view.sort ? without(view.sort, ['by', 'dir', 'turnFirst']) : {}
 	};
@@ -84,4 +85,4 @@ async function fingerprint(value: unknown): Promise<string> {
 }
 
 export const fingerprintView = async (view: ItemView) =>
-	`v2:${await fingerprint(viewAuthorization(view))}`;
+	`v3:${await fingerprint(viewAuthorization(view))}`;

@@ -63,11 +63,11 @@ Grouped updates and a weekly schedule often cut Dependabot's pull requests to a 
 
 ## Where Hush helps
 
-Hush treats bots differently, with no setting to change:
+Hush treats bots differently from people:
 
 - A pull request that a bot opens is not your turn, unless it asks for your review by name. Its row says “Bot PR”.
 - A comment by a bot is not a reply to you, and it never pushes.
-- In your [views](/docs/views), bot pull requests and issues are left out by default ([`dash.hideBots`](/docs/settings#dash-hidebots)), unless your review is requested, you are assigned, or the search names an author. Turn off **Hide what bots open** in **Settings → Views → All views** to see them all.
+- A [view](/docs/views) can [hide what bots open](/docs/views#what-a-view-hides), unless your review is requested, you are assigned, or the search names an author. The view that Hush starts with does. A line below its list says how many it hides, and shows them when you want them.
 
 A bot is a login that ends in `[bot]`, or that starts with dependabot, renovate, github-actions, or codecov.
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY_MS } from '../shared/durations';
 import { compileViews } from './compile';
 import { compileContext, team, view } from './testing';
+import type { Hideable } from '../shared/types';
 
 describe('compileViews', () => {
 	it('shares one source between views that run the same search, and keeps each filter on its own clause', () => {
@@ -67,23 +68,17 @@ describe('compileViews', () => {
 		expect(queriesOf('is:pr repo:o/r archived:true')).toEqual(['is:pr repo:o/r archived:true']);
 	});
 
-	it('hides bots and drafts of others by default, unless the search names them', () => {
-		const hiddenIn = (search: string, dash = compileContext().dash) =>
-			compileViews([view('a', [search])], compileContext({ dash })).views[0].clauses[0].hidden;
-		const both = { hideBots: true, hideOthersDrafts: true };
-		expect(hiddenIn('is:pr repo:o/r')).toEqual(both);
-		expect(hiddenIn('is:pr repo:o/r -author:alice')).toEqual(both);
-		expect(hiddenIn('is:pr repo:o/r author:bots').hideBots).toBe(false);
-		expect(hiddenIn('is:pr repo:o/r author:app/dependabot').hideBots).toBe(false);
-		expect(hiddenIn('is:pr repo:o/r is:draft').hideOthersDrafts).toBe(false);
-		expect(hiddenIn('is:pr repo:o/r draft:true').hideOthersDrafts).toBe(false);
-		expect(hiddenIn('project:PostHog/7 status:Doing')).toEqual({
-			hideBots: false,
-			hideOthersDrafts: false
-		});
-		expect(
-			hiddenIn('is:pr repo:o/r', { ...compileContext().dash, ...both, hideBots: false })
-		).toEqual({ hideBots: false, hideOthersDrafts: true });
+	it('hides what the view says, unless the search names it', () => {
+		const hiddenIn = (search: string, hide: Hideable[] = ['closed', 'bots', 'drafts']) =>
+			compileViews([view('a', [search], { hide })], compileContext()).views[0].clauses[0].hidden;
+		expect(hiddenIn('is:pr repo:o/r')).toEqual(['bots', 'drafts']);
+		expect(hiddenIn('is:pr repo:o/r -author:alice')).toEqual(['bots', 'drafts']);
+		expect(hiddenIn('is:pr repo:o/r author:bots')).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r author:app/dependabot')).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r is:draft')).toEqual(['bots']);
+		expect(hiddenIn('is:pr repo:o/r draft:true')).toEqual(['bots']);
+		expect(hiddenIn('is:pr repo:o/r', ['drafts'])).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r', [])).toEqual([]);
 	});
 
 	it('runs each side of an OR as its own source, with its own filter', () => {
@@ -112,9 +107,9 @@ describe('compileViews', () => {
 		const scopeOf = (v = base, ctx = compileContext()) => compileViews([v], ctx).views[0].scope;
 		expect(scopeOf({ ...base, name: 'renamed', groupBy: 'repo', pushNew: true })).toBe(scopeOf());
 		expect(scopeOf({ ...base, searches: ['is:pr is:open assignee:@me'] })).not.toBe(scopeOf());
-		expect(
-			scopeOf(base, compileContext({ dash: { ...compileContext().dash, hideBots: false } }))
-		).not.toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['closed'] })).toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['bots'] })).not.toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['drafts'] })).not.toBe(scopeOf({ ...base, hide: ['bots'] }));
 	});
 
 	it('ties the scope to category definitions only when a search filters by category', () => {

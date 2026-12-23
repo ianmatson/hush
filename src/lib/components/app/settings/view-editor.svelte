@@ -16,6 +16,7 @@
 	import type { GroupBy, ItemView, ViewSection } from '$lib/shared/types';
 	import { viewFeedView } from '$lib/shared/views';
 	import { QUIET_SELECT_CLASS } from '$lib/components/ui/select/select-trigger.svelte';
+	import AlsoShow from '$lib/components/app/also-show.svelte';
 	import Disclosure from '$lib/components/app/disclosure.svelte';
 	import IconButton from '$lib/components/app/icon-button.svelte';
 	import QueryChips from '$lib/components/app/rules/query-chips.svelte';
@@ -150,6 +151,15 @@
 				<AddRow label="Add a search" onclick={addSearch} />
 			{/if}
 		</div>
+	{/snippet}
+</SettingRow>
+
+<SettingRow
+	label="Also show"
+	description="Your own drafts, bots that ask for you, and what a search names always show."
+>
+	{#snippet extra()}
+		<AlsoShow {view} onchange={(hide) => (view.hide = hide)} />
 	{/snippet}
 </SettingRow>
 

@@ -7,10 +7,8 @@
 	import { itemKeys } from '$lib/item-keys';
 	import { ignoreKey, keyActivatesFocusedControl, runCommand } from '$lib/keys.svelte';
 	import { SLOW_MS, easeOut, rise, unlessCalm } from '$lib/motion';
-	import { closedSectionLabel, keepsClosed } from '$lib/shared/closed-items';
 	import { groupByLabel, groupByOptions } from '$lib/shared/grouping';
 	import { VIEW_SCOPES, type KeyScope } from '$lib/shared/keymap';
-	import { sortOfView } from '$lib/shared/sorting';
 	import { DEFAULT_SWIPE } from '$lib/shared/swipe';
 	import type { DashItem, DashKind, GroupBy } from '$lib/shared/types';
 	import { swipeSide } from '$lib/swipe-sides';
@@ -306,17 +304,12 @@
 				onclick={() => (demo.showHidden = !demo.showHidden)}
 			/>
 			<DisplayMenu
-				groupBy={demo.view.groupBy}
+				view={demo.view}
 				groupByName={groupingName(demo.view.groupBy)}
 				groupByChoices={GROUPINGS}
-				setGroupBy={(groupBy) => demo.changeView({ groupBy })}
-				sort={sortOfView(demo.view)}
-				setSort={(sort) => demo.changeView({ sort })}
 				editPath="/docs/views"
 				noProjectAccess={false}
-				keepClosed={keepsClosed(demo.view)}
-				setKeepClosed={(keepClosed) => demo.changeView({ keepClosed })}
-				closedLabel={closedSectionLabel(demo.kinds)}
+				onchange={(patch) => demo.changeView(patch)}
 			/>
 			<KindSelect
 				kinds={KINDS}
