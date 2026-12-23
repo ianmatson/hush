@@ -2,6 +2,7 @@ import {
 	QueryCache,
 	QueryClient,
 	infiniteQueryOptions,
+	partialMatchKey,
 	queryOptions,
 	type QueryKey
 } from '@tanstack/svelte-query';
@@ -288,8 +289,10 @@ export const pullFilesQuery = (repo: string, number: number, head: string, chang
 			const results = await Promise.all(
 				pages.map((page) => api.pullFilesPage(repo, number, head, page))
 			);
-			return results.flat();
+			return { head, files: results.flat() };
 		},
+		placeholderData: (shown, query) =>
+			query && partialMatchKey(query.queryKey, keys.pullFiles(repo, number)) ? shown : undefined,
 		staleTime: Infinity,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false

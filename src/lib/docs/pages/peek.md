@@ -76,6 +76,8 @@ Comment on the diff in the Files tab, as on GitHub:
 
 A review that you started on GitHub shows here too, and the other way round. **Comment now** posts one comment at once, without a review; it is not available while you have a pending review, as on GitHub. The pencil and the trash button change or delete your own comments, pending or posted.
 
+A comment goes only to the commit that you see. If someone pushed since, Hush shows you the new changes first: the box keeps your text and moves with its line. Look at them, then send it again.
+
 You can comment only with **All changes**: under **Since your review**, the line numbers are those of a different diff.
 
 #### Viewed files

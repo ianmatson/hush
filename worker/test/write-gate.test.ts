@@ -79,12 +79,15 @@ describe('single diff comments under the write gate', () => {
 	});
 
 	it('posts in an allowed repository and refreshes the pull request', async () => {
-		const fetchMock = vi.fn(async () => Response.json({ id: 1 }, { status: 201 }));
+		const fetchMock = vi.fn(async (url: string) =>
+			url.endsWith('/graphql') ? nodeIn('sandbox/web') : Response.json({ id: 1 }, { status: 201 })
+		);
 		vi.stubGlobal('fetch', fetchMock);
 		const { post, recheck } = harness();
 		const response = await post('/api/diff/comment', singleComment('sandbox/web', 7));
 		expect(response.status).toBe(200);
 		expect(requestsTo(fetchMock).map((r) => r.url)).toEqual([
+			'https://api.github.com/graphql',
 			'https://api.github.com/repos/sandbox/web/pulls/7/comments'
 		]);
 		expect(recheck).toHaveBeenCalledWith('sandbox/web', 7);

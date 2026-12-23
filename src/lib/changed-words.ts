@@ -1,4 +1,5 @@
 import type { HighlightedToken } from '$lib/highlight';
+import { align } from '$lib/shared/align';
 import { splitRows, type HunkLines } from '$lib/shared/diff';
 
 export interface TextRange {
@@ -17,7 +18,6 @@ export interface MarkedPart {
 }
 
 const WORD = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
-const MAX_WORD_PAIRS = 250_000;
 const MIN_KEPT_SHARE = 0.4;
 const ISLAND_FACTOR = 4;
 
@@ -27,59 +27,16 @@ interface SharedText {
 	text: string;
 }
 
-type WordPair = [old: number, new: number];
-
 const inkOf = (text: string) => text.replace(/\s+/g, '').length;
 
 function wordsOf(text: string): { text: string; at: number }[] {
 	return [...text.matchAll(WORD)].map((match) => ({ text: match[0], at: match.index }));
 }
 
-function sharedStart(a: string[], b: string[]): number {
-	let count = 0;
-	while (count < a.length && count < b.length && a[count] === b[count]) count++;
-	return count;
-}
-
-function longestSharedWords(a: string[], b: string[]): WordPair[] {
-	if (a.length * b.length > MAX_WORD_PAIRS) return [];
-	const width = b.length + 1;
-	const sharedLength = new Uint32Array((a.length + 1) * width);
-	for (let i = a.length - 1; i >= 0; i--)
-		for (let j = b.length - 1; j >= 0; j--)
-			sharedLength[i * width + j] =
-				a[i] === b[j]
-					? sharedLength[(i + 1) * width + j + 1] + a[i].length
-					: Math.max(sharedLength[(i + 1) * width + j], sharedLength[i * width + j + 1]);
-	const pairs: WordPair[] = [];
-	let i = 0;
-	let j = 0;
-	while (i < a.length && j < b.length) {
-		if (a[i] === b[j]) pairs.push([i++, j++]);
-		else if (sharedLength[(i + 1) * width + j] >= sharedLength[i * width + j + 1]) i++;
-		else j++;
-	}
-	return pairs;
-}
-
-const pairsFrom = (i: number, j: number, count: number) =>
-	Array.from({ length: count }, (_, n): WordPair => [i + n, j + n]);
-
-function sharedWords(a: string[], b: string[]): WordPair[] {
-	const start = sharedStart(a, b);
-	const end = sharedStart(a.slice(start).reverse(), b.slice(start).reverse());
-	const middle = longestSharedWords(a.slice(start, a.length - end), b.slice(start, b.length - end));
-	return [
-		...pairsFrom(0, 0, start),
-		...middle.map(([i, j]): WordPair => [start + i, start + j]),
-		...pairsFrom(a.length - end, b.length - end, end)
-	];
-}
-
 function sharedTexts(oldText: string, newText: string): SharedText[] {
 	const oldWords = wordsOf(oldText);
 	const newWords = wordsOf(newText);
-	const pairs = sharedWords(
+	const pairs = align(
 		oldWords.map((word) => word.text),
 		newWords.map((word) => word.text)
 	);

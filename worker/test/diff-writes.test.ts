@@ -28,6 +28,23 @@ function harness() {
 	return { app, env, recheck };
 }
 
+const SHOWN_COMMIT = 'a'.repeat(40);
+const NEWER_COMMIT = 'b'.repeat(40);
+
+const lineComment = {
+	repo: 'sandbox/web',
+	number: 7,
+	pullRequestId: 'PR_1',
+	commitOid: SHOWN_COMMIT,
+	path: 'app.ts',
+	body: 'Review',
+	line: 1,
+	side: 'RIGHT',
+	startLine: null,
+	startSide: null,
+	single: false
+};
+
 const writes = [
 	['threads/reply', { threadId: 'PRRT_1', body: 'Reply' }],
 	['threads/resolve', { threadId: 'PRRT_1', resolved: true }],
@@ -35,23 +52,54 @@ const writes = [
 	['review/discard', { reviewId: 'PRR_1' }],
 	['comment/edit', { commentId: 'PRRC_1', body: 'Edited' }],
 	['comment/edit', { commentId: 'PRRC_1', body: null }],
-	[
-		'comment',
-		{
-			repo: 'sandbox/web',
-			number: 7,
-			pullRequestId: 'PR_1',
-			commitOid: 'a'.repeat(40),
-			path: 'app.ts',
-			body: 'Review',
-			line: 1,
-			side: 'RIGHT',
-			startLine: null,
-			startSide: null,
-			single: false
-		}
-	]
+	['comment', lineComment]
 ] as const;
+
+describe('a comment on a line', () => {
+	async function commentWhileBranchIsAt(headRefOid: string, single: boolean) {
+		const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+			String(init?.body).startsWith('{"query":"query')
+				? Response.json({
+						data: { node: { number: 7, headRefOid, repository: { nameWithOwner: 'sandbox/web' } } }
+					})
+				: Response.json({ data: {} })
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		const { app, env } = harness();
+		const response = await app.request(
+			'/api/diff/comment',
+			{
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ ...lineComment, single })
+			},
+			env,
+			executionCtx
+		);
+		return { response, writesSent: fetchMock.mock.calls.length - 1 };
+	}
+
+	it.each([true, false])(
+		'is written while the branch is at the commit that you see (single: %s)',
+		async (single) => {
+			const { response, writesSent } = await commentWhileBranchIsAt(SHOWN_COMMIT, single);
+			expect(response.status).toBe(200);
+			expect(writesSent).toBe(1);
+		}
+	);
+
+	it.each([true, false])(
+		'is not written when the branch has new commits (single: %s)',
+		async (single) => {
+			const { response, writesSent } = await commentWhileBranchIsAt(NEWER_COMMIT, single);
+			expect(response.status).toBe(409);
+			expect(await response.json()).toEqual({
+				error: 'The branch has new commits. Look at them, then comment again.'
+			});
+			expect(writesSent).toBe(0);
+		}
+	);
+});
 
 describe('subject reconciliation after diff writes', () => {
 	it.each(['missing', 'non-json', 'network'])(

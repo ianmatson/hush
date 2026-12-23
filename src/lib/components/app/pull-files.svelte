@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
@@ -7,6 +7,8 @@
 	import { toast } from 'svelte-sonner';
 	import { withProgress } from '$lib/progress-toast';
 	import { api } from '$lib/api';
+	import { moveDraft } from '$lib/drafts';
+	import { followLines } from '$lib/follow-lines';
 	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
@@ -18,6 +20,7 @@
 		queryClient,
 		reviewThreadsQuery
 	} from '$lib/queries';
+	import { refreshItemDetails } from '$lib/recheck';
 	import { ago } from '$lib/time';
 	import { goto } from '$app/navigation';
 	import {
@@ -32,6 +35,7 @@
 		lineElementId,
 		filesInTreeOrder,
 		foldedByDefault,
+		parsePatch,
 		rangeSinceReview,
 		threadElementId,
 		threadsByPath,
@@ -190,7 +194,7 @@
 			? (compareQ.data?.files ?? [])
 			: showingCommit
 				? (commitQ.data?.files ?? [])
-				: (allQ.data ?? [])
+				: (allQ.data?.files ?? [])
 	);
 	const sumOf = (pick: (f: PullFile) => number) => shownFiles.reduce((sum, f) => sum + pick(f), 0);
 	const shownAdditions = $derived(showingSinceReview ? sumOf((f) => f.additions) : additions);
@@ -217,7 +221,8 @@
 		queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
 
 	const pendingReview = $derived(threadsQ.data?.pendingReview ?? null);
-	const commentingAllowed = $derived(canComment && !showingSinceReview && !!head);
+	const shownCommit = $derived(allQ.data?.head);
+	const commentingAllowed = $derived(canComment && !showingSinceReview && !!shownCommit);
 
 	type Selection = LineRange & { file: PullFile };
 	let selection = $state.raw<Selection | null>(null);
@@ -242,11 +247,30 @@
 		};
 	}
 
-	function addComment(target: CommentTarget, body: string, single: boolean) {
+	$effect(() => {
+		const picked = selection;
+		const file = picked && allQ.data?.files.find((f) => f.filename === picked.file.filename);
+		if (file && !sameDiff(file, picked.file)) untrack(() => followInto(file, picked));
+	});
+
+	const draftKeyOf = ({ file, ...lines }: Selection) =>
+		selectionDetails(file, parsePatch(file.patch ?? '')[lines.hunk], lines)?.draftKey;
+
+	function followInto(file: PullFile, picked: Selection) {
+		const lines = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
+		if (!lines) return;
+		const followed = { file, ...lines };
+		const from = draftKeyOf(picked);
+		const to = draftKeyOf(followed);
+		if (from && to) moveDraft(from, to);
+		selection = followed;
+	}
+
+	async function addComment(target: CommentTarget, body: string, single: boolean) {
 		const submitted = selection;
 		const add = async () => {
 			await api.addLineComment(
-				{ repo, number, pullRequestId, commitOid: head },
+				{ repo, number, pullRequestId, commitOid: shownCommit ?? '' },
 				target,
 				body,
 				single
@@ -254,9 +278,11 @@
 			if (selection === submitted) selection = null;
 			await refreshThreads();
 		};
-		return single
+		const added = await (single
 			? withProgress('Posting comment…', 'Comment posted', add)
-			: withProgress('Adding to your review…', 'Added to your review', add);
+			: withProgress('Adding to your review…', 'Added to your review', add));
+		if (!added) void refreshItemDetails(repo, number);
+		return added;
 	}
 
 	const viewedQ = createQuery(() => pullViewedQuery(repo, number));

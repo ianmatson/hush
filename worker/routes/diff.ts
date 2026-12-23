@@ -42,6 +42,7 @@ const GITHUB_JSON = { 'Content-Type': 'application/json; charset=utf-8', ...NO_S
 const NO_PULL_REQUEST = 'GitHub found no pull request.';
 const RAW_FILE = 'application/vnd.github.raw+json';
 const TOO_LARGE_TO_EXPAND = 'The file is too large to show more lines.';
+const BRANCH_MOVED = 'The branch has new commits. Look at them, then comment again.';
 
 const VIEWED_FILES_QUERY = `query($o: String!, $r: String!, $n: Int!, $after: String) {
   repository(owner: $o, name: $r) { pullRequest(number: $n) {
@@ -221,6 +222,17 @@ function validComment(b: Partial<CommentInput>): b is CommentInput {
 	);
 }
 
+const addToReview = (token: string, b: CommentInput) =>
+	mutate(token, ADD_REVIEW_THREAD, {
+		pr: b.pullRequestId,
+		path: b.path,
+		body: b.body,
+		line: b.line,
+		side: b.side,
+		startLine: b.startLine,
+		startSide: b.startSide
+	});
+
 async function postSingleComment(token: string, b: CommentInput): Promise<WriteFailure | null> {
 	const res = await gh(token, `/repos/${b.repo}/pulls/${b.number}/comments`, {
 		method: 'POST',
@@ -315,23 +327,40 @@ async function readEveryPage<D>(
 	return null;
 }
 
-async function gatedNodeWrite(
+interface WriteOptions {
+	refreshesSubject?: boolean;
+	shownCommit?: string;
+}
+
+async function gatedWrite(
 	c: Ctx,
 	nodeId: string,
-	query: string,
-	variables: Record<string, unknown>,
-	{ refreshesSubject = true } = {}
+	write: (token: string) => Promise<WriteFailure | null>,
+	{ refreshesSubject = true, shownCommit }: WriteOptions = {}
 ) {
 	const token = await userToken(c.env, c.get('user'));
 	const { blocked, subject } = await checkNodeWrite(c.env, token, nodeId, {
 		subjectNeeded: refreshesSubject
 	});
 	if (blocked) return c.json({ error: blocked }, 403);
-	const failure = graphqlWriteFailure(await graphql(token, query, variables).catch(() => null));
+	if (shownCommit && subject?.headOid && subject.headOid !== shownCommit)
+		return c.json({ error: BRANCH_MOVED }, 409);
+	const failure = await write(token);
 	if (failure) return c.json({ error: failure.error }, failure.status);
 	if (subject) refreshWrittenSubject(c, subject);
 	return c.json({ ok: true });
 }
+
+const mutate = async (token: string, query: string, variables: Record<string, unknown>) =>
+	graphqlWriteFailure(await graphql(token, query, variables).catch(() => null));
+
+const gatedNodeWrite = (
+	c: Ctx,
+	nodeId: string,
+	query: string,
+	variables: Record<string, unknown>,
+	options?: WriteOptions
+) => gatedWrite(c, nodeId, (token) => mutate(token, query, variables), options);
 
 const app = routes()
 	.get('/api/diff/:owner/:repo/:number', query<{ page: string; head: string }>(), async (c) => {
@@ -453,22 +482,12 @@ const app = routes()
 	.post('/api/diff/comment', json<CommentInput>(), async (c) => {
 		const b = c.req.valid('json');
 		if (!validComment(b)) return c.json({ error: 'Not a comment on a line of the diff.' }, 400);
-		if (!b.single)
-			return gatedNodeWrite(c, b.pullRequestId, ADD_REVIEW_THREAD, {
-				pr: b.pullRequestId,
-				path: b.path,
-				body: b.body,
-				line: b.line,
-				side: b.side,
-				startLine: b.startLine,
-				startSide: b.startSide
-			});
 		const blocked = writeBlockForRepo(c.env, b.repo);
 		if (blocked) return c.json({ error: blocked }, 403);
-		const failure = await postSingleComment(await userToken(c.env, c.get('user')), b);
-		if (failure) return c.json({ error: failure.error }, failure.status);
-		refreshWrittenSubject(c, b);
-		return c.json({ ok: true });
+		const write = b.single ? postSingleComment : addToReview;
+		return gatedWrite(c, b.pullRequestId, (token) => write(token, b), {
+			shownCommit: b.commitOid
+		});
 	})
 	.post(
 		'/api/diff/review/submit',

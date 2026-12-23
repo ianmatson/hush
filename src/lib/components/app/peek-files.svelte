@@ -56,7 +56,7 @@
 				Hush cannot list the files: {q.error.message}
 			</p>
 		{:else}
-			{#each q.data ?? [] as file (file.filename)}
+			{#each q.data.files as file (file.filename)}
 				<a
 					href="{filesPath}#{fileAnchor(file.filename)}"
 					class="flex h-line items-center justify-between gap-3 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:bg-muted"
