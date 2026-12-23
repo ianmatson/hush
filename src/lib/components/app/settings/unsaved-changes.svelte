@@ -1,0 +1,29 @@
+<script lang="ts">
+	import { keysOf, runCommand } from '$lib/keys.svelte';
+	import type { SettingsDraftControls } from '$lib/settings-draft.svelte';
+	import { Button } from '$lib/components/ui/button';
+	import Dock from '$lib/components/app/dock.svelte';
+
+	let { draft, error = null }: { draft: SettingsDraftControls; error?: string | null } = $props();
+
+	const ready = $derived(draft.dirty && !draft.saving && !error);
+
+	const saveWithKey = (e: KeyboardEvent) =>
+		runCommand(e, ['editor'], { 'editor.save': () => ready && draft.save() });
+</script>
+
+<svelte:window onkeydown={saveWithKey} />
+
+{#if draft.dirty}
+	<Dock label="Unsaved changes" transient>
+		<p class={['mr-2 min-w-0 px-2.5 text-ui', error && 'text-destructive']} role="status">
+			{error ?? 'Unsaved changes'}
+		</p>
+		<Button variant="ghost" size="sm" onclick={draft.discard} disabled={draft.saving}
+			>Discard</Button
+		>
+		<Button size="sm" onclick={draft.save} disabled={!ready}>
+			Save<span class="opacity-60 pointer-coarse:hidden">{keysOf('editor.save')[0]}</span>
+		</Button>
+	</Dock>
+{/if}

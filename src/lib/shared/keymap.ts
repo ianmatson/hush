@@ -1,7 +1,7 @@
 /**
  * Every keyboard shortcut in Hush, in one table. Handlers ask "which command is this key?"
- * (commandFor in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Keyboard
- * shortcuts read the keys from here. Your changes are the `keys` setting: for each command id,
+ * (runCommand in lib/keys.svelte.ts); the help dialogs, the palette, and Settings → Shortcuts
+ * read the keys from here. Your changes are the `keys` setting: for each command id,
  * the keys that replace its defaults ([] turns it off).
  *
  * How a key is written: letters are lower case, with Shift as a modifier ("Shift+j", not "J").
@@ -10,108 +10,121 @@
  */
 
 /** Where a command works. Scopes that are active together must not share a key. */
-export type KeyScope = 'global' | 'list' | 'item' | 'dash' | 'peek' | 'page' | 'editor';
+export type KeyScope = 'global' | 'list' | 'item' | 'peek' | 'page' | 'editor';
 
 export interface KeyCommand {
 	id: string;
 	label: string;
 	scope: KeyScope;
 	keys: string[];
+	repeats?: true;
 }
 
 export const SCOPE_LABEL: Record<KeyScope, string> = {
 	global: 'Everywhere',
-	list: 'Lists',
+	list: 'Views',
 	item: 'Pull requests and issues',
-	dash: 'Views',
-	peek: 'Peek: actions on GitHub',
+	peek: 'Actions on GitHub',
 	page: 'Full page',
 	editor: 'Text boxes'
 };
 
-/** The scopes that are active at the same time as each scope (a key must be unique there). */
-const TOGETHER: Record<KeyScope, KeyScope[]> = {
-	global: ['global', 'list', 'item', 'dash', 'peek', 'page'],
-	list: ['global', 'list', 'item', 'dash', 'peek', 'page'],
-	item: ['global', 'list', 'item', 'dash', 'peek', 'page'],
-	dash: ['global', 'list', 'item', 'dash', 'peek'],
-	peek: ['global', 'list', 'item', 'dash', 'peek', 'page'],
-	page: ['global', 'list', 'item', 'peek', 'page'],
-	editor: ['editor']
-};
+export const VIEW_SCOPES: KeyScope[] = ['list', 'item'];
+export const PAGE_SCOPES: KeyScope[] = ['item', 'page'];
+
+const ACTIVE_TOGETHER: KeyScope[][] = [
+	['global', 'peek', ...VIEW_SCOPES],
+	['global', 'peek', ...PAGE_SCOPES],
+	['editor']
+];
+
+const canClash = (a: KeyScope, b: KeyScope) =>
+	ACTIVE_TOGETHER.some((scopes) => scopes.includes(a) && scopes.includes(b));
 
 const range = (from: number, to: number) =>
 	Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 export const COMMANDS: KeyCommand[] = [
-	{ id: 'palette', label: 'Search and commands', scope: 'global', keys: ['Mod+k'] },
+	{ id: 'palette', label: 'Search and commands', scope: 'global', keys: ['Mod+k', '/'] },
+	{ id: 'undo', label: 'Undo the last action', scope: 'global', keys: ['Mod+z'] },
+	{ id: 'help', label: 'Keyboard shortcuts', scope: 'global', keys: ['?'] },
 
-	{ id: 'list.next', label: 'Next', scope: 'list', keys: ['j', 'ArrowDown'] },
-	{ id: 'list.prev', label: 'Previous', scope: 'list', keys: ['k', 'ArrowUp'] },
-	{ id: 'list.extendNext', label: 'Extend the selection down', scope: 'list', keys: ['Shift+j'] },
-	{ id: 'list.extendPrev', label: 'Extend the selection up', scope: 'list', keys: ['Shift+k'] },
-	{ id: 'list.select', label: 'Select or deselect', scope: 'list', keys: ['x'] },
-	{ id: 'list.selectAll', label: 'Select all', scope: 'list', keys: ['Mod+a'] },
-	{ id: 'list.peek', label: 'Peek (open or close)', scope: 'list', keys: ['Space'] },
-	{ id: 'list.fullPage', label: 'Full page (open or close)', scope: 'list', keys: ['f'] },
-	{
-		id: 'list.escape',
-		label: 'Close the peek, or clear the selection',
-		scope: 'list',
-		keys: ['Escape']
-	},
+	{ id: 'list.next', label: 'Next', scope: 'list', keys: ['j', 'ArrowDown'], repeats: true },
+	{ id: 'list.prev', label: 'Previous', scope: 'list', keys: ['k', 'ArrowUp'], repeats: true },
+	{ id: 'list.peek', label: 'Open or close the peek', scope: 'list', keys: ['Space'] },
 	{
 		id: 'list.open',
 		label: 'Main action (review, fix CI, reply…)',
 		scope: 'list',
 		keys: ['o', 'Enter']
 	},
-	{ id: 'list.openGitHub', label: 'Open on GitHub', scope: 'list', keys: ['Shift+o'] },
-	{ id: 'list.copy', label: 'Copy link', scope: 'item', keys: ['c'] },
-	{ id: 'list.refresh', label: 'Sync with GitHub now', scope: 'list', keys: ['r'] },
-	{ id: 'list.search', label: 'Search', scope: 'list', keys: ['/'] },
-	{ id: 'list.help', label: 'Show shortcuts', scope: 'list', keys: ['?'] },
+	{ id: 'list.select', label: 'Select or deselect', scope: 'list', keys: ['x'] },
+	{
+		id: 'list.extendNext',
+		label: 'Extend the selection down',
+		scope: 'list',
+		keys: ['Shift+j'],
+		repeats: true
+	},
+	{
+		id: 'list.extendPrev',
+		label: 'Extend the selection up',
+		scope: 'list',
+		keys: ['Shift+k'],
+		repeats: true
+	},
+	{ id: 'list.selectAll', label: 'Select all', scope: 'list', keys: ['Mod+a'] },
+	{ id: 'dash.showSnoozed', label: 'Show snoozed and muted items', scope: 'list', keys: ['h'] },
+	{ id: 'dash.kind', label: 'Pull requests or issues', scope: 'list', keys: ['t'] },
+	...range(1, 9).map((n) => ({
+		id: `dash.view.${n}`,
+		label: `View ${n}`,
+		scope: 'list' as const,
+		keys: [String(n)]
+	})),
+	{ id: 'list.refresh', label: 'Refresh from GitHub', scope: 'list', keys: ['r'] },
 
+	{
+		id: 'list.escape',
+		label: 'Go back, or clear the selection',
+		scope: 'item',
+		keys: ['Escape']
+	},
+	{ id: 'list.fullPage', label: 'Open or close the full page', scope: 'item', keys: ['f'] },
+	{ id: 'list.openGitHub', label: 'Open on GitHub', scope: 'item', keys: ['Shift+o'] },
+	{ id: 'list.copy', label: 'Copy link', scope: 'item', keys: ['c'] },
 	{
 		id: 'dash.snooze',
 		label: 'Snooze until new activity (or wake it up)',
 		scope: 'item',
 		keys: ['e']
 	},
-	{ id: 'dash.snoozeTomorrow', label: 'Snooze until tomorrow 9:00', scope: 'dash', keys: ['s'] },
-	{ id: 'dash.showSnoozed', label: 'Show snoozed and muted items', scope: 'dash', keys: ['h'] },
+	{ id: 'dash.snoozeTomorrow', label: 'Snooze until tomorrow 9:00', scope: 'item', keys: ['s'] },
 	{ id: 'dash.mute', label: 'Mute (or unmute)', scope: 'item', keys: ['m'] },
-	{ id: 'dash.read', label: 'Mark as read / unread', scope: 'item', keys: ['u'] },
+	{ id: 'dash.read', label: 'Mark as read or unread', scope: 'item', keys: ['u'] },
 	{ id: 'dash.stackUp', label: 'Stack: the PR above', scope: 'item', keys: ['['] },
 	{ id: 'dash.stackDown', label: 'Stack: the PR below', scope: 'item', keys: [']'] },
-	...range(1, 9).map((n) => ({
-		id: `dash.view.${n}`,
-		label: `View ${n}`,
-		scope: 'dash' as const,
-		keys: [String(n)]
-	})),
-	{ id: 'dash.kind', label: 'Pull requests or issues', scope: 'dash', keys: ['t'] },
 
 	{ id: 'peek.approve', label: 'Approve', scope: 'peek', keys: ['a'] },
 	{ id: 'peek.requestChanges', label: 'Request changes', scope: 'peek', keys: ['Shift+a'] },
 	{ id: 'peek.comment', label: 'Comment', scope: 'peek', keys: ['Shift+c'] },
 	{ id: 'peek.rerun', label: 'Re-run failed jobs', scope: 'peek', keys: ['Shift+r'] },
-	{ id: 'peek.merge', label: 'Merge (press twice)', scope: 'peek', keys: ['Shift+m'] },
+	{ id: 'peek.merge', label: 'Merge', scope: 'peek', keys: ['Shift+m'] },
 	{ id: 'peek.closeReopen', label: 'Close or reopen', scope: 'peek', keys: ['Shift+x'] },
 	{ id: 'peek.draftReady', label: 'Ready for review or draft', scope: 'peek', keys: ['Shift+d'] },
 
 	{ id: 'page.conversation', label: 'Conversation tab', scope: 'page', keys: ['1'] },
 	{ id: 'page.files', label: 'Files tab', scope: 'page', keys: ['2'] },
-	{ id: 'page.nextFile', label: 'Files: next file', scope: 'page', keys: ['n'] },
-	{ id: 'page.prevFile', label: 'Files: previous file', scope: 'page', keys: ['p'] },
+	{ id: 'page.nextFile', label: 'Files: next file', scope: 'page', keys: ['n'], repeats: true },
+	{ id: 'page.prevFile', label: 'Files: previous file', scope: 'page', keys: ['p'], repeats: true },
 	{ id: 'page.foldFile', label: 'Files: fold or unfold the file', scope: 'page', keys: ['z'] },
 	{
 		id: 'page.viewFile',
-		label: 'Files: mark the file as viewed (or not)',
+		label: 'Files: mark as viewed, and go to the next file',
 		scope: 'page',
 		keys: ['v']
 	},
-	{ id: 'page.splitView', label: 'Files: split or unified view', scope: 'page', keys: ['s'] },
+	{ id: 'page.splitView', label: 'Files: split or unified view', scope: 'page', keys: ['d'] },
 
 	{ id: 'editor.send', label: 'Send the comment', scope: 'editor', keys: ['Mod+Enter'] },
 	{ id: 'editor.suggestNext', label: 'Suggestions: next', scope: 'editor', keys: ['ArrowDown'] },
@@ -123,7 +136,7 @@ export const COMMANDS: KeyCommand[] = [
 		keys: ['Enter', 'Tab']
 	},
 	{ id: 'editor.suggestClose', label: 'Suggestions: close', scope: 'editor', keys: ['Escape'] },
-	{ id: 'editor.save', label: 'Save settings.json', scope: 'editor', keys: ['Mod+s'] }
+	{ id: 'editor.save', label: 'Save settings', scope: 'editor', keys: ['Mod+s'] }
 ];
 
 export const COMMAND = new Map(COMMANDS.map((c) => [c.id, c]));
@@ -209,7 +222,7 @@ export function conflicts(map: Map<string, string[]>, id: string, chord: string)
 	const own = COMMAND.get(id);
 	if (!own) return [];
 	return COMMANDS.filter(
-		(c) => c.id !== id && TOGETHER[own.scope].includes(c.scope) && map.get(c.id)?.includes(chord)
+		(c) => c.id !== id && canClash(own.scope, c.scope) && map.get(c.id)?.includes(chord)
 	);
 }
 

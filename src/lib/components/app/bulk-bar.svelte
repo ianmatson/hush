@@ -1,39 +1,41 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
-	import { fly } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
-	import { Button } from '$lib/components/ui/button';
+	import { willRead, type ItemActions } from '$lib/item-toggles';
+	import type { DashItem } from '$lib/shared/types';
+	import Link from '@lucide/svelte/icons/link';
+	import MailOpen from '@lucide/svelte/icons/mail-open';
 	import X from '@lucide/svelte/icons/x';
-	import { ui } from '$lib/ui.svelte';
+	import Dock from './dock.svelte';
+	import IconButton from './icon-button.svelte';
+	import SnoozeButton from './snooze-button.svelte';
 
-	let { count, onclear, children }: { count: number; onclear: () => void; children: Snippet } =
-		$props();
+	let {
+		items,
+		actions,
+		onclear
+	}: { items: DashItem[]; actions: ItemActions; onclear: () => void } = $props();
 
-	$effect(() => {
-		ui.bulkBarOpen = count > 0;
-		return () => (ui.bulkBarOpen = false);
-	});
+	const ids = $derived(items.map((i) => i.id));
 </script>
 
-{#if count > 0}
-	<div
-		data-bulk-bar
-		class="fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-4"
-		transition:fly={{ y: 24, duration: 220, easing: cubicOut }}
-	>
-		<div
-			class="flex max-w-full items-center gap-0.5 rounded-xl border bg-popover/95 p-1.5 pl-3 text-sm shadow-lg backdrop-blur sm:gap-1"
-			role="toolbar"
-			aria-label="Actions for selected items"
-		>
-			<span class="mr-1 font-medium whitespace-nowrap tabular-nums sm:mr-2"
-				>{count}<span class="hidden sm:inline"> selected</span></span
-			>
-			{@render children()}
-			<span class="mx-1 h-5 w-px bg-border"></span>
-			<Button variant="ghost" size="icon-sm" aria-label="Clear selection (Esc)" onclick={onclear}
-				><X /></Button
-			>
-		</div>
-	</div>
+{#if items.length}
+	<Dock transient label="Actions for selected items">
+		<span class="flex gap-1 pr-1.5 pl-2 text-ui font-medium whitespace-nowrap tabular-nums">
+			{items.length}<span class="max-sm:hidden">selected</span>
+		</span>
+		<SnoozeButton {items} {actions} />
+		<IconButton
+			icon={MailOpen}
+			label="Mark as read or unread"
+			command="dash.read"
+			onclick={() => actions.setRead(ids, willRead(items))}
+		/>
+		<IconButton
+			icon={Link}
+			label="Copy links"
+			command="list.copy"
+			onclick={() => actions.copyLinks(ids)}
+		/>
+		<hr />
+		<IconButton icon={X} label="Clear selection" command="list.escape" onclick={onclear} />
+	</Dock>
 {/if}

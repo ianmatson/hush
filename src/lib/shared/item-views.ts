@@ -2,15 +2,14 @@ import { CUSTOM_GROUP_BY, EVERYTHING_ELSE_SECTION, groupByOk } from './grouping'
 import { queryError, resolveToday, splitSearch } from './query';
 
 import { viewSortError } from './sorting';
+import { MAX_NAME_CHARS } from './text';
 import type { DashKind, DashSection, ItemView } from './types';
 
 export const MAX_VIEWS = 12;
 export const MAX_VIEW_SEARCHES = 5;
-export const MAX_VIEW_NAME_CHARS = 40;
 export const MAX_SEARCH_CHARS = 256;
 export const MAX_SOURCE_COUNT_SEARCHES = 10;
 export const MAX_VIEW_SECTIONS = 10;
-export const MAX_SECTION_NAME_CHARS = 40;
 export const SOURCE_RESULTS_MAX = 100;
 const SORTS = /(?:^|\s)sort:/i;
 export const newestFirst = (query: string) =>
@@ -88,8 +87,8 @@ function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null
 		return `"${v.name}": up to ${MAX_VIEW_SECTIONS} sections are allowed.`;
 	const names = new Set<string>();
 	for (const s of v.sections) {
-		if (typeof s?.name !== 'string' || !s.name.trim() || s.name.length > MAX_SECTION_NAME_CHARS)
-			return `"${v.name}": each section needs a name (${MAX_SECTION_NAME_CHARS} characters or fewer).`;
+		if (typeof s?.name !== 'string' || !s.name.trim() || s.name.length > MAX_NAME_CHARS)
+			return `"${v.name}": each section needs a name (${MAX_NAME_CHARS} characters or fewer).`;
 		const name = s.name.trim().toLowerCase();
 		if (name === EVERYTHING_ELSE_SECTION.toLowerCase())
 			return `"${v.name}": "${EVERYTHING_ELSE_SECTION}" is always the last section. Give this one another name.`;
@@ -112,8 +111,8 @@ function validateView(
 		return 'Each view needs a short id.';
 	if (ids.has(v.id)) return `Two views use the id "${v.id}".`;
 	ids.add(v.id);
-	if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > MAX_VIEW_NAME_CHARS)
-		return `Each view needs a name (${MAX_VIEW_NAME_CHARS} characters or fewer).`;
+	if (typeof v.name !== 'string' || !v.name.trim() || v.name.length > MAX_NAME_CHARS)
+		return `Each view needs a name (${MAX_NAME_CHARS} characters or fewer).`;
 	if (!Array.isArray(v.searches) || !v.searches.length) return `"${v.name}": add a search.`;
 	if (v.searches.length > MAX_VIEW_SEARCHES)
 		return `"${v.name}": up to ${MAX_VIEW_SEARCHES} searches are allowed.`;

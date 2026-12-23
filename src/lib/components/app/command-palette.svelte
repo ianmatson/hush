@@ -1,201 +1,245 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
-	import { commandFor } from '$lib/keys.svelte';
-	import type { Component } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { setMode, mode } from 'mode-watcher';
-	import { toast } from 'svelte-sonner';
-	import { api } from '$lib/api';
-	import { itemsQuery, keys, meQuery, queryClient, refetchUnlessLive, signOut } from '$lib/queries';
-	import LayoutList from '@lucide/svelte/icons/layout-list';
-	import { palette, type PaletteCommand, type PeekRequest } from '$lib/palette.svelte';
+	import { mode } from 'mode-watcher';
+	import { isMac } from '$lib/keys.svelte';
+	import { iconOfState, stateIcon, stateTone } from '$lib/item-state';
+	import { browseGroups, searchGroups } from '$lib/palette-groups';
+	import { palette, type PaletteCommand, type PaletteGroup } from '$lib/palette.svelte';
+	import { itemsQuery, meQuery, signOut } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
+	import { SETTING_TOGGLES } from '$lib/setting-toggles';
+	import { SETTINGS_ICONS } from '$lib/settings-icons';
+	import { inAppPathForGitHubUrl } from '$lib/shared/in-app-links';
+	import { itemPagePath, parseGitHubItemUrl } from '$lib/shared/item-page';
+	import { keyText } from '$lib/shared/keymap';
+	import { SETTINGS_PAGES, type SettingsPageId } from '$lib/shared/settings-schema';
 	import { inSavedView } from '$lib/shared/view-projection';
-	import { itemPagePath } from '$lib/shared/item-page';
-	import { ALL_THEMES, setTheme, theme } from '$lib/theme.svelte';
-	import Palette from '@lucide/svelte/icons/palette';
+	import { ALL_THEMES, setMode, setTheme, theme } from '$lib/theme.svelte';
+	import { TONE_TEXT } from '$lib/tones';
+	import { ui } from '$lib/ui.svelte';
+	import { undo } from '$lib/undo.svelte';
+	import { cn } from '$lib/utils';
+	import { touchScreen } from '$lib/viewport';
 	import * as Command from '$lib/components/ui/command';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
-	import CircleDot from '@lucide/svelte/icons/circle-dot';
-	import Settings from '@lucide/svelte/icons/settings';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import SunMoon from '@lucide/svelte/icons/sun-moon';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
+	import LayoutList from '@lucide/svelte/icons/layout-list';
 	import LogOut from '@lucide/svelte/icons/log-out';
-	import History from '@lucide/svelte/icons/history';
-	import CornerDownLeft from '@lucide/svelte/icons/corner-down-left';
+	import Palette from '@lucide/svelte/icons/palette';
+	import SunMoon from '@lucide/svelte/icons/sun-moon';
 	import ToggleLeft from '@lucide/svelte/icons/toggle-left';
 	import ToggleRight from '@lucide/svelte/icons/toggle-right';
-	import { SETTING_TOGGLES } from '$lib/setting-toggles';
-	import { SETTINGS_SECTIONS, type SettingsSection } from '$lib/shared/settings-schema';
-
-	const SETTINGS_JSON_SLUG = 'json';
-	const SETTINGS_JSON: SettingsSection = {
-		label: 'settings.json',
-		href: '/settings/json',
-		keywords: ['json', 'advanced', 'all', 'every', 'raw']
-	};
+	import Undo2 from '@lucide/svelte/icons/undo-2';
+	import Keys from './keys.svelte';
+	import MarkIcon from './marks/mark-icon.svelte';
 
 	/**
 	 * ⌘K / Ctrl+K: find a PR or issue (Enter peeks it or opens its full page, ⌘Enter opens GitHub), run an action on the
 	 * current row, go to a page, or run a command. Searches only data Hush already has.
 	 */
-	interface Entry extends PaletteCommand {
-		/** github.com URL, for ⌘Enter. */
-		url?: string;
-		/** Right side: where the item lives. */
-		where?: string;
-	}
-
-	const touchOnly = new MediaQuery('pointer: coarse');
 	const me = createQuery(meQuery);
 	const items = createQuery(itemsQuery);
+	const settings = $derived(me.data?.settings);
+
+	const RECENT = 'recent:';
 
 	let search = $state('');
 	let highlighted = $state('');
 
-	const opensFullPage = $derived(me.data?.settings.openItems === 'page');
+	const isHere = (href: string) => page.url.pathname === href;
+	const opensFullPage = $derived(settings?.openItems === 'page');
 
-	function peek(req: PeekRequest, href: string) {
-		palette.peekRequest = req;
-		goto(href);
-	}
-
-	const dashEntries = $derived.by((): Entry[] => {
-		if (!palette.open) return [];
-		const turn = { you: 'Your turn', team: "Team's turn", them: 'Waiting', none: 'Other' };
-		const views = me.data?.settings.views ?? [];
-		return (items.data?.rows ?? [])
-			.flatMap((i) => {
-				const home = views.find((v) => inSavedView(i, v));
-				return home ? [{ i, home }] : [];
-			})
-			.map(({ i, home }) => ({
-				id: `dash:${i.id}`,
-				label: i.title,
-				detail: `${i.repo}#${i.number}`,
-				icon: (i.kind === 'pr' ? GitPullRequest : CircleDot) as Component,
-				keywords: [i.repo, `#${i.number}`, i.author, i.turnReason, ...i.labels.map((l) => l.name)],
-				url: i.url,
-				where: `${home.name} · ${i.kind === 'pr' ? 'PR' : 'Issue'} · ${i.state === 'open' ? turn[i.turn] : i.turnReason}`,
-				run: () =>
-					opensFullPage
-						? goto(itemPagePath(i.repo, i.number, i.kind))
-						: peek({ page: 'view', view: home.id, kind: i.kind, id: i.id }, `/v/${home.id}`)
-			}));
-	});
-
-	const goEntries = $derived<Entry[]>([
-		...(me.data?.settings.views ?? []).map((v) => ({
-			id: `go:view:${v.id}`,
-			label: v.name,
-			where: 'View',
-			icon: LayoutList as Component,
-			keywords: ['view', 'prs', 'issues', ...v.searches],
-			run: () => goto(`/v/${v.id}`)
-		})),
-		...[...Object.entries(SETTINGS_SECTIONS), [SETTINGS_JSON_SLUG, SETTINGS_JSON] as const]
-			.filter(([, section]) => !section.needsKeyboard || !touchOnly.current)
-			.map(([slug, section]) => ({
-				id: `go:settings/${slug}`,
-				label: `Settings: ${section.label}`,
-				icon: Settings,
-				keywords: ['settings', 'preferences', slug, ...section.keywords],
-				run: () => goto(section.href)
-			}))
-	]);
-
-	async function syncNow() {
-		const t = toast.loading('Syncing with GitHub…');
-		try {
-			const status = await api.sync();
-			await refetchUnlessLive(keys.items);
-			await queryClient.invalidateQueries({ queryKey: keys.me });
-			if (status.lastError) toast.error(status.lastError, { id: t });
-			else toast.success('Synced', { id: t });
-		} catch (err) {
-			toast.error((err as Error).message, { id: t });
-		}
-	}
-
-	const globalCommands = $derived<Entry[]>([
-		{
-			id: 'cmd:sync',
-			label: 'Sync with GitHub now',
-			icon: RefreshCw,
-			keywords: ['refresh', 'poll'],
-			run: syncNow
-		},
-		{
-			id: 'cmd:theme',
-			label: mode.current === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
-			icon: SunMoon,
-			keywords: ['theme', 'appearance', 'dark', 'light'],
-			run: () => setMode(mode.current === 'dark' ? 'light' : 'dark')
-		},
-		...ALL_THEMES.filter((t) => t.id !== theme.current).map((t) => ({
-			id: `cmd:theme:${t.id}`,
-			label: `Theme: ${t.label}`,
-			icon: Palette,
-			keywords: ['theme', 'colors', 'appearance'],
-			run: () => setTheme(t.id)
-		})),
-		{
-			id: 'cmd:signout',
-			label: 'Sign out',
-			icon: LogOut,
-			keywords: ['logout', 'log out'],
-			run: signOut
-		}
-	]);
-
-	const settingEntries = $derived.by((): Entry[] => {
-		const settings = me.data?.settings;
-		if (!settings) return [];
-		return SETTING_TOGGLES.map((t) => {
-			const on = t.isOn(settings);
+	const itemGroup = $derived.by((): PaletteGroup => ({
+		heading: 'Pull requests and issues',
+		commands: (items.data?.rows ?? []).flatMap((i) => {
+			const home = settings?.views.find((v) => inSavedView(i, v));
+			if (!home) return [];
 			return {
-				id: `setting:${t.key}`,
-				label: `${on ? 'Turn off' : 'Turn on'}: ${t.label}`,
-				icon: on ? ToggleRight : ToggleLeft,
-				keywords: ['setting', 'toggle', 'enable', 'disable', t.key, ...t.keywords],
-				where: on ? 'On' : 'Off',
-				run: () => t.save(!on, `${t.label}: ${on ? 'off' : 'on'}`)
+				key: `item:${i.id}`,
+				label: i.title,
+				icon: stateIcon(i),
+				tone: stateTone(i),
+				detail: `${i.repo.split('/')[1]} #${i.number}`,
+				url: i.url,
+				keywords: [i.repo, `#${i.number}`, i.author, i.turnReason, ...i.labels.map((l) => l.name)],
+				whenSearched: true,
+				run: () => {
+					if (opensFullPage) return void goto(itemPagePath(i.repo, i.number, i.kind));
+					palette.peekRequest = { view: home.id, kind: i.kind, id: i.id };
+					goto(`/v/${home.id}`);
+				}
 			};
-		});
+		})
+	}));
+
+	const viewGroup = $derived<PaletteGroup>({
+		heading: 'Views',
+		commands: (settings?.views ?? []).map((v) => {
+			const href = `/v/${v.id}`;
+			return {
+				key: `view:${v.id}`,
+				label: v.name,
+				icon: LayoutList,
+				keywords: ['view', ...v.searches],
+				whenSearched: isHere(href),
+				run: () => goto(href)
+			};
+		})
 	});
 
-	const pageCommands = $derived<Entry[]>(palette.open ? palette.pageCommands : []);
-	const all = $derived([
-		...pageCommands,
-		...dashEntries,
-		...goEntries,
-		...settingEntries,
-		...globalCommands
-	]);
-	const byId = $derived(new Map(all.map((e) => [e.id, e])));
-	const recent = $derived(
-		palette.recent
-			.map((id) => byId.get(id))
-			.filter((e): e is Entry => !!e && !e.id.startsWith('act:'))
+	const settingsGroup = $derived<PaletteGroup>({
+		heading: 'Settings',
+		commands: (Object.keys(SETTINGS_PAGES) as SettingsPageId[]).map((id) => {
+			const { label, href, keywords } = SETTINGS_PAGES[id];
+			return {
+				key: `settings:${id}`,
+				label,
+				icon: SETTINGS_ICONS[id],
+				keywords: ['settings', 'preferences', ...keywords],
+				whenSearched: isHere(href),
+				run: () => goto(href)
+			};
+		})
+	});
+
+	const toggleGroup = $derived<PaletteGroup>({
+		heading: 'Turn on or off',
+		commands: SETTING_TOGGLES.map((toggle) => {
+			const on = !!settings && toggle.isOn(settings);
+			return {
+				key: `toggle:${toggle.key}`,
+				label: toggle.label,
+				icon: on ? ToggleRight : ToggleLeft,
+				detail: on ? 'On' : 'Off',
+				keywords: ['turn', 'on', 'off', 'enable', 'disable', 'setting', ...toggle.keywords],
+				whenSearched: true,
+				run: () => toggle.save(!on, `${toggle.label}: ${on ? 'off' : 'on'}`)
+			};
+		})
+	});
+
+	const otherMode = $derived(mode.current === 'dark' ? 'light' : 'dark');
+	const hushGroup = $derived<PaletteGroup>({
+		heading: 'Hush',
+		commands: [
+			...(undo.last
+				? [
+						{
+							key: 'undo',
+							label: 'Undo the last action',
+							icon: Undo2,
+							command: 'undo',
+							run: undo.last
+						}
+					]
+				: []),
+			{
+				key: 'mode',
+				label: `Switch to ${otherMode} mode`,
+				icon: SunMoon,
+				keywords: ['theme', 'appearance'],
+				run: () => setMode(otherMode)
+			},
+			...ALL_THEMES.filter((t) => t.id !== theme.current).map((t) => ({
+				key: `theme:${t.id}`,
+				label: `Theme: ${t.label}`,
+				icon: Palette,
+				keywords: ['colors', 'appearance'],
+				whenSearched: true,
+				run: () => setTheme(t.id)
+			})),
+			...(touchScreen.current
+				? []
+				: [
+						{
+							key: 'help',
+							label: 'Keyboard shortcuts',
+							icon: Keyboard,
+							command: 'help',
+							keywords: ['keys', 'help'],
+							run: () => (ui.shortcutsOpen = true)
+						}
+					]),
+			{ key: 'sign-out', label: 'Sign out', icon: LogOut, keywords: ['log out'], run: signOut }
+		]
+	});
+
+	const places = $derived(
+		new Map([itemGroup, viewGroup, settingsGroup].flatMap((g) => g.commands).map((c) => [c.key, c]))
 	);
 
-	/**
-	 * Every typed word must be in the text (the default fuzzy match finds "glossary" in any long
-	 * title with those letters in order). Words that start a word, or the text, rank higher.
-	 */
-	function filter(value: string, query: string, keywords?: string[]): number {
-		const hay = `${value} ${keywords?.join(' ') ?? ''}`.toLowerCase();
-		const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-		let score = 0;
-		for (const w of words) {
-			const i = hay.indexOf(w);
-			if (i < 0) return 0;
-			score += i === 0 ? 3 : /[\s#/(\-_:.@]/.test(hay[i - 1]) ? 2 : 1;
-		}
-		return score / (3 * words.length);
+	const recentGroup = $derived<PaletteGroup>({
+		heading: 'Recent',
+		commands: palette.recent.flatMap((key) => {
+			const place = places.get(key);
+			const isItem = key.startsWith('item:');
+			return place
+				? { ...place, key: RECENT + key, whenSearched: !isItem && place.whenSearched }
+				: [];
+		})
+	});
+
+	function linkGroup(text: string): PaletteGroup | null {
+		const url = URL.canParse(text) ? text : `https://${text}`;
+		const path = inAppPathForGitHubUrl(url);
+		const link = path && parseGitHubItemUrl(url);
+		if (!link) return null;
+		const name = `${link.repo} #${link.number}`;
+		const repo = link.repo.toLowerCase();
+		const known = items.data?.rows.find(
+			(i) => i.repo.toLowerCase() === repo && i.number === link.number
+		);
+		const command = {
+			key: 'link',
+			label: known?.title ?? name,
+			detail: known && name,
+			icon: known ? stateIcon(known) : iconOfState(link.kind, 'open'),
+			tone: known && stateTone(known),
+			url,
+			run: () => goto(path)
+		};
+		return { heading: 'Open in Hush', commands: [command] };
 	}
+
+	function onGitHubGroup(text: string): PaletteGroup {
+		const url = `https://github.com/search?${new URLSearchParams({ type: 'pullrequests', q: text })}`;
+		const command = {
+			key: 'search-github',
+			label: `Search GitHub for “${text}”`,
+			icon: ExternalLink,
+			run: () => openOnGitHub(url)
+		};
+		return { heading: '', commands: [command] };
+	}
+
+	const groups = $derived.by((): PaletteGroup[] => {
+		if (!palette.open) return [];
+		const all = [
+			...palette.pageGroups,
+			viewGroup,
+			itemGroup,
+			settingsGroup,
+			toggleGroup,
+			hushGroup
+		];
+		const query = search.trim();
+		if (!query) return browseGroups([recentGroup, ...all]);
+		const link = linkGroup(query);
+		return link ? [link] : [...searchGroups(all, query), onGitHubGroup(query)];
+	});
+
+	const current = $derived(
+		groups.flatMap((g) => g.commands).find((c) => c.key === highlighted) ?? null
+	);
+	const verb = $derived.by(() => {
+		if (!current) return 'Run';
+		const key = current.key.replace(RECENT, '');
+		if (key.startsWith('item:') && !opensFullPage) return 'Peek';
+		return places.has(key) || current.url ? 'Open' : 'Run';
+	});
 
 	/**
 	 * Runs once the palette has closed. A dialog that opens while this one is still closing (the
@@ -203,150 +247,98 @@
 	 */
 	let pending: (() => void) | null = null;
 
-	function choose(e: Entry, newTab = false) {
-		palette.remember(e.id);
+	function finish() {
+		const run = pending;
+		pending = null;
+		search = highlighted = '';
+		run?.();
+	}
+
+	function choose(command: PaletteCommand, onGitHub = false) {
+		const key = command.key.replace(RECENT, '');
+		if (places.has(key)) palette.remember(key);
 		// A new tab must open inside the key or click handler, or the browser blocks it.
-		if (newTab && e.url) openOnGitHub(e.url);
-		else pending = e.run;
+		if (onGitHub && command.url) openOnGitHub(command.url);
+		else pending = command.run;
 		palette.open = false;
 	}
 
-	function onGlobalKey(e: KeyboardEvent) {
-		if (commandFor(e, ['global']) === 'palette') {
-			e.preventDefault();
-			palette.open = !palette.open;
-		}
-	}
-
 	/** ⌘Enter / Ctrl+Enter: open the highlighted item on GitHub instead of peeking. */
-	function onListKey(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
-		const value = highlighted.replace(/^recent:/, '');
-		const entry = all.find((x) => valueOf(x) === value);
-		if (entry?.url) {
-			e.preventDefault();
-			e.stopPropagation();
-			choose(entry, true);
-		}
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !current?.url) return;
+		e.preventDefault();
+		e.stopPropagation();
+		choose(current, true);
 	}
-
-	// A new opening starts empty.
-	$effect(() => {
-		if (palette.open) search = '';
-	});
-
-	// The filter matches on value and keywords; the id keeps values unique.
-	const valueOf = (e: Entry) => `${e.label} ${e.detail ?? ''} ${e.id}`;
-	const groups = $derived([
-		{
-			// The actions' target, once, instead of on every row.
-			heading: pageCommands.find((c) => c.detail)?.detail
-				? `Actions · ${pageCommands.find((c) => c.detail)!.detail}`
-				: 'Actions',
-			items: pageCommands
-		},
-		// PRs and issues only once you type: hundreds of rows are noise in the empty palette.
-		{ heading: 'Views', items: goEntries.filter((e) => e.id.startsWith('go:view:')) },
-		{ heading: 'Pull requests and issues', items: search.trim() ? dashEntries : [] },
-		{ heading: 'Go to', items: goEntries.filter((e) => !e.id.startsWith('go:view:')) },
-		{ heading: 'Settings', items: search.trim() ? settingEntries : [] },
-		{
-			heading: 'Commands',
-			// Themes only once you type ("theme", "gruvbox"…): 15 rows are noise otherwise.
-			items: search.trim()
-				? globalCommands
-				: globalCommands.filter((c) => !c.id.startsWith('cmd:theme:'))
-		}
-	]);
 </script>
 
-<svelte:window onkeydown={onGlobalKey} />
-
-{#snippet row(e: Entry, prefix: string)}
-	<Command.Item
-		value={`${prefix}${valueOf(e)}`}
-		keywords={e.keywords?.filter(Boolean)}
-		onSelect={() => choose(e)}
-		class="gap-2.5 py-2 max-sm:py-3"
-	>
-		{#if e.icon}<e.icon class="text-muted-foreground" />{/if}
-		<span class="min-w-0 flex-1 truncate">
-			{e.label}
-			{#if e.detail && !e.id.startsWith('act:')}<span
-					class="ml-1 font-mono text-[0.75rem] text-muted-foreground">{e.detail}</span
-				>{/if}
-		</span>
-		{#if e.where}
-			<span class="shrink-0 text-xs text-muted-foreground">{e.where}</span>
-		{/if}
-		{#if e.shortcut}<Command.Shortcut class="pointer-coarse:hidden">{e.shortcut}</Command.Shortcut
-			>{/if}
-	</Command.Item>
-{/snippet}
-
-<Dialog.Root
-	bind:open={palette.open}
-	onOpenChangeComplete={(open) => {
-		if (open) return;
-		const run = pending;
-		pending = null;
-		run?.();
-	}}
->
+<Dialog.Root bind:open={palette.open} onOpenChangeComplete={(open) => !open && finish()}>
 	<Dialog.Content
+		instant
 		showCloseButton={false}
-		class="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none sm:max-w-xl"
+		class="top-[12vh] translate-y-0 gap-0 overflow-hidden p-0 max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:rounded-none sm:max-w-xl"
 	>
-		<Dialog.Title class="sr-only">Command palette</Dialog.Title>
+		<Dialog.Title class="sr-only">Search and commands</Dialog.Title>
 		<Dialog.Description class="sr-only"
 			>Find a pull request or issue, run an action, or go to a page.</Dialog.Description
 		>
 		<Command.Root
 			bind:value={highlighted}
+			shouldFilter={false}
 			class="rounded-none! max-sm:h-full"
-			onkeydown={onListKey}
-			{filter}
+			{onkeydown}
+			vimBindings={false}
 			loop
 		>
-			<div class="flex items-center gap-1 p-1 pb-0">
-				<div class="min-w-0 flex-1">
-					<Command.Input
-						bind:value={search}
-						placeholder="Search PRs, issues, actions, pages…"
-						class="max-sm:text-base"
-					/>
-				</div>
+			<Command.Input
+				bind:value={search}
+				placeholder="Search, or paste a GitHub link"
+				class="h-12 md:text-sm"
+			>
 				<button
 					type="button"
-					class="px-2 text-sm text-muted-foreground sm:hidden"
+					class="touch-target relative shrink-0 text-sm text-muted-foreground sm:hidden"
 					onclick={() => (palette.open = false)}>Cancel</button
 				>
-			</div>
+			</Command.Input>
 			<Command.List class="max-h-[min(28rem,60vh)] max-sm:max-h-none max-sm:flex-1">
-				<Command.Empty>Nothing matches “{search}”.</Command.Empty>
-				{#if !search && recent.length}
-					<Command.Group heading="Recent">
-						{#each recent as e (e.id)}
-							{@render row({ ...e, icon: e.icon ?? History }, 'recent:')}
+				{#each groups as group (group.heading)}
+					<Command.Group heading={group.heading}>
+						{#each group.commands as command (command.key)}
+							<Command.Item
+								value={command.key}
+								onSelect={() => choose(command)}
+								data-checked={command.checked}
+								class="min-h-9 gap-2.5"
+							>
+								{#if command.mark}
+									<MarkIcon {...command.mark} class="size-4" />
+								{:else if command.icon}
+									<command.icon class={TONE_TEXT[command.tone ?? 'muted']} />
+								{/if}
+								<span class="min-w-0 flex-1 truncate">{command.label}</span>
+								{#if command.detail}
+									<span class="shrink-0 text-xs text-muted-foreground tabular-nums"
+										>{command.detail}</span
+									>
+								{/if}
+								<Keys command={command.command} class="pointer-coarse:hidden" />
+							</Command.Item>
 						{/each}
 					</Command.Group>
-				{/if}
-				{#each groups as g (g.heading)}
-					{#if g.items.length}
-						<Command.Group heading={g.heading}>
-							{#each g.items as e (e.id)}
-								{@render row(e, '')}
-							{/each}
-						</Command.Group>
-					{/if}
 				{/each}
 			</Command.List>
 			<div
-				class="hidden items-center gap-3 border-t px-3 py-2 text-[0.7rem] text-muted-foreground sm:flex"
+				class={cn(
+					'flex h-9 shrink-0 items-center gap-4 border-t border-hairline px-3 text-xs text-muted-foreground',
+					'*:flex *:items-center *:gap-1.5 max-sm:hidden pointer-coarse:hidden'
+				)}
 			>
-				<span class="flex items-center gap-1"><CornerDownLeft class="size-3" />Peek or run</span>
-				<span><kbd class="font-sans">⌘</kbd><kbd class="font-sans">↵</kbd> Open on GitHub</span>
-				<span class="ml-auto"><kbd class="font-sans">Esc</kbd> Close</span>
+				<span><Keys text={keyText('Enter', isMac)} />{verb}</span>
+				{#if current?.url}
+					<span><Keys text={keyText('Mod+Enter', isMac)} />Open on GitHub</span>
+				{/if}
+				<span class="ml-auto"><Keys text={keyText('Escape', isMac)} />Close</span>
 			</div>
 		</Command.Root>
 	</Dialog.Content>

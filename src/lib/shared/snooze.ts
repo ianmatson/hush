@@ -35,11 +35,23 @@ export const snoozeEvent = (id: string | null | undefined) =>
 /** A conditional snooze also ends at this deadline, so nothing sleeps forever. */
 export const SNOOZE_EVENT_MAX_MS = 7 * 24 * 3600_000;
 
-/** Events that make sense for every one of these subjects. */
-export function eventsFor(kinds: ('pr' | 'issue' | 'other')[]): SnoozeEventInfo[] {
-	if (!kinds.length || kinds.includes('other')) return [];
-	return SNOOZE_EVENTS.filter((e) => kinds.every((k) => e.kinds.includes(k as DashKind)));
+export interface Snoozable {
+	kind: DashKind;
+	ci?: CiState | null;
+	state?: string | null;
 }
+
+function isAhead(event: SnoozeEvent, { ci, state }: Snoozable): boolean {
+	if (state === 'merged' || state === 'closed') return false;
+	if (event === 'ci_pass') return !ciPassing(ci);
+	if (event === 'ci_done') return !ciFinished(ci);
+	return true;
+}
+
+export const eventsAhead = (items: Snoozable[]): SnoozeEventInfo[] =>
+	SNOOZE_EVENTS.filter(
+		(e) => items.every((i) => e.kinds.includes(i.kind)) && items.some((i) => isAhead(e.id, i))
+	);
 
 /** Did the event happen since `since` (ms)? `me` is your login, so your own actions do not count. */
 export function eventHappened(
@@ -65,16 +77,6 @@ export function eventHappened(
 		case 'closed':
 			return e.state === 'merged' || e.state === 'closed';
 	}
-}
-
-/** Conditions that are already true for a thread, as far as the list row knows. */
-export function alreadyTrue(t: { ci?: CiState | null; state?: string | null }): SnoozeEvent[] {
-	const out: SnoozeEvent[] = [];
-	if (ciPassing(t.ci)) out.push('ci_pass');
-	if (ciFinished(t.ci)) out.push('ci_done');
-	// A merged or closed subject ends every conditional snooze at once.
-	if (t.state === 'merged' || t.state === 'closed') return SNOOZE_EVENTS.map((e) => e.id);
-	return out;
 }
 
 /**

@@ -28,31 +28,47 @@ import type { Settings } from './types';
 
 /**
  * Every setting, for the settings.json editor and the docs: one entry per key (and per key of
- * the `dash` and `menus` groups). `page` is where the UI shows it; null means JSON only.
+ * the `dash` and `menus` groups). `page` is where the UI shows it.
  */
-export type SettingsPage = 'views' | 'categories' | 'notifications' | 'general' | 'keys' | 'apps';
+export type SettingsPageId =
+	'appearance' | 'views' | 'categories' | 'notifications' | 'shortcuts' | 'account' | 'json';
 
-export interface SettingsSection {
+export interface SettingsPage {
 	label: string;
 	href: string;
+	description: string;
 	keywords: string[];
-	needsKeyboard?: boolean;
+	parent?: SettingsPageId;
 }
 
-export const SETTINGS_SECTIONS: Record<SettingsPage, SettingsSection> = {
-	general: {
-		label: 'General',
-		href: '/settings/general',
-		keywords: ['appearance', 'menus', 'account', 'export', 'import']
+export const SETTINGS_PAGES: Record<SettingsPageId, SettingsPage> = {
+	appearance: {
+		label: 'Appearance',
+		href: '/settings/appearance',
+		description: 'The theme, the lists, and the browser tab.',
+		keywords: [
+			'theme',
+			'dark',
+			'light',
+			'mode',
+			'rows',
+			'table',
+			'cards',
+			'columns',
+			'tab',
+			'badge'
+		]
 	},
 	views: {
 		label: 'Views',
 		href: '/settings/views',
-		keywords: ['views', 'searches', 'sources', 'tracked', 'teams', 'dashboards']
+		description: 'Your tabs, and the searches behind them.',
+		keywords: ['views', 'searches', 'sources', 'tracked', 'teams', 'dashboards', 'filters', 'start']
 	},
 	categories: {
 		label: 'Categories',
 		href: '/settings/categories',
+		description: 'Your own ways to sort pull requests and issues.',
 		keywords: [
 			'categories',
 			'groups',
@@ -68,24 +84,46 @@ export const SETTINGS_SECTIONS: Record<SettingsPage, SettingsSection> = {
 	notifications: {
 		label: 'Notifications',
 		href: '/settings/notifications',
-		keywords: ['push', 'quiet']
+		description: 'What Hush tells you, where, and how often.',
+		keywords: ['push', 'quiet', 'slack', 'devices', 'digest', 'alerts']
 	},
-	apps: {
-		label: 'Authorized apps',
-		href: '/settings/apps',
-		keywords: ['apps', 'mcp', 'assistant', 'consent', 'access', 'revoke']
+	shortcuts: {
+		label: 'Shortcuts',
+		href: '/settings/shortcuts',
+		description: 'The menu, the swipes, and the keys.',
+		keywords: ['keyboard', 'keybindings', 'hotkeys', 'keys', 'menus', 'swipe', 'right-click']
 	},
-	keys: {
-		label: 'Keybinds',
-		href: '/settings/keys',
-		keywords: ['keyboard', 'shortcuts', 'keybindings', 'hotkeys', 'keys'],
-		needsKeyboard: true
+	account: {
+		label: 'Account',
+		href: '/settings/account',
+		description: 'Your GitHub access, browsers, apps, and data.',
+		keywords: [
+			'token',
+			'orgs',
+			'webhooks',
+			'sessions',
+			'apps',
+			'mcp',
+			'assistant',
+			'revoke',
+			'export',
+			'import',
+			'delete',
+			'sign out'
+		]
+	},
+	json: {
+		label: 'settings.json',
+		href: '/settings/json',
+		description: 'Every setting that you changed, as text.',
+		keywords: ['json', 'settings.json', 'file', 'editor', 'config', 'raw'],
+		parent: 'account'
 	}
 };
 
 export interface SettingInfo {
 	key: string;
-	page: SettingsPage | null;
+	page: SettingsPageId;
 	description: string;
 }
 
@@ -93,42 +131,42 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	{
 		key: 'pushFacts',
 		page: 'notifications',
-		description: `What pushes: a list of facts. ${PUSH_FACTS.map((f) => `"${f.id}" (${f.label.toLowerCase()})`).join(', ')}.`
+		description: `What alerts you: a list of facts. ${PUSH_FACTS.map((f) => `"${f.id}" (${f.label.toLowerCase()})`).join(', ')}.`
 	},
 	{
 		key: 'quietHours',
 		page: 'notifications',
 		description:
-			'No pushes at these times: { "from": minutes after midnight, "to": minutes, "weekends": true or false, "timeZone": "Europe/London" }, or null for off.'
+			'No alerts at these times: { "from": minutes after midnight, "to": minutes, "weekends": true or false, "timeZone": "Europe/London" }, or null for off.'
 	},
 	{
 		key: 'pushRepeat',
 		page: 'notifications',
 		description:
-			'When one PR or issue can push again. "once": not until you open Hush (or read it on GitHub). "reason": also when the reason changes, such as review requested → changes requested. "every": each update.'
+			'When one PR or issue can alert you again. "once": not until you open Hush (or read it on GitHub). "reason": also when the reason changes, such as review requested → changes requested. "every": each update.'
 	},
 	{
 		key: 'pushDigestMinutes',
 		page: 'notifications',
-		description: `Send pushes together, as one digest every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}), or null to send each one at once.`
+		description: `Send alerts together, as one digest every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}), or null to send each one at once.`
 	},
 	{
 		key: 'pushLimit',
 		page: 'notifications',
 		description:
-			'After { "count" } pushes in { "minutes" }, the rest wait and go as one digest when the time is over. null: no limit.'
+			'After { "count" } alerts in { "minutes" }, the rest wait and go as one digest when the time is over. null: no limit.'
 	},
 	{
 		key: 'pushWhileOpen',
 		page: 'notifications',
 		description:
-			'Push also while Hush is open and in use on a device. Off: what happens then shows only in Hush.'
+			'Send alerts also while Hush is open and in use on a device. Off: what happens then shows only in Hush.'
 	},
 	{
 		key: 'pushUrgentNow',
 		page: 'notifications',
 		description:
-			'With smart decisions on: send a push at once, also during a digest or over the push limit, when the item’s text says it blocks something or is an incident. Quiet hours still hold it.'
+			'With smart decisions on: send an alert at once, also during a digest or over the limit, when the item’s text says it blocks something or is an incident. Quiet hours still hold it.'
 	},
 	{
 		key: 'alertChannels.push',
@@ -154,7 +192,7 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	{
 		key: 'views',
 		page: 'views',
-		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to push new items, "keepClosed": optional, false to take merged and closed items out at once (else they stay ${KEEP_CLOSED_HOURS} hours at the end) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
+		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to get alerts about new items, "keepClosed": optional, false to take merged and closed items out at once (else they stay ${KEEP_CLOSED_HOURS} hours at the end) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
 	},
 	{
 		key: 'categoryGroups',
@@ -168,7 +206,7 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	},
 	{
 		key: 'dash.staleDays',
-		page: null,
+		page: 'json',
 		description: 'An item whose turn is older than this many days is marked stale (1 to 60).'
 	},
 	{
@@ -184,47 +222,47 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	},
 	{
 		key: 'menus.dash',
-		page: 'general',
+		page: 'shortcuts',
 		description:
 			'The right-click and “⋯” menu of PRs and issues: item ids in order; "sep" is a line.'
 	},
 	{
 		key: 'swipe.dash',
-		page: 'general',
+		page: 'shortcuts',
 		description: 'On touch screens: what a swipe on a PR or issue does, { "left": …, "right": … }.'
 	},
 	{
 		key: 'rows.pr',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'Parts to hide on pull request rows, such as ["threads", "labels"]. Parts: time, author, external, comments, size, stack, ci, review, threads, conflicts, draft, changes, categories, categoryNames, labels.'
 	},
 	{
 		key: 'rows.issue',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'Parts to hide on issue rows. Parts: time, author, external, comments, changes, categories, categoryNames, labels.'
 	},
 	{
 		key: 'rowLayout',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'How lists show each PR and issue: "cards" (several lines, with badges) or "table" (one line, in columns).'
 	},
 	{
 		key: 'openItems',
-		page: 'general',
+		page: 'appearance',
 		description:
 			'What a click on a PR or issue in a list opens: "peek" (a panel next to the list) or "page" (a full page). Space always opens the peek, and F the full page.'
 	},
 	{
 		key: 'tableColumns',
-		page: 'general',
+		page: 'appearance',
 		description: `The columns of the table layout, such as ["reason", "time"]. Columns: ${TABLE_COLUMNS.map((c) => c.id).join(', ')}.`
 	},
 	{
 		key: 'keys',
-		page: 'keys',
+		page: 'shortcuts',
 		description:
 			'Keyboard shortcuts you changed: { "command id": ["key", …] }, for example { "dash.snooze": ["d"] }. [] turns a shortcut off. Keys: "j", "Shift+j", "Mod+k" (⌘ or Ctrl), "Enter", "Space", "?".'
 	}
@@ -282,24 +320,6 @@ export function mergeSettings(base: Settings, patch: SettingsPatch): Settings {
 			? { ...(base[k as keyof Settings] as object), ...(v as object) }
 			: v;
 	return next as unknown as Settings;
-}
-
-function changedGroupKeys(base: object, next: object): object {
-	const was = base as Record<string, unknown>;
-	return Object.fromEntries(Object.entries(next).filter(([key, value]) => !same(value, was[key])));
-}
-
-export function settingsChanges(base: Partial<Settings>, next: Partial<Settings>): SettingsPatch {
-	const changes: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(next)) {
-		const was = base[key as keyof Settings];
-		if (same(value, was)) continue;
-		changes[key] =
-			GROUPS.has(key as keyof Settings) && was
-				? changedGroupKeys(was as object, value as object)
-				: value;
-	}
-	return changes as SettingsPatch;
 }
 
 const bool = (k: string) => (v: unknown) =>
@@ -372,6 +392,18 @@ export interface SettingsFile {
 
 export function settingsFile(settings: Settings, now = new Date()): SettingsFile {
 	return { hush: 2, exportedAt: now.toISOString(), settings: settingsOverrides(settings) };
+}
+
+export function settingsFromText(text: string): SettingsPatch | string {
+	let patch: unknown;
+	try {
+		patch = JSON.parse(text || '{}');
+	} catch (err) {
+		return (err as Error).message;
+	}
+	if (typeof patch !== 'object' || patch === null || Array.isArray(patch))
+		return 'settings.json must be an object: { "key": value }.';
+	return validateSettings(mergeSettings(DEFAULT_SETTINGS, patch), Object.keys(patch)) ?? patch;
 }
 
 /**

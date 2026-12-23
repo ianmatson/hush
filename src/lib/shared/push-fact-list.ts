@@ -19,8 +19,9 @@ export const PUSH_FACTS: { id: PushFact; label: string; note: string }[] = [
 	{
 		id: 'team-review-requested',
 		label: "Your team's review is requested",
-		note: 'A team that you track in Settings → Views → Teams.'
+		note: 'A team that you track in Settings → Views.'
 	},
+	{ id: 'assigned', label: 'You are assigned', note: '' },
 	{ id: 'mentioned', label: 'You are mentioned', note: 'Someone writes @you or @your-team.' },
 	{
 		id: 'replied',
@@ -31,7 +32,6 @@ export const PUSH_FACTS: { id: PushFact; label: string; note: string }[] = [
 	{ id: 'changes-requested', label: 'Changes are requested on your pull request', note: '' },
 	{ id: 'ci-failed', label: 'CI fails on your pull request', note: '' },
 	{ id: 'ci-passed', label: 'CI passes on your pull request', note: '' },
-	{ id: 'assigned', label: 'You are assigned', note: '' },
 	{
 		id: 'snooze-over',
 		label: 'A snooze ends',

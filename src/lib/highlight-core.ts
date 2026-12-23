@@ -10,6 +10,7 @@ export interface HighlightedToken {
 const THEME = 'hush';
 const ITALIC_FONT_STYLE = 1;
 const MAX_HIGHLIGHTED_LINE_LENGTH = 1000;
+const NO_TIME_LIMIT = 0;
 
 let highlighter: Promise<HighlighterCore> | null = null;
 const loadedLanguages = new Map<string, Promise<boolean>>();
@@ -41,7 +42,12 @@ function loadLanguage(core: HighlighterCore, language: string): Promise<boolean>
 }
 
 function tokenize(core: HighlighterCore, text: string, language: string) {
-	return core.codeToTokensBase(text, { lang: language, theme: THEME }).map((line) =>
+	const lines = core.codeToTokensBase(text, {
+		lang: language,
+		theme: THEME,
+		tokenizeTimeLimit: NO_TIME_LIMIT
+	});
+	return lines.map((line) =>
 		line.map((token): HighlightedToken => ({
 			content: token.content,
 			color: token.color,

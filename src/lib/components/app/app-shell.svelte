@@ -11,16 +11,22 @@
 	import CommandPalette from './command-palette.svelte';
 	import ItemHoverCard from './item-hover-card.svelte';
 	import AlertsPanel from './alerts-panel.svelte';
+	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import { watchReturns } from '$lib/recheck';
 	import { connectLive } from '$lib/live.svelte';
 	import { clearNotificationsFor, clearNotificationsWhileAppIsOpen } from '$lib/notification-clear';
 	import { subjectKey } from '$lib/shared/subject';
 	import { openOrgNote } from '$lib/org-note.svelte';
-	import { setKeyChanges } from '$lib/keys.svelte';
+	import { ignoreKey, runCommand, setKeyChanges } from '$lib/keys.svelte';
+	import { palette } from '$lib/palette.svelte';
+	import { ui } from '$lib/ui.svelte';
+	import { undo } from '$lib/undo.svelte';
 	import OrgNote from './org-note.svelte';
 	import NavigationProgress from './navigation-progress.svelte';
+	import Notice from './notice.svelte';
 	import { peek } from '$lib/peek.svelte';
-	import { cn } from '$lib/utils';
+	import { closeOpenMenu } from '$lib/components/ui/layers';
+	import RetryButton from './retry-button.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -61,7 +67,7 @@
 	$effect(() => {
 		const target = peek.target;
 		if (clearMode !== 'item' || !target) return;
-		clearNotificationsFor(target.number ? subjectKey(target.repo, target.number) : target.id);
+		clearNotificationsFor(subjectKey(target.repo, target.number));
 	});
 
 	// Check the session once per page load, even when the cached profile is fresh.
@@ -75,6 +81,7 @@
 	});
 	const signedOut = $derived(me.error instanceof ApiError && me.error.status === 401);
 	const onLogin = $derived(page.url.pathname === '/login');
+	const signedIn = $derived(!!me.data && !signedOut && !onLogin);
 
 	$effect(() => {
 		if (signedOut && !onLogin) leaveTo('/login');
@@ -86,40 +93,52 @@
 		!isRestoring.current && (me.data !== undefined || signedOut || onLogin || me.isError)
 	);
 	const unreachable = $derived(me.isError && !signedOut && !onLogin);
+
+	function togglePalette() {
+		closeOpenMenu();
+		palette.open = !palette.open;
+	}
+	const openShortcuts = () => (ui.shortcutsOpen = true);
+
+	function onkeydown(e: KeyboardEvent) {
+		if (!signedIn || e.defaultPrevented) return;
+		const typing = ignoreKey(e);
+		if (!typing)
+			runCommand(e, ['global'], { palette: togglePalette, undo: undo.last, help: openShortcuts });
+		else if (e.metaKey || e.ctrlKey) runCommand(e, ['global'], { palette: togglePalette });
+	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <!-- Links load their page's code as soon as they are on screen (not on hover), so a first
      visit opens at once, also from a shortcut or the palette. -->
 <div class="min-h-dvh" data-sveltekit-preload-code="eager">
 	<NavigationProgress />
 	{#if ready}
-		{#if me.data && !signedOut && !onLogin}
+		{#if signedIn}
 			<AppHeader />
 			<OrgNote />
 			<TabStatus />
 			<CommandPalette />
 			<ItemHoverCard />
 			<AlertsPanel />
+			<ShortcutsDialog />
 		{/if}
 		{#if unreachable}
-			<p
-				role="alert"
-				class={cn(
-					'mx-auto flex max-w-4xl flex-wrap items-baseline gap-x-2 px-3 text-sm text-destructive sm:px-4',
-					me.data ? 'pt-2' : 'pt-6'
-				)}
-			>
-				<span>Hush cannot reach its server: {me.error?.message}</span>
-				<button
-					type="button"
-					class="underline underline-offset-2 hover:text-foreground disabled:opacity-50"
-					disabled={me.isFetching}
-					onclick={() => me.refetch()}>Retry</button
-				>
-			</p>
+			<div class="mx-auto max-w-4xl px-4 pt-3">
+				<Notice tone="bad" title="Hush cannot reach its server">
+					{me.error?.message}
+					{#snippet actions()}<RetryButton query={me} size="xs" />{/snippet}
+				</Notice>
+			</div>
 		{/if}
 		{#if !unreachable || me.data}
 			{@render children()}
 		{/if}
+	{:else}
+		<div role="status" class="grid min-h-dvh animate-late place-items-center">
+			<img src="/icon.svg" alt="Loading Hush" class="size-12 animate-pulse rounded-2xl" />
+		</div>
 	{/if}
 </div>

@@ -33,6 +33,7 @@ export interface SeenBaseline {
 
 export interface Attention {
 	seen: SeenBaseline | null;
+	seenBefore?: SeenBaseline | null;
 	markedUnread: boolean;
 	snooze: Snooze | null;
 	muted: boolean;

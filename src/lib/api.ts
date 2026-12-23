@@ -13,10 +13,9 @@ import type {
 	CommentTarget,
 	CommitDiff,
 	CompareResult,
-	PendingReview,
 	PullFile,
 	ReviewEvent,
-	ReviewThread
+	ReviewThreads
 } from '$lib/shared/diff';
 
 export class ApiError extends Error {
@@ -209,7 +208,7 @@ export const api = {
 				param: itemParam(repo, number)
 			})
 		);
-		return result as { threads: ReviewThread[]; pendingReview: PendingReview | null };
+		return result as ReviewThreads;
 	},
 	replyToThread: (threadId: string, body: string) =>
 		ok(client.api.diff.threads.reply.$post({ json: { threadId, body } })),

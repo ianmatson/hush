@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
-	import { markdownEditor } from '$lib/textarea-edit';
-	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { onDestroy, tick, untrack } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { progressToast } from '$lib/progress-toast';
+	import { withProgress } from '$lib/progress-toast';
 	import { api } from '$lib/api';
-	import { ArmedConfirm } from '$lib/armed-confirm.svelte';
-	import { commandFor, ignoreKey, keysOf } from '$lib/keys.svelte';
+	import { moveDraft } from '$lib/drafts';
+	import { followLines } from '$lib/follow-lines';
+	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
 		keys,
@@ -20,6 +20,7 @@
 		queryClient,
 		reviewThreadsQuery
 	} from '$lib/queries';
+	import { refreshItemDetails } from '$lib/recheck';
 	import { ago } from '$lib/time';
 	import { goto } from '$app/navigation';
 	import {
@@ -27,21 +28,21 @@
 		PULL_FILES_PER_PAGE,
 		buildFileTree,
 		commentTarget,
-		parsePatch,
 		selectedNewText,
 		type CommentTarget,
-		type ReviewEvent,
 		comparesOnlyNewCommits,
 		fileAnchor,
 		lineElementId,
 		filesInTreeOrder,
 		foldedByDefault,
+		parsePatch,
 		rangeSinceReview,
 		threadElementId,
 		threadsByPath,
+		type DiffHunk,
 		type DiffLineTarget,
+		type LineRange,
 		type ReviewRange,
-		type FileTreeNode,
 		type PullFile,
 		type ReviewThread,
 		type ViewedFiles
@@ -53,69 +54,79 @@
 		threadOfReviewComment,
 		type GitHubDiffAnchor
 	} from '$lib/shared/in-app-links';
-	import { cn } from '$lib/utils';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import DiffFile from './diff-file.svelte';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import LineCommentBox from './line-comment-box.svelte';
+	import { subjectKey } from '$lib/shared/subject';
+	import { counted } from '$lib/shared/text';
+	import { keepInPlace } from '$lib/scroll-anchor';
+	import { wideScreen } from '$lib/viewport';
 	import { Button } from '$lib/components/ui/button';
-	import Folder from '@lucide/svelte/icons/folder';
-	import FolderOpen from '@lucide/svelte/icons/folder-open';
-	import FileIcon from '@lucide/svelte/icons/file';
-	import MessageSquare from '@lucide/svelte/icons/message-square';
-	import FileCheck from '@lucide/svelte/icons/file-check';
-	import FileDiff from '@lucide/svelte/icons/file-diff';
-	import { DROP_TARGET_CLASS, Uploads, setAttachTarget } from '$lib/attachments.svelte';
-	import { setCommentSubject } from '$lib/comment-suggest.svelte';
-	import { canAttach } from '$lib/shared/attachments';
-	import Tip from './tip.svelte';
+	import { Segmented } from '$lib/components/ui/segmented';
+	import * as Select from '$lib/components/ui/select';
+	import { Sheet } from '$lib/components/ui/sheet';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
+	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+	import CloudAlert from '@lucide/svelte/icons/cloud-alert';
+	import Columns2 from '@lucide/svelte/icons/columns-2';
+	import FolderTree from '@lucide/svelte/icons/folder-tree';
+	import Rows2 from '@lucide/svelte/icons/rows-2';
+	import DiffFile from './diff-file.svelte';
+	import DiffStat from './diff-stat.svelte';
+	import EmptyState from './empty-state.svelte';
+	import FileTree from './file-tree.svelte';
+	import IconButton from './icon-button.svelte';
+	import LineCommentBox from './line-comment-box.svelte';
+	import Notice from './notice.svelte';
+	import ProgressRing from './progress-ring.svelte';
+	import RetryButton from './retry-button.svelte';
 
 	let {
 		repo,
 		number,
+		title,
 		pullRequestId,
 		head,
 		lastReview,
 		canComment,
-		isAuthor,
-		permission,
 		changedFiles,
 		additions,
 		deletions
 	}: {
 		repo: string;
 		number: number;
+		title: string;
 		pullRequestId: string;
 		head: string;
 		lastReview: { oid: string; at: string } | null;
 		canComment: boolean;
-		isAuthor: boolean;
-		permission: string | null;
 		changedFiles: number;
 		additions: number;
 		deletions: number;
 	} = $props();
 
-	const attachTarget = () => ({ repo, allowed: canAttach(permission) });
-	setAttachTarget(attachTarget);
-	setCommentSubject(() => ({ repo, number }));
-	const summaryUploads = new Uploads(attachTarget);
-
 	const MAX_LISTED_FILES = PULL_FILES_PER_PAGE * PULL_FILES_MAX_PAGES;
 	const LAYOUT_KEY = 'hush:diff-layout';
-	const SPLIT_LAYOUT = 'split';
+	type Layout = 'unified' | 'split';
+	const LAYOUTS = [
+		{ value: 'unified', label: 'Unified', icon: Rows2 },
+		{ value: 'split', label: 'Split', icon: Columns2 }
+	] as const;
 
-	const wide = new MediaQuery('min-width: 1024px');
-	let splitChosen = $state(browser && localStorage.getItem(LAYOUT_KEY) === SPLIT_LAYOUT);
-	const split = $derived(splitChosen && wide.current);
-	function setSplit(on: boolean) {
-		splitChosen = on;
-		if (on) localStorage.setItem(LAYOUT_KEY, SPLIT_LAYOUT);
-		else localStorage.removeItem(LAYOUT_KEY);
+	const savedLayout = () =>
+		browser && localStorage.getItem(LAYOUT_KEY) === 'split' ? 'split' : 'unified';
+	let layout = $state<Layout>(savedLayout());
+	const split = $derived(layout === 'split' && wideScreen.current);
+	function setLayout(next: Layout) {
+		const line = lineInView();
+		void keepInPlace(
+			() => (line ? document.getElementById(line) : null),
+			() => (layout = next)
+		);
+		localStorage.setItem(LAYOUT_KEY, next);
 	}
 	const SINCE_PARAM = 'since';
 	const SINCE_REVIEW = 'review';
+	type Shown = 'all' | typeof SINCE_REVIEW;
+	const replacing = { replaceState: true, noScroll: true, keepFocus: true };
 
 	const reviewBase = $derived(lastReview && lastReview.oid !== head ? lastReview : null);
 	const sinceReview = $derived(
@@ -183,7 +194,7 @@
 			? (compareQ.data?.files ?? [])
 			: showingCommit
 				? (commitQ.data?.files ?? [])
-				: (allQ.data ?? [])
+				: (allQ.data?.files ?? [])
 	);
 	const sumOf = (pick: (f: PullFile) => number) => shownFiles.reduce((sum, f) => sum + pick(f), 0);
 	const shownAdditions = $derived(showingSinceReview ? sumOf((f) => f.additions) : additions);
@@ -210,22 +221,19 @@
 		queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
 
 	const pendingReview = $derived(threadsQ.data?.pendingReview ?? null);
-	const commentingAllowed = $derived(canComment && !showingSinceReview && !!head);
+	const shownCommit = $derived(allQ.data?.head);
+	const commentingAllowed = $derived(canComment && !showingSinceReview && !!shownCommit);
 
-	type Selection = { file: string; hunk: number; from: number; to: number };
-	let selection = $state<Selection | null>(null);
-	function selectLine(file: PullFile, hunk: number, at: number, extend: boolean) {
-		selection =
-			extend && selection?.file === file.filename && selection.hunk === hunk
-				? { ...selection, to: at }
-				: { file: file.filename, hunk, from: at, to: at };
-	}
+	type Selection = LineRange & { file: PullFile };
+	let selection = $state.raw<Selection | null>(null);
+	const sameDiff = (a: PullFile, b: PullFile) => a.filename === b.filename && a.patch === b.patch;
+	const selectionIn = (file: PullFile) =>
+		commentingAllowed && selection && sameDiff(selection.file, file) ? selection : null;
 
-	function selectionDetails(file: PullFile, chosen: Selection) {
-		const hunk = parsePatch(file.patch ?? '')[chosen.hunk];
-		if (!hunk) return null;
-		const target = commentTarget(file.filename, hunk, chosen.from, chosen.to);
-		if (!target) return null;
+	function selectionDetails(file: PullFile, hunk: DiffHunk, { from, to }: LineRange) {
+		const target = commentTarget(file.filename, hunk, from, to);
+		const firstPicked = commentTarget(file.filename, hunk, from, from);
+		if (!target || !firstPicked) return null;
 		const lines = target.startLine
 			? `lines ${target.startLine}–${target.line}`
 			: `line ${target.line}`;
@@ -233,92 +241,55 @@
 		return {
 			target,
 			label: `${file.filename}, ${lines}${side}`,
-			selectedText: selectedNewText(hunk, chosen.from, chosen.to),
-			draftKey: `${repo}#${number}:${file.filename}:${target.side}:${target.startLine ?? target.line}-${target.line}`
+			firstLine: target.startLine ?? target.line,
+			selectedText: selectedNewText(hunk, from, to),
+			draftKey: `${subjectKey(repo, number)}:${file.filename}:${firstPicked.side}:${firstPicked.line}`
 		};
+	}
+
+	$effect(() => {
+		const picked = selection;
+		const file = picked && allQ.data?.files.find((f) => f.filename === picked.file.filename);
+		if (file && !sameDiff(file, picked.file)) untrack(() => followInto(file, picked));
+	});
+
+	const draftKeyOf = ({ file, ...lines }: Selection) =>
+		selectionDetails(file, parsePatch(file.patch ?? '')[lines.hunk], lines)?.draftKey;
+
+	function followInto(file: PullFile, picked: Selection) {
+		const lines = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
+		if (!lines) return;
+		const followed = { file, ...lines };
+		const from = draftKeyOf(picked);
+		const to = draftKeyOf(followed);
+		if (from && to) moveDraft(from, to);
+		selection = followed;
 	}
 
 	async function addComment(target: CommentTarget, body: string, single: boolean) {
 		const submitted = selection;
-		const progress = progressToast(single ? 'Posting comment…' : 'Adding to your pending review…');
-		try {
+		const add = async () => {
 			await api.addLineComment(
-				{ repo, number, pullRequestId, commitOid: head },
+				{ repo, number, pullRequestId, commitOid: shownCommit ?? '' },
 				target,
 				body,
 				single
 			);
 			if (selection === submitted) selection = null;
 			await refreshThreads();
-			progress.success(single ? 'Comment posted' : 'Added to your pending review');
-			return true;
-		} catch (err) {
-			progress.error((err as Error).message);
-			return false;
-		}
-	}
-
-	type ReviewChoice = { event: ReviewEvent; label: string };
-	const REVIEW_CHOICES: ReviewChoice[] = [
-		{ event: 'COMMENT', label: 'Comment' },
-		{ event: 'APPROVE', label: 'Approve' },
-		{ event: 'REQUEST_CHANGES', label: 'Request changes' }
-	];
-	const reviewChoices = $derived(
-		isAuthor ? REVIEW_CHOICES.filter((c) => c.event === 'COMMENT') : REVIEW_CHOICES
-	);
-	let submitting = $state(false);
-	let reviewEvent = $state<ReviewEvent>('COMMENT');
-	let reviewSummary = $state('');
-	let reviewBusy = $state<'submit' | 'discard' | null>(null);
-	const discardConfirm = new ArmedConfirm();
-	onDestroy(() => discardConfirm.dispose());
-	const confirmingDiscard = $derived(!!pendingReview && discardConfirm.isArmed(pendingReview.id));
-
-	async function submitReview() {
-		if (!pendingReview || reviewBusy || summaryUploads.pending) return;
-		if (reviewEvent === 'REQUEST_CHANGES' && !reviewSummary.trim())
-			return void toast.error('Say what to change in the summary.');
-		reviewBusy = 'submit';
-		const progress = progressToast('Submitting review…');
-		try {
-			await api.submitReview(pendingReview.id, reviewEvent, reviewSummary);
-			submitting = false;
-			reviewSummary = '';
-			await Promise.all([
-				refreshThreads(),
-				queryClient.refetchQueries({ queryKey: keys.peek(repo, number) })
-			]);
-			progress.success('Review submitted');
-		} catch (err) {
-			progress.error((err as Error).message);
-		} finally {
-			reviewBusy = null;
-		}
-	}
-
-	async function discardReview() {
-		if (!pendingReview || reviewBusy) return;
-		if (!confirmingDiscard) return discardConfirm.arm(pendingReview.id);
-		reviewBusy = 'discard';
-		const progress = progressToast('Discarding pending review…');
-		try {
-			await api.discardReview(pendingReview.id);
-			discardConfirm.disarm();
-			submitting = false;
-			await refreshThreads();
-			progress.success('Pending review discarded');
-		} catch (err) {
-			progress.error((err as Error).message);
-		} finally {
-			reviewBusy = null;
-		}
+		};
+		const added = await (single
+			? withProgress('Posting comment…', 'Comment posted', add)
+			: withProgress('Adding to your review…', 'Added to your review', add));
+		if (!added) void refreshItemDetails(repo, number);
+		return added;
 	}
 
 	const viewedQ = createQuery(() => pullViewedQuery(repo, number));
 	const viewed = $derived<ViewedFiles>(viewedQ.data?.viewed ?? {});
 	const isViewed = (file: PullFile) => viewed[file.filename] === 'VIEWED';
 	const viewedCount = $derived(shownFiles.filter(isViewed).length);
+	const viewedShare = $derived(viewedCount / (shownFiles.length || 1));
 
 	function setViewedEntry(filename: string, state: ViewedFiles[string] | undefined) {
 		queryClient.setQueryData<{ viewed: ViewedFiles }>(keys.pullViewed(repo, number), (old) => {
@@ -335,7 +306,7 @@
 		const foldBefore = foldChoices.get(name);
 		const nowViewed = !isViewed(file);
 		setViewedEntry(name, nowViewed ? 'VIEWED' : undefined);
-		foldChoices.set(name, nowViewed);
+		setFolded(file, nowViewed);
 		try {
 			await api.setFileViewed(pullRequestId, name, nowViewed);
 		} catch (err) {
@@ -346,87 +317,86 @@
 		}
 	}
 
-	const tree = $derived(buildFileTree(shownFiles));
-	const files = $derived(filesInTreeOrder(tree));
-	const indexByFilename = $derived(new Map(files.map((f, i) => [f.filename, i])));
-
-	const TREE_INDENT_PX = 12;
-	const TREE_GUIDE_OFFSET_PX = 10;
-	const closedFolders = new SvelteSet<string>();
-	function toggleFolder(path: string) {
-		if (closedFolders.has(path)) closedFolders.delete(path);
-		else closedFolders.add(path);
-	}
+	const fileTree = $derived(buildFileTree(shownFiles));
+	const files = $derived(filesInTreeOrder(fileTree));
 
 	const foldChoices = new SvelteMap<string, boolean>();
-	const foldReason = (file: PullFile) => (isViewed(file) ? 'viewed' : foldedByDefault(file));
+	const foldReason = (file: PullFile) =>
+		isViewed(file) ? 'viewed' : foldedByDefault(file, files.length === 1);
 	const isFolded = (file: PullFile) => foldChoices.get(file.filename) ?? !!foldReason(file);
-	const toggle = (file: PullFile) => foldChoices.set(file.filename, !isFolded(file));
-	function setAllFolded(folded: boolean) {
+	const allFolded = $derived(files.length > 0 && files.every(isFolded));
+
+	function setFolded(file: PullFile, folded: boolean) {
+		const element = document.getElementById(fileAnchor(file.filename));
+		const startsAboveView = !!element && element.getBoundingClientRect().top < 0;
+		if (folded && startsAboveView) element.scrollIntoView({ block: 'start', behavior: 'instant' });
+		foldChoices.set(file.filename, folded);
+	}
+
+	const toggle = (file: PullFile) => setFolded(file, !isFolded(file));
+
+	function toggleAll() {
+		const folded = !allFolded;
 		for (const file of files) foldChoices.set(file.filename, folded);
 	}
 
 	let cursor = $state(-1);
+	const currentFile = $derived(files[Math.max(cursor, 0)]);
+	let treeOpen = $state(false);
+
+	async function openFromTree(file: PullFile) {
+		treeOpen = false;
+		foldChoices.set(file.filename, false);
+		await tick();
+		await reveal(files.indexOf(file));
+	}
 
 	const SETTLE_MS = 300;
 	const MOUNT_MARGIN = '1500px 0px';
-	const FILE_HEADER_PX = 31;
-	const FOLD_NOTE_PX = 64;
-	const DIFF_ROW_PX = 24;
 
 	const mountedFiles = new SvelteSet<string>();
 	const pinnedFiles = new SvelteSet<string>();
-	const measuredHeights = new SvelteMap<string, number>();
-	const heightKey = (file: PullFile) => `${file.filename}\n${isFolded(file)}`;
-
-	function estimatedHeight(file: PullFile): number {
-		if (isFolded(file)) return foldReason(file) ? FOLD_NOTE_PX : FILE_HEADER_PX;
-		if (!file.patch) return FOLD_NOTE_PX;
-		return FILE_HEADER_PX + file.patch.split('\n').length * DIFF_ROW_PX;
-	}
+	const measuredHeights = new SvelteMap<string, string>();
+	const heightKey = (file: PullFile) => `${file.filename}\n${isFolded(file)}\n${split}`;
 
 	const keepsMounted = (filename: string) =>
-		pinnedFiles.has(filename) || selection?.file === filename;
+		pinnedFiles.has(filename) || selection?.file.filename === filename;
 
-	const fileObserver =
-		typeof IntersectionObserver === 'function'
-			? new IntersectionObserver(
-					(entries) => {
-						for (const entry of entries) {
-							const filename = (entry.target as HTMLElement).dataset.filename;
-							if (!filename) continue;
-							if (entry.isIntersecting) {
-								mountedFiles.add(filename);
-								continue;
-							}
-							if (!mountedFiles.has(filename) || keepsMounted(filename)) continue;
-							const file = files.find((f) => f.filename === filename);
-							if (file) measuredHeights.set(heightKey(file), entry.boundingClientRect.height);
-							mountedFiles.delete(filename);
-						}
-					},
-					{ rootMargin: MOUNT_MARGIN }
-				)
-			: null;
-
-	$effect(() => () => fileObserver?.disconnect());
+	const fileObserver = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				const { filename } = (entry.target as HTMLElement).dataset;
+				if (!filename) continue;
+				if (entry.isIntersecting) {
+					mountedFiles.add(filename);
+					continue;
+				}
+				if (!mountedFiles.has(filename) || keepsMounted(filename)) continue;
+				const file = files.find((f) => f.filename === filename);
+				if (file) measuredHeights.set(heightKey(file), `${entry.boundingClientRect.height}px`);
+				mountedFiles.delete(filename);
+			}
+		},
+		{ rootMargin: MOUNT_MARGIN }
+	);
+	onDestroy(() => fileObserver.disconnect());
 
 	function watchFile(element: HTMLElement) {
-		const filename = element.dataset.filename;
+		const { filename } = element.dataset;
 		if (!filename) return;
 		const pin = () => pinnedFiles.add(filename);
 		element.addEventListener('pointerdown', pin);
 		element.addEventListener('focusin', pin);
-		if (fileObserver) fileObserver.observe(element);
-		else mountedFiles.add(filename);
+		fileObserver.observe(element);
 		return () => {
 			element.removeEventListener('pointerdown', pin);
 			element.removeEventListener('focusin', pin);
-			fileObserver?.unobserve(element);
+			fileObserver.unobserve(element);
 		};
 	}
 
-	const CURRENT_FILE_OFFSET_PX = 120;
+	const CURRENT_FILE_OFFSET_PX = 80;
+	const STICKY_FILE_HEADER_PX = 100;
 	const PAGE_END_SLACK_PX = 2;
 	let treeNav = $state<HTMLElement | null>(null);
 
@@ -441,6 +411,12 @@
 			if (top !== undefined && top <= line) current = index;
 		});
 		return current;
+	}
+
+	function lineInView(): string | undefined {
+		const file = currentFile && document.getElementById(fileAnchor(currentFile.filename));
+		const lines = [...(file?.querySelectorAll('td[id]') ?? [])];
+		return lines.find((l) => l.getBoundingClientRect().top >= STICKY_FILE_HEADER_PX)?.id;
 	}
 
 	$effect(() => {
@@ -624,327 +600,146 @@
 	});
 
 	function onKey(e: KeyboardEvent) {
-		if (ignoreKey(e)) return;
-		const cmd = commandFor(e, ['page']);
-		const run: Record<string, () => void> = {
+		if (ignoreKey(e) || !files.length) return;
+		runCommand(e, ['page'], {
 			'page.nextFile': () => reveal(Math.min(cursor + 1, files.length - 1)),
 			'page.prevFile': () => reveal(Math.max(cursor - 1, 0)),
-			'page.foldFile': () => {
-				const file = files[Math.max(cursor, 0)];
-				if (file) toggle(file);
-			},
-			'page.splitView': () => wide.current && setSplit(!splitChosen),
+			'page.foldFile': () => toggle(currentFile),
+			'page.splitView': () => wideScreen.current && setLayout(split ? 'unified' : 'split'),
 			'page.viewFile': () => {
-				const file = files[Math.max(cursor, 0)];
-				if (file) void toggleViewed(file);
+				const next = isViewed(currentFile) ? cursor : cursor + 1;
+				void toggleViewed(currentFile);
+				if (next < files.length) void reveal(next);
 			}
-		};
-		const fn = cmd ? run[cmd] : undefined;
-		if (!fn || !files.length) return;
-		e.preventDefault();
-		fn();
+		});
 	}
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-{#snippet treeNodes(nodes: FileTreeNode[], depth: number)}
-	{#each nodes as node (node.kind === 'file' ? node.file.filename : `${node.path}/`)}
-		{#if node.kind === 'folder'}
-			{@const open = !closedFolders.has(node.path)}
-			{@const FolderIcon = open ? FolderOpen : Folder}
-			<li class="grid grid-cols-[minmax(0,1fr)]">
-				<button
-					type="button"
-					class="flex min-w-0 items-center gap-1 rounded-md py-1 pr-2 text-left hover:bg-muted"
-					style:padding-left="{depth * TREE_INDENT_PX + 4}px"
-					aria-expanded={open}
-					onclick={() => toggleFolder(node.path)}
-				>
-					<ChevronRight
-						class={cn(
-							'size-3 shrink-0 text-muted-foreground transition-transform',
-							open && 'rotate-90'
-						)}
-					/>
-					<FolderIcon class="size-3.5 shrink-0 text-muted-foreground" />
-					<span class="min-w-0 truncate font-mono">{node.name}</span>
-				</button>
-				{#if open}
-					<ul
-						class="relative grid grid-cols-[minmax(0,1fr)] before:absolute before:inset-y-0 before:left-(--tree-guide) before:w-px before:bg-border"
-						style:--tree-guide="{depth * TREE_INDENT_PX + TREE_GUIDE_OFFSET_PX}px"
-					>
-						{@render treeNodes(node.children, depth + 1)}
-					</ul>
-				{/if}
-			</li>
-		{:else}
-			{@const index = indexByFilename.get(node.file.filename) ?? -1}
-			<li class="grid grid-cols-[minmax(0,1fr)]">
-				<a
-					href="#{fileAnchor(node.file.filename)}"
-					onclick={(e) => {
-						e.preventDefault();
-						foldChoices.set(node.file.filename, false);
-						void tick().then(() => reveal(index));
-					}}
-					aria-current={index === cursor ? 'location' : undefined}
-					class={cn(
-						'flex min-w-0 items-center gap-1.5 rounded-md py-1 pr-2 transition-colors duration-200 ease-out hover:bg-muted',
-						index === cursor && 'bg-muted text-foreground'
-					)}
-					style:padding-left="{depth * TREE_INDENT_PX + 20}px"
-				>
-					{#if viewed[node.file.filename] === 'VIEWED'}
-						<FileCheck class="size-3.5 shrink-0 text-signal-merge" aria-label="Viewed" />
-					{:else if viewed[node.file.filename] === 'DISMISSED'}
-						<FileDiff
-							class="size-3.5 shrink-0 text-signal-warn"
-							aria-label="Changed since you viewed it"
-						/>
-					{:else}
-						<FileIcon class="size-3.5 shrink-0 text-muted-foreground" />
-					{/if}
-					<span
-						class={cn(
-							'min-w-0 flex-1 truncate font-mono transition-[font-weight,color] duration-200 ease-out',
-							viewed[node.file.filename] === 'VIEWED' && 'text-muted-foreground',
-							index === cursor && 'font-semibold text-foreground'
-						)}>{node.name}</span
-					>
-					{#if openThreadsOf(node.file)}
-						<Tip focusable={false} text="{openThreadsOf(node.file)} open review threads">
-							{#snippet children(threadProps)}
-								<span
-									{...threadProps}
-									class="flex shrink-0 items-center gap-0.5 text-signal-reply tabular-nums"
-									><MessageSquare class="size-3" />{openThreadsOf(node.file)}</span
-								>
-							{/snippet}
-						</Tip>
-					{/if}
-					<span class="shrink-0 text-signal-merge tabular-nums">+{node.file.additions}</span>
-					<span class="shrink-0 text-signal-fail tabular-nums">−{node.file.deletions}</span>
-				</a>
-			</li>
-		{/if}
-	{/each}
+{#snippet tree()}
+	<FileTree
+		nodes={fileTree}
+		current={currentFile?.filename}
+		{viewed}
+		{openThreadsOf}
+		onpick={openFromTree}
+	/>
 {/snippet}
 
-<div class="grid grid-cols-[minmax(0,1fr)] gap-4 px-3 pt-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+{#snippet summary()}
+	{counted(shownFileCount, 'file')}
+	{#if showingCombined && range?.kind === 'combined'}
+		in {counted(range.commits.length, 'new commit')}
+	{:else if showingCommit}
+		in this commit
+	{/if}
+	<DiffStat additions={shownAdditions} deletions={shownDeletions} class="ml-1" />
+{/snippet}
+
+<div
+	class="grid grid-cols-1 gap-x-6 px-4 pt-3 [--file-top:calc(var(--header-h)+1px)] sm:[--file-top:calc(var(--header-h)+0.5rem+1px)] lg:grid-cols-[16rem_minmax(0,1fr)]"
+>
 	<nav
 		bind:this={treeNav}
 		aria-label="Changed files"
-		class="hidden self-start lg:sticky lg:top-[calc(4rem+1px)] lg:block lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
+		class="-mx-2 hidden self-start px-0.5 pb-4 lg:sticky lg:top-[calc(var(--header-h)+0.75rem)] lg:block lg:max-h-[calc(100dvh-var(--header-h)-1.5rem)] lg:overflow-y-auto"
 	>
-		<ul class="grid grid-cols-[minmax(0,1fr)] text-xs">
-			{@render treeNodes(tree, 0)}
-		</ul>
+		{@render tree()}
 	</nav>
 
-	<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3">
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+	<div class="grid min-w-0 grid-cols-1 content-start gap-3">
+		<h1 class="flex gap-1.5 font-semibold tracking-tight">
+			<span class="truncate">{title}</span>
+			<span class="font-normal text-muted-foreground tabular-nums">#{number}</span>
+		</h1>
+		<div
+			class="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground tabular-nums"
+		>
 			{#if reviewBase}
-				<nav aria-label="Changes to show" class="flex items-center rounded-md border p-0.5">
-					<a
-						href={rangeHref(false)}
-						data-sveltekit-replacestate
-						data-sveltekit-noscroll
-						aria-current={sinceReview ? undefined : 'page'}
-						class={cn(
-							'rounded px-2 py-0.5 hover:text-foreground',
-							!sinceReview && 'bg-muted text-foreground'
-						)}>All changes</a
-					>
-					<Tip text="Since your review {ago(reviewBase.at)}">
-						{#snippet children(props)}
-							<a
-								{...props}
-								href={rangeHref(true)}
-								data-sveltekit-replacestate
-								data-sveltekit-noscroll
-								aria-current={sinceReview ? 'page' : undefined}
-								class={cn(
-									'rounded px-2 py-0.5 hover:text-foreground',
-									sinceReview && 'bg-muted text-foreground'
-								)}>Since your review</a
-							>
-						{/snippet}
-					</Tip>
-				</nav>
+				<Segmented
+					size="sm"
+					label="Changes to show"
+					options={[
+						{ value: 'all', label: 'All changes' },
+						{ value: SINCE_REVIEW, label: `Since your review ${ago(reviewBase.at)}` }
+					]}
+					value={sinceReview ? SINCE_REVIEW : 'all'}
+					onchange={(shown: Shown) => goto(rangeHref(shown === SINCE_REVIEW), replacing)}
+				/>
 			{/if}
-			<span
-				>{shownFileCount}
-				{shownFileCount === 1 ? 'file' : 'files'}
-				{showingCombined && range?.kind === 'combined'
-					? `changed in ${range.commits.length} new ${range.commits.length === 1 ? 'commit' : 'commits'}`
-					: showingCommit
-						? 'changed in this commit'
-						: 'changed'}
-				<span class="text-signal-merge tabular-nums">+{shownAdditions}</span>
-				<span class="text-signal-fail tabular-nums">−{shownDeletions}</span></span
+			<Button
+				variant="outline"
+				size="sm"
+				class="font-normal lg:hidden"
+				disabled={!files.length}
+				onclick={() => (treeOpen = true)}
+				><FolderTree class="text-muted-foreground" /><span>{@render summary()}</span></Button
 			>
+			<span class="max-lg:hidden">{@render summary()}</span>
 			{#if shownFiles.length}
-				<span class="tabular-nums">{viewedCount} of {shownFiles.length} viewed</span>
+				<span class="flex items-center gap-1.5"
+					><ProgressRing share={viewedShare} />{viewedCount} of {shownFiles.length} viewed</span
+				>
 			{/if}
 			{#if files.length}
-				<span class="ml-auto flex items-center gap-3">
-					{#if wide.current}
-						<span
-							class="flex items-center rounded-md border p-0.5"
-							role="group"
-							aria-label="Layout"
-						>
-							<button
-								type="button"
-								aria-pressed={!split}
-								class={cn(
-									'rounded px-2 py-0.5 hover:text-foreground',
-									!split && 'bg-muted text-foreground'
-								)}
-								onclick={() => setSplit(false)}>Unified</button
-							>
-							<button
-								type="button"
-								aria-pressed={split}
-								class={cn(
-									'rounded px-2 py-0.5 hover:text-foreground',
-									split && 'bg-muted text-foreground'
-								)}
-								onclick={() => setSplit(true)}>Split</button
-							>
-						</span>
+				<span class="ml-auto flex items-center gap-1.5">
+					{#if wideScreen.current}
+						<Segmented
+							size="sm"
+							label="Layout"
+							options={LAYOUTS}
+							value={layout}
+							onchange={setLayout}
+						/>
 					{/if}
-					<button
-						type="button"
-						class="underline-offset-2 hover:text-foreground hover:underline"
-						onclick={() => setAllFolded(false)}>Unfold all</button
-					>
-					<button
-						type="button"
-						class="underline-offset-2 hover:text-foreground hover:underline"
-						onclick={() => setAllFolded(true)}>Fold all</button
-					>
+					<IconButton
+						icon={allFolded ? ChevronsUpDown : ChevronsDownUp}
+						label={allFolded ? 'Unfold all files' : 'Fold all files'}
+						onclick={toggleAll}
+					/>
 				</span>
 			{/if}
 		</div>
-		{#if pendingReview}
-			<div
-				class="sticky top-[calc(3.5rem+1px)] z-10 grid gap-2 rounded-lg border border-signal-review/40 bg-background p-2 text-xs shadow-sm"
-			>
-				<div class="flex flex-wrap items-center gap-2">
-					<span class="font-medium text-foreground"
-						>Your review: {pendingReview.comments} pending {pendingReview.comments === 1
-							? 'comment'
-							: 'comments'}</span
-					>
-					<span class="text-muted-foreground">Only you can see them until you submit.</span>
-					<span class="ml-auto flex gap-2">
-						<Button
-							size="sm"
-							variant="ghost"
-							disabled={!!reviewBusy}
-							class={cn(confirmingDiscard && 'text-destructive')}
-							onclick={() => void discardReview()}
-							>{confirmingDiscard ? 'Confirm: discard' : 'Discard'}</Button
-						>
-						<Button size="sm" disabled={!!reviewBusy} onclick={() => (submitting = !submitting)}
-							>Submit review</Button
-						>
-					</span>
-				</div>
-				{#if submitting}
-					<div class="grid gap-2 border-t pt-2">
-						<textarea
-							bind:value={reviewSummary}
-							rows="2"
-							placeholder="Summary (optional, except for Request changes)"
-							aria-label="Review summary"
-							class={cn(
-								'w-full resize-y rounded-md border bg-background px-2 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
-								DROP_TARGET_CLASS
-							)}
-							{@attach summaryUploads.textarea}
-							{@attach markdownEditor}
-							{@attach (node) => {
-								node.focus();
-							}}
-							onkeydown={(e) => {
-								if (commandFor(e, ['editor']) === 'editor.send') {
-									e.preventDefault();
-									if (!e.repeat) void submitReview();
-								}
-							}}></textarea>
-						<div class="flex flex-wrap items-center gap-3">
-							{#each reviewChoices as choice (choice.event)}
-								<label class="flex items-center gap-1.5 text-sm">
-									<input
-										type="radio"
-										name="review-event"
-										value={choice.event}
-										bind:group={reviewEvent}
-									/>
-									{choice.label}
-								</label>
-							{/each}
-							<span class="ml-auto hidden text-xs text-muted-foreground sm:inline"
-								>{keysOf('editor.send')[0] ?? ''} to submit</span
-							>
-							<Button
-								size="sm"
-								class="ml-auto sm:ml-0"
-								disabled={!!reviewBusy || !!summaryUploads.pending}
-								onclick={() => void submitReview()}
-							>
-								{#if reviewBusy === 'submit'}<LoaderCircle class="animate-spin" />{/if}
-								Submit
-							</Button>
-						</div>
-					</div>
-				{/if}
-			</div>
-		{/if}
+
 		{#if canComment && showingSinceReview}
 			<p class="text-xs text-muted-foreground">To comment on lines, switch to All changes.</p>
 		{/if}
 		{#if historyRewritten}
-			<p class="rounded-md border border-signal-warn/40 bg-signal-warn/10 px-3 py-2 text-xs">
+			<Notice>
 				Hush cannot find the commit that you reviewed in the branch any more (for example, after a
 				force push). These are all the changes.
-			</p>
+			</Notice>
 		{:else if showingCommit && range?.kind === 'by-commit'}
-			<div
-				class="grid gap-2 rounded-md border border-signal-reply/30 bg-signal-reply/8 px-3 py-2 text-xs"
-			>
-				<p>
-					The branch merged its base branch after your review, so Hush shows the new commits one at
-					a time. Merge commits are left out.
-				</p>
-				{#if range.commits.length}
-					<label class="flex min-w-0 items-center gap-2">
-						<span class="shrink-0 text-muted-foreground">Commit</span>
-						<select
-							class="min-w-0 flex-1 truncate rounded-md border bg-background px-2 py-1"
-							value={pickedCommit?.oid}
-							onchange={(e) =>
-								goto(commitHref(e.currentTarget.value), {
-									replaceState: true,
-									noScroll: true,
-									keepFocus: true
-								})}
+			{@const { commits } = range}
+			{@const nameOf = (c: (typeof commits)[number]) => `${c.headline} (${c.oid.slice(0, 7)})`}
+			<Notice>
+				The branch merged its base branch after your review, so Hush shows the new commits one at a
+				time, without the merge commits.
+				{#if !commits.length}There are none.{/if}
+				{#snippet actions()}
+					{#if pickedCommit}
+						<Select.Root
+							type="single"
+							value={pickedCommit.oid}
+							onValueChange={(oid) => goto(commitHref(oid), replacing)}
 						>
-							{#each range.commits as c, i (c.oid)}
-								<option value={c.oid}
-									>{i + 1} of {range.commits.length}: {c.headline} ({c.oid.slice(0, 7)})</option
+							<Select.Trigger size="sm" class="max-w-full" aria-label="Commit">
+								<span class="truncate"
+									>{commits.indexOf(pickedCommit) + 1} of {commits.length}: {nameOf(
+										pickedCommit
+									)}</span
 								>
-							{/each}
-						</select>
-					</label>
-				{:else}
-					<p class="text-muted-foreground">There are no new commits other than merges.</p>
-				{/if}
-			</div>
+							</Select.Trigger>
+							<Select.Content>
+								{#each commits as commit (commit.oid)}
+									<Select.Item value={commit.oid} label={nameOf(commit)} />
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					{/if}
+				{/snippet}
+			</Notice>
 		{/if}
 		{#if !showingSinceReview && changedFiles > MAX_LISTED_FILES}
 			<p class="text-xs text-muted-foreground">
@@ -953,16 +748,19 @@
 		{/if}
 
 		{#if q.isPending}
-			<Skeleton class="h-8 w-full" />
-			<Skeleton class="h-48 w-full" />
-			<Skeleton class="h-8 w-full" />
+			<div class="grid animate-late gap-3" aria-hidden="true">
+				<Skeleton class="h-72 w-full rounded-xl" />
+				<Skeleton class="h-10 w-full rounded-xl" />
+				<Skeleton class="h-48 w-full rounded-xl" />
+			</div>
 		{:else if q.isError}
-			<p class="text-sm">
-				Hush cannot show the changes. <span class="text-muted-foreground">{q.error.message}</span>
-			</p>
+			<EmptyState icon={CloudAlert} title="Could not load the changes">
+				{q.error.message}
+				{#snippet action()}<RetryButton query={q} />{/snippet}
+			</EmptyState>
 		{:else}
 			{#each files as file, i (file.filename)}
-				<div data-filename={file.filename} {@attach watchFile}>
+				<div class="max-sm:-mx-4" data-filename={file.filename} {@attach watchFile}>
 					{#if mountedFiles.has(file.filename)}
 						<DiffFile
 							{repo}
@@ -970,16 +768,15 @@
 							{file}
 							folded={isFolded(file)}
 							foldReason={foldReason(file)}
-							current={i === cursor}
 							viewedState={viewed[file.filename]}
 							{split}
 							threads={fileThreads(file)}
 							onthreadschanged={refreshThreads}
-							selection={selection?.file === file.filename ? selection : null}
+							selection={selectionIn(file)}
 							targetLine={targetLine?.filename === file.filename ? targetLine.line : null}
 							{targetThread}
 							canComment={commentingAllowed}
-							onselect={(hunk, at, extend) => selectLine(file, hunk, at, extend)}
+							onselect={(lines) => (selection = { file, ...lines })}
 							ontoggle={() => {
 								cursor = i;
 								toggle(file);
@@ -989,14 +786,15 @@
 								void toggleViewed(file);
 							}}
 						>
-							{#snippet composer()}
-								{@const details = selection && selectionDetails(file, selection)}
+							{#snippet composer(lines, hunk)}
+								{@const details = selectionDetails(file, hunk, lines)}
 								{#if details}
 									{#key details.draftKey}
 										<LineCommentBox
 											label={details.label}
 											draftKey={details.draftKey}
-											selectedText={details.target.side === 'RIGHT' ? details.selectedText : null}
+											firstLine={details.firstLine}
+											selectedText={details.selectedText}
 											hasPendingReview={!!pendingReview}
 											onsubmit={(body, single) => addComment(details.target, body, single)}
 											oncancel={() => (selection = null)}
@@ -1008,13 +806,15 @@
 					{:else}
 						<section
 							id={fileAnchor(file.filename)}
-							class="scroll-mt-28 overflow-hidden rounded-lg border"
-							style:height="{measuredHeights.get(heightKey(file)) ?? estimatedHeight(file)}px"
+							class="scroll-mt-(--file-top) overflow-hidden border-y border-hairline font-mono text-xs leading-5 sm:rounded-xl sm:border-x"
+							style:height={measuredHeights.get(heightKey(file))}
 							aria-label={file.filename}
 						>
-							<p class="truncate bg-muted/40 px-2 py-1.5 font-mono text-xs text-muted-foreground">
-								{file.filename}
-							</p>
+							<p class="truncate px-3 py-2.5 text-muted-foreground">{file.filename}</p>
+							{#if !isFolded(file)}
+								<pre
+									class="bg-panel pr-3 pl-[calc(5ch+3rem)] wrap-anywhere whitespace-pre-wrap">{file.patch}</pre>
+							{/if}
 						</section>
 					{/if}
 				</div>
@@ -1022,3 +822,7 @@
 		{/if}
 	</div>
 </div>
+
+<Sheet open={treeOpen} title="Changed files" onclose={() => (treeOpen = false)}>
+	<div class="max-h-[75dvh] overflow-y-auto overscroll-contain p-3 pt-6">{@render tree()}</div>
+</Sheet>

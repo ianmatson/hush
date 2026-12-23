@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
-	import { LUCIDE_COMPONENTS, loadLucide } from '$lib/mark-icon-components';
+	import { LUCIDE_COMPONENTS } from '$lib/mark-icon-components';
 
 	let {
 		id,
@@ -14,9 +14,11 @@
 	$effect(() => {
 		const wanted = id;
 		if (LUCIDE_COMPONENTS[wanted]) return;
-		void loadLucide(wanted).then((icon) => {
-			if (id === wanted) lazy = { id: wanted, icon };
-		});
+		void import('$lib/lucide-library')
+			.then(({ loadLucide }) => loadLucide(wanted))
+			.then((icon) => {
+				if (id === wanted) lazy = { id: wanted, icon };
+			});
 	});
 </script>
 

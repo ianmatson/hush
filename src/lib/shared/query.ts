@@ -221,25 +221,28 @@ export const WORDS: QueryWord[] = [
 
 /** `is:` (not a field of its own): draft, and the state of a PR or issue. */
 export const IS_VALUES: Record<string, string> = {
-	pr: 'A pull request',
-	issue: 'An issue',
-	draft: 'A draft pull request',
+	pr: 'Pull request',
+	issue: 'Issue',
+	draft: 'Draft pull request',
 	open: 'Open',
 	closed: 'Closed',
 	merged: 'Merged'
 };
 
-const GITHUB_ONLY_IS_VALUES = [
-	'unmerged',
-	'public',
-	'private',
-	'locked',
-	'unlocked',
-	'queued',
-	'blocked',
-	'blocking'
-];
-const SEARCH_IS_VALUES = [...Object.keys(IS_VALUES), ...GITHUB_ONLY_IS_VALUES];
+const SEARCH_IS_VALUES: Record<string, string> = {
+	...IS_VALUES,
+	unmerged: 'Not merged',
+	public: 'In a public repository',
+	private: 'In a private repository',
+	locked: 'Locked',
+	unlocked: 'Not locked',
+	queued: 'In a merge queue',
+	blocked: 'Blocked by an issue',
+	blocking: 'Blocks an issue'
+};
+
+export const isValuesFor = (place: QueryPlace) =>
+	place === 'search' ? SEARCH_IS_VALUES : IS_VALUES;
 
 /** Words that were renamed: a clear error, not a silent miss. */
 const RENAMED: Record<string, string> = {
@@ -434,7 +437,7 @@ const runsInHush = (w: QueryWord, value: string) =>
 const unknownIsValue = (raw: string) =>
 	splitValues(raw)
 		.map((x) => x.toLowerCase())
-		.find((x) => !SEARCH_IS_VALUES.includes(x));
+		.find((x) => !(x in SEARCH_IS_VALUES));
 
 export function splitSearch(search: string): SplitSearch {
 	if (readsBoard(search)) return { github: search.trim(), hush: '', errors: [] };
@@ -449,7 +452,7 @@ export function splitSearch(search: string): SplitSearch {
 		const term = parseTerm(t.text);
 		const unknownIs = term?.key.toLowerCase() === 'is' ? unknownIsValue(term.raw) : undefined;
 		if (unknownIs) {
-			errors.push(`Unknown “is:${unknownIs}”. Use ${SEARCH_IS_VALUES.join(', ')}.`);
+			errors.push(`Unknown “is:${unknownIs}”. Use ${Object.keys(SEARCH_IS_VALUES).join(', ')}.`);
 			continue;
 		}
 		const w = term ? WORD.get(term.key.toLowerCase()) : undefined;
@@ -735,7 +738,7 @@ export function formatQuery(when: RuleMatch): string {
 		if (w.bots && when[w.bots] === false) parts.push(`-${w.key}:${BOTS_VALUE}`);
 	}
 	if (when.draft !== undefined) parts.push(`${when.draft ? '' : '-'}is:draft`);
-	for (const s of when.state ?? []) parts.push(`is:${s}`);
+	if (when.state?.length) parts.push(`is:${when.state.join(',')}`);
 	// Free words last, as people type them.
 	if (when.text) parts.push(...tokens(when.text).map(quote));
 	return parts.join(' ');
@@ -792,7 +795,7 @@ export function suggest(
 	const w = WORD.get(key);
 	const options: Suggestion[] =
 		key === 'is'
-			? Object.entries(IS_VALUES).map(([x, help]) => ({ insert: x, label: x, help }))
+			? Object.entries(isValuesFor(place)).map(([x, help]) => ({ insert: x, label: x, help }))
 			: w?.values
 				? Object.entries(w.values).map(([x, val]) => ({ insert: x, label: x, help: val.help }))
 				: w?.bots

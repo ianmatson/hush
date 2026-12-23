@@ -141,7 +141,7 @@ const app = routes()
 		const fail = (message: string) =>
 			c.redirect(
 				use === 'app'
-					? `${c.env.APP_URL}/settings/general?token_error=${encodeURIComponent(message)}#token`
+					? `${c.env.APP_URL}/settings/account?token_error=${encodeURIComponent(message)}#token`
 					: `${c.env.APP_URL}/login?error=${encodeURIComponent(message)}`
 			);
 		deleteCookie(c, STATE_COOKIE, { path: '/api/auth' });
@@ -198,7 +198,7 @@ const app = routes()
 		// The app then runs the org access check once, unless this browser said "Don't show again".
 		return c.redirect(
 			use === 'app'
-				? `${c.env.APP_URL}/settings/general?signed_in=1#token`
+				? `${c.env.APP_URL}/settings/account?signed_in=1#token`
 				: `${c.env.APP_URL}/v?signed_in=1`
 		);
 	})
@@ -273,7 +273,7 @@ const app = routes()
 		return c.json({ ok: true });
 	})
 	/**
-	 * The orgs your GitHub sign-in can see (Settings → GitHub access, and the note after sign-in).
+	 * The orgs your GitHub sign-in can see (Settings → Account, and the note after sign-in).
 	 * GitHub omits orgs that have not approved Hush, so this is only what Hush sees.
 	 */
 	.get('/api/account/orgs', async (c) => {

@@ -1,14 +1,17 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
+import { willMute } from '$lib/item-toggles';
 import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
-import type { CategoryPin } from '$lib/shared/categories';
-import { snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { pinsAfter, type CategoryPin } from '$lib/shared/categories';
+import { groupedBy } from '$lib/shared/grouped-by';
+import { UNTIL_NEW_ACTIVITY, snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { pick } from '$lib/shared/pick';
+import { lowerFirstWord } from '$lib/shared/text';
 import type { CategoryGroup, DashItem } from '$lib/shared/types';
+import { undoable } from '$lib/undo.svelte';
 import type { ItemsResponse } from '$lib/model/present';
 
-export const UNTIL_NEW_ACTIVITY: SnoozeChoice = {};
-
-const SEEN_BATCH = 50;
+const ITEMS_PER_REQUEST = 50;
 
 const cancelItems = () => queryClient.cancelQueries({ queryKey: keys.items });
 
@@ -16,18 +19,16 @@ const invalidateItems = () => queryClient.invalidateQueries({ queryKey: keys.ite
 
 const refetchItems = () => refetchUnlessLive(keys.items);
 
-export const willMute = (items: Pick<DashItem, 'muted'>[]) => !items.every((i) => i.muted);
-
 function cachedRows(ids: string[]): DashItem[] {
 	const rows = queryClient.getQueryData<ItemsResponse>(keys.items)?.rows ?? [];
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-function patchRows(ids: Set<string>, patch: (x: DashItem) => DashItem) {
+function patchRows(ids: Pick<Set<string>, 'has'>, patch: (x: DashItem) => Partial<DashItem>) {
 	queryClient.setQueryData<ItemsResponse>(keys.items, (old) =>
 		old?.rows.some((x) => ids.has(x.id))
-			? { ...old, rows: old.rows.map((x) => (ids.has(x.id) ? patch(x) : x)) }
+			? { ...old, rows: old.rows.map((x) => (ids.has(x.id) ? { ...x, ...patch(x) } : x)) }
 			: old
 	);
 }
@@ -37,203 +38,164 @@ const itemIdsOf = (rows: DashItem[]) => rows.map((row) => row.itemId);
 const seenMarksOf = (rows: DashItem[]) =>
 	rows.map(({ itemId, revision, baseline }) => ({ itemId, revision, baseline }));
 
-const SNOOZE_FIELDS = ['dismissed', 'muted', 'snooze'] as const satisfies (keyof DashItem)[];
+const PLACE_FIELDS = ['dismissed', 'muted', 'snooze'] as const satisfies (keyof DashItem)[];
 const READ_FIELDS = ['unread', 'seenAt', 'changes'] as const satisfies (keyof DashItem)[];
 const PIN_FIELDS = ['categories', 'pinnedCategories'] as const satisfies (keyof DashItem)[];
 
 type ActionFields = readonly (keyof DashItem)[];
 
-const pickFields = (item: DashItem, fields: ActionFields): Partial<DashItem> =>
-	Object.fromEntries(fields.map((field) => [field, item[field]]));
-
-function patchWithRollback(
-	ids: Set<string>,
-	fields: ActionFields,
-	patch: (x: DashItem) => DashItem
-): () => void {
-	const before = new Map(cachedRows([...ids]).map((i) => [i.id, pickFields(i, fields)]));
-	patchRows(ids, patch);
-	return () => patchRows(new Set(before.keys()), (x) => ({ ...x, ...before.get(x.id) }));
-}
+const fieldsById = (items: DashItem[], fields: ActionFields) =>
+	new Map(items.map((item) => [item.id, pick(item, fields)]));
 
 const describe = (items: DashItem[]) =>
 	items.length === 1 ? items[0].title : `${items.length} items`;
 
 function sendInBatches<T>(values: T[], send: (batch: T[]) => Promise<unknown>) {
-	const batches = Array.from({ length: Math.ceil(values.length / SEEN_BATCH) }, (_, k) =>
-		values.slice(k * SEEN_BATCH, (k + 1) * SEEN_BATCH)
+	const batches = Array.from({ length: Math.ceil(values.length / ITEMS_PER_REQUEST) }, (_, k) =>
+		values.slice(k * ITEMS_PER_REQUEST, (k + 1) * ITEMS_PER_REQUEST)
 	);
-	return Promise.all(batches.map(send));
+	return Promise.all(batches.map((batch) => send(batch)));
 }
 
-export async function toggleMuteItems(ids: string[]) {
-	const items = cachedRows(ids);
-	if (!items.length) return;
-	const mute = willMute(items);
-	const set = new Set(items.map((i) => i.id));
+interface ItemWrite {
+	items: DashItem[];
+	fields: ActionFields;
+	patch: (x: DashItem) => Partial<DashItem>;
+	send: () => Promise<unknown>;
+}
+
+interface ItemChange extends ItemWrite {
+	done?: string;
+	undo?: () => Promise<unknown>;
+}
+
+async function write({ items, fields, patch, send }: ItemWrite) {
 	await cancelItems();
-	const rollback = patchWithRollback(set, SNOOZE_FIELDS, (x) => ({
-		...x,
-		dismissed: mute,
-		muted: mute,
-		snooze: undefined
-	}));
+	const before = fieldsById(cachedRows(items.map((i) => i.id)), fields);
+	patchRows(before, patch);
 	try {
-		if (mute) await api.muteItems(itemIdsOf(items));
-		else await api.unsnoozeItems(itemIdsOf(items));
-		toast(mute ? 'Muted' : 'Unmuted', {
-			description: describe(items),
-			action: mute ? { label: 'Undo', onClick: () => void unsnoozeItems([...set]) } : undefined
-		});
+		await send();
 	} catch (err) {
-		rollback();
+		patchRows(before, (x) => before.get(x.id) ?? {});
 		invalidateItems();
-		toast.error((err as Error).message);
+		throw err;
+	}
+	refetchItems();
+}
+
+async function change({ done, undo, ...edit }: ItemChange) {
+	if (!edit.items.length) return;
+	const written = write(edit);
+	const step = undo && undoable(() => putBack(edit, undo), written);
+	const description = describe(edit.items);
+	const toastId = done ? toast(done, { description, ...step }) : undefined;
+	try {
+		await written;
+	} catch (err) {
+		toast.error((err as Error).message, { id: toastId, action: undefined });
 	}
 }
 
-export async function snoozeItems(ids: string[], choice: SnoozeChoice) {
-	const items = cachedRows(ids);
-	if (!items.length) return;
-	const set = new Set(items.map((i) => i.id));
-	await cancelItems();
-	const rollback = patchWithRollback(set, SNOOZE_FIELDS, (x) => ({
-		...x,
-		dismissed: true,
-		muted: false,
-		snooze: choice
-	}));
-	try {
-		await api.snoozeItems(itemIdsOf(items), choice);
-		toast(`Snoozed ${snoozeLabel(choice).replace(/^Until/, 'until')}`, {
-			description: describe(items),
-			action: {
-				label: 'Undo',
-				onClick: () => {
-					const undoRollback = patchWithRollback(set, SNOOZE_FIELDS, (x) => ({
-						...x,
-						dismissed: false,
-						snooze: undefined
-					}));
-					api.unsnoozeItems(itemIdsOf(items)).catch((e) => {
-						undoRollback();
-						toast.error(e.message);
-						invalidateItems();
-					});
-				}
-			}
-		});
-	} catch (err) {
-		rollback();
-		invalidateItems();
-		toast.error((err as Error).message);
-	}
+function putBack(edit: ItemWrite, send: () => Promise<unknown>) {
+	const earlier = fieldsById(edit.items, edit.fields);
+	return change({ ...edit, patch: (x) => earlier.get(x.id) ?? {}, send, done: 'Undone' });
 }
 
-export async function unsnoozeItems(ids: string[]) {
-	const items = cachedRows(ids);
-	if (!items.length) return;
-	const set = new Set(items.map((i) => i.id));
-	await cancelItems();
-	const rollback = patchWithRollback(set, SNOOZE_FIELDS, (x) => ({
-		...x,
-		dismissed: false,
-		muted: false,
-		snooze: undefined
-	}));
-	try {
-		await api.unsnoozeItems(itemIdsOf(items));
-		toast('Back in the list', { description: describe(items) });
-	} catch (err) {
-		rollback();
-		invalidateItems();
-		toast.error((err as Error).message);
-	}
+type Place = Pick<DashItem, (typeof PLACE_FIELDS)[number]>;
+const IN_THE_LIST: Place = { dismissed: false, muted: false, snooze: undefined };
+const MUTED: Place = { dismissed: true, muted: true, snooze: undefined };
+const snoozed = (choice: SnoozeChoice): Place => ({
+	dismissed: true,
+	muted: false,
+	snooze: choice
+});
+
+const samePlace = ({ dismissed, muted, snooze }: Place) =>
+	JSON.stringify([dismissed, !!muted, snooze]);
+
+function sendTo({ dismissed, muted, snooze }: Place, items: DashItem[]) {
+	const ids = itemIdsOf(items);
+	if (muted) return sendInBatches(ids, api.muteItems);
+	if (dismissed)
+		return sendInBatches(ids, (batch) => api.snoozeItems(batch, snooze ?? UNTIL_NEW_ACTIVITY));
+	return sendInBatches(ids, api.unsnoozeItems);
 }
+
+function move(items: DashItem[], place: Place, done: string) {
+	return change({
+		items,
+		fields: PLACE_FIELDS,
+		patch: () => place,
+		send: () => sendTo(place, items),
+		done,
+		undo: () =>
+			Promise.all([...groupedBy(items, samePlace).values()].map((group) => sendTo(group[0], group)))
+	});
+}
+
+export const snoozeItems = (ids: string[], choice: SnoozeChoice) =>
+	move(cachedRows(ids), snoozed(choice), `Snoozed ${lowerFirstWord(snoozeLabel(choice))}`);
+
+export const unsnoozeItems = (ids: string[]) =>
+	move(cachedRows(ids), IN_THE_LIST, 'Back in the list');
+
+export function toggleMuteItems(ids: string[]) {
+	const items = cachedRows(ids);
+	return willMute(items) ? move(items, MUTED, 'Muted') : move(items, IN_THE_LIST, 'Unmuted');
+}
+
+const sendRead = (items: DashItem[], read: boolean) =>
+	read ? sendInBatches(seenMarksOf(items), api.seen) : sendInBatches(itemIdsOf(items), api.unseen);
 
 export async function markItemsSeen(ids: string[]) {
 	const items = cachedRows(ids);
-	const unread = items.filter((i) => i.unread);
-	let rollback = () => {};
-	if (unread.length) {
+	const unread = new Set(items.filter((i) => i.unread).map((i) => i.id));
+	if (unread.size) {
 		await cancelItems();
-		rollback = patchWithRollback(new Set(unread.map((i) => i.id)), READ_FIELDS, (x) => ({
-			...x,
-			unread: false
-		}));
+		patchRows(unread, () => ({ unread: false }));
 	}
-	sendInBatches(seenMarksOf(items), api.seen).catch(() => {
-		rollback();
+	sendRead(items, true).catch(() => {
+		patchRows(unread, () => ({ unread: true }));
 		invalidateItems();
 	});
 }
 
-export async function setItemsRead(ids: string[], read: boolean) {
+export function setItemsRead(ids: string[], read: boolean) {
 	const items = cachedRows(ids);
-	await cancelItems();
-	const rollback = patchWithRollback(new Set(ids), READ_FIELDS, (x) => ({
-		...x,
-		unread: !read,
-		...(read ? { seenAt: Date.now(), changes: [] } : { seenAt: null })
-	}));
-	try {
-		await (read
-			? sendInBatches(seenMarksOf(items), api.seen)
-			: sendInBatches(itemIdsOf(items), api.unseen));
-	} catch (err) {
-		rollback();
-		invalidateItems();
-		toast.error((err as Error).message);
-	}
-}
-
-async function sendPin(
-	ids: string[],
-	pin: CategoryPin,
-	patch: (x: DashItem) => DashItem,
-	message: string
-) {
-	const items = cachedRows(ids);
-	await cancelItems();
-	const rollback = patchWithRollback(new Set(ids), PIN_FIELDS, patch);
-	try {
-		await api.pinItems(itemIdsOf(items), pin);
-		toast(message, { description: describe(items) });
-		refetchItems();
-	} catch (err) {
-		rollback();
-		toast.error((err as Error).message);
-		invalidateItems();
-	}
+	const changed = items.filter((i) => !!i.unread === read);
+	return change({
+		items,
+		fields: READ_FIELDS,
+		patch: () =>
+			read ? { unread: false, seenAt: Date.now(), changes: [] } : { unread: true, seenAt: null },
+		send: () => sendRead(items, read),
+		done: items.length > 1 ? `Marked ${items.length} as ${read ? 'read' : 'unread'}` : undefined,
+		undo: () => sendRead(changed, !read)
+	});
 }
 
 export function pinItems(ids: string[], pin: CategoryPin, groups: CategoryGroup[]) {
 	const group = groups.find((g) => g.id === pin.group);
-	const chosen = group?.categories.find((c) => c.id === pin.category);
-	if (!group || !chosen) return sendPin(ids, pin, (x) => x, 'Hush chooses the category again');
-	const inGroup = new Set(group.categories.map((c) => c.id));
-	const replace = (list: string[] | undefined) => [
-		...(list ?? []).filter((c) => !inGroup.has(c)),
-		chosen.id
-	];
-	return sendPin(
-		ids,
-		pin,
-		(x) => ({
-			...x,
-			categories: replace(x.categories),
-			pinnedCategories: replace(x.pinnedCategories)
-		}),
-		`${group.name}: ${chosen.name}`
-	);
-}
-
-export function toggleItemsRead(ids: string[]) {
-	const anyUnread = cachedRows(ids).some((i) => i.unread);
-	return setItemsRead(ids, anyUnread);
-}
-
-export async function copyLinks(urls: string[]) {
-	await navigator.clipboard.writeText(urls.join('\n'));
-	toast.success(urls.length === 1 ? 'Link copied' : `${urls.length} links copied`);
+	if (!group) return;
+	const items = cachedRows(ids);
+	const chosen = group.categories.find((c) => c.id === pin.category);
+	const pinnedHere = (i: DashItem) =>
+		group.categories.find((c) => i.pinnedCategories?.includes(c.id))?.id ?? null;
+	const sendPin = (category: string | null, to: DashItem[]) =>
+		sendInBatches(itemIdsOf(to), (batch) => api.pinItems(batch, { group: group.id, category }));
+	const withPin = (categories: string[] = []) => pinsAfter(categories, pin, groups) ?? categories;
+	return change({
+		items,
+		fields: PIN_FIELDS,
+		patch: (x) =>
+			chosen
+				? { categories: withPin(x.categories), pinnedCategories: withPin(x.pinnedCategories) }
+				: {},
+		send: () => sendPin(pin.category, items),
+		done: chosen ? `${group.name}: ${chosen.name}` : 'Hush chooses the category again',
+		undo: () =>
+			Promise.all(
+				[...groupedBy(items, pinnedHere)].map(([category, same]) => sendPin(category, same))
+			)
+	});
 }

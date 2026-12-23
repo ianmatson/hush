@@ -32,16 +32,17 @@ You can change or delete the groups. The defaults are in [`categoryGroups`](/doc
 
 In **Settings → Categories**:
 
-- **Add category** in a group adds an empty category. Give it a name, a color, an icon, and a rule, a description for Jev, or both.
+- **Add a category** in a group adds an empty category. Give it a name, a rule, a description for Jev, or both.
+- Choose the mark before its name to change its color and its icon: a dot, an icon, or an emoji.
 - Drag a category up or down to change its order. Order matters: the first rule that matches wins.
-- **Add category group** adds an empty group. Give it a name.
-- **Defaults** puts back the Effort and Impact groups. Nothing changes until you choose **Save**.
+- **Add a group** adds an empty group. Its name is the title: choose it to change it. The **⋯** menu of a group moves or deletes it.
+- **Reset to the defaults** puts back the Effort and Impact groups.
 
-You can have up to 10 groups, with up to 20 categories in each group. A category's id is unique across all groups. Two groups cannot have the same name, and two categories in one group cannot have the same name. Categories in different groups can: Effort and Impact both have Low.
+Nothing changes until you choose **Save**. You can have up to 10 groups, with up to 20 categories in each group. A category's id is unique across all groups. Two groups cannot have the same name, and two categories in one group cannot have the same name. Categories in different groups can: Effort and Impact both have Low.
 
 ## Rules
 
-A category's rule is a [query](/docs/query-language), such as `repo:acme/website type:pr`. All of its conditions must match, and `OR` matches either side. An empty rule never matches: the category then gets items only from Jev or by hand.
+A category's rule is a [query](/docs/query-language), such as `repo:acme/website type:pr`. You can type it, or build it from chips: both show the same rule. Below it, Hush lists the items of your views that it finds. All of its conditions must match, and `OR` matches either side. An empty rule never matches: the category then gets items only from Jev or by hand.
 
 | Query word                     | Matches                                             |
 | ------------------------------ | --------------------------------------------------- |
@@ -66,7 +67,7 @@ Jev works only when [smart decisions](/docs/settings#smartdecisions) are on (the
 
 A description tells Jev what belongs in the category, in a few words. Jev chooses one of the categories in the group that have a description, so it needs two or more of them; with only one, Jev does not choose. For a yes-or-no category, such as “Security”, write `about:"…"` in its rule instead: Jev then answers yes or no for that category alone.
 
-Jev reads each item once, when Hush first sees it, and again when its title, description, or labels change. A new comment does not change its categories. When you add or change a description, Jev asks again about that group. To ask again about every category of the items you have now, choose **Re-evaluate items**. Rules without `about:` apply at once.
+Jev reads each item once, when Hush first sees it, and again when its title, description, or labels change. A new comment does not change its categories. When you add or change a description, Jev asks again about that group. To ask again about every category of the items you have now, choose **Ask again** in **Settings → Categories → Smart decisions**. Rules without `about:` apply at once.
 
 ## Examples
 
@@ -134,7 +135,7 @@ A change to `categoryGroups` replaces the whole list, so this example removes th
 
 ## Feeds
 
-Each category can have an [Atom feed](/docs/feeds) of its open pull requests and issues. Choose the feed button next to it in **Settings → Categories**.
+Each category can have an [Atom feed](/docs/feeds) of its open pull requests and issues. Open the category in **Settings → Categories**, and choose **Make a feed**.
 
 ## Tips
 

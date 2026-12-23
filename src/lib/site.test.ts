@@ -25,7 +25,7 @@ describe('brokenLinks', () => {
 		const html = [
 			'<a href="/docs/no-such-page">',
 			'<a href="/docs/notifications#no-such-section">',
-			'<a href="/docs/notifications#what-gets-pushed">',
+			'<a href="/docs/notifications#what-alerts-you">',
 			'<a href="/compare/index.md">',
 			'<a href="/llms.txt">',
 			'<a href="https://github.com">'
@@ -39,7 +39,7 @@ describe('brokenLinks', () => {
 
 describe('the landing page', () => {
 	it('links only to pages and sections that exist', () => {
-		expect(LANDING_PAGE_SOURCE).toContain('href="/docs/notifications#what-gets-pushed"');
+		expect(LANDING_PAGE_SOURCE).toContain('href="/docs/notifications#what-alerts-you"');
 		const html = [LANDING_PAGE_SOURCE, ...FAQ.map((item) => item.answerHtml)].join('\n');
 		expect(brokenLinks('/', html)).toEqual([]);
 	});

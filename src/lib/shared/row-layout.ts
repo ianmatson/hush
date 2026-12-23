@@ -1,7 +1,7 @@
 export type RowLayout = 'cards' | 'table';
 
 export const ROW_LAYOUTS: { id: RowLayout; label: string; description: string }[] = [
-	{ id: 'cards', label: 'Cards', description: 'Two or three lines for each item, with badges.' },
+	{ id: 'cards', label: 'Cards', description: 'The title, and a line of facts below it.' },
 	{ id: 'table', label: 'Table', description: 'One line for each item, in columns.' }
 ];
 
@@ -28,19 +28,19 @@ export interface TableColumnInfo {
 
 export const TABLE_COLUMNS: TableColumnInfo[] = [
 	{ id: 'reason', label: 'Turn', widthRem: 9, dropOrder: 8 },
-	{ id: 'repo', label: 'Repository and number', widthRem: 7.5, dropOrder: 3 },
+	{ id: 'repo', label: 'Repository', widthRem: 7.5, dropOrder: 3 },
 	{ id: 'author', label: 'Author', widthRem: 7, dropOrder: 1 },
-	{ id: 'categories', label: 'Category icons', widthRem: 3.5, dropOrder: 6 },
+	{ id: 'categories', label: 'Categories', widthRem: 3.5, dropOrder: 6 },
 	{ id: 'categoryNames', label: 'Category names', widthRem: 10, dropOrder: 2 },
-	{ id: 'ci', label: 'CI status', widthRem: 1, dropOrder: 7, prOnly: true },
-	{ id: 'size', label: 'Size (+/− lines)', widthRem: 5, dropOrder: 4, prOnly: true },
-	{ id: 'comments', label: 'Comment count', widthRem: 2.25, dropOrder: 5 },
-	{ id: 'time', label: 'Updated or waiting time', widthRem: 2.5, dropOrder: 9 }
+	{ id: 'ci', label: 'CI', widthRem: 1, dropOrder: 7, prOnly: true },
+	{ id: 'size', label: 'Size', widthRem: 5, dropOrder: 4, prOnly: true },
+	{ id: 'comments', label: 'Comments', widthRem: 2.25, dropOrder: 5 },
+	{ id: 'time', label: 'Time', widthRem: 2.5, dropOrder: 9 }
 ];
 
 export const TABLE_AVATAR_REM = 1.25;
 const TABLE_GAP_REM = 0.5;
-const TABLE_PADDING_REM = 1;
+const TABLE_PADDING_REM = 1.5;
 const TABLE_MIN_TITLE_REM = 10;
 
 export const tableRowMinRem = (columns: TableColumnInfo[]) =>

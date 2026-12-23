@@ -51,7 +51,7 @@ export function refreshItemDetails(repo: string, number: number) {
 		keys.peek(repo, number),
 		keys.reviewThreads(repo, number),
 		keys.pullViewed(repo, number),
-		['pull-files', repo, number]
+		keys.pullFiles(repo, number)
 	];
 	return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }

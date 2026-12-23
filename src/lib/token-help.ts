@@ -8,7 +8,7 @@ export function tokenHelp(message: string): { title: string; body: string } | nu
 	if (org)
 		return {
 			title: `${org} blocks classic tokens`,
-			body: `GitHub hides ${org} notifications and search results from this token. Add a token that ${org} allows as a custom token in Settings → General → GitHub access.`
+			body: `GitHub hides ${org} notifications and search results from this token. Add a token that ${org} allows as a custom token in Settings → Account → GitHub access.`
 		};
 	const restricted = message.match(
 		/the `([^`]+)` organization has enabled OAuth App access restrictions/

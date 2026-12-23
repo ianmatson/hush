@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { MENU_LABEL } from '$lib/components/ui/menu-styles.js';
 	import { cn, type WithElementRef } from '$lib/utils.js';
 	import type { HTMLAttributes } from 'svelte/elements';
 
@@ -17,7 +18,7 @@
 	bind:this={ref}
 	data-slot="dropdown-menu-label"
 	data-inset={inset}
-	class={cn('px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7', className)}
+	class={cn(MENU_LABEL, 'data-inset:pl-8', className)}
 	{...restProps}
 >
 	{@render children?.()}

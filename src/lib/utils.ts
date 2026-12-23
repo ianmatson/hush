@@ -1,4 +1,15 @@
-export { cn } from 'cn';
+import { createCn } from 'cn/config';
+
+export const cn = createCn({
+	extend: {
+		theme: {
+			text: ['ui'],
+			shadow: ['raised', 'float', 'modal', 'panel'],
+			ease: ['drawer'],
+			spacing: ['control-sm', 'control', 'control-lg', 'controls', 'line']
+		}
+	}
+});
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, 'child'> : T;

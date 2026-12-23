@@ -3,16 +3,16 @@ import type { Snapshot } from './changes';
 import type { SnoozeChoice } from './item-snooze';
 // Types shared by the Worker (worker/) and the SPA (src/).
 
-export type ActionKind =
+export type Ask =
 	| 'review'
+	| 're_review'
 	| 'fix_ci'
 	| 'address_review'
 	| 'resolve_conflict'
 	| 'merge'
 	| 'reply'
 	| 'triage'
-	| 'security'
-	| 'none';
+	| 'open';
 
 export type CiState = 'SUCCESS' | 'FAILURE' | 'ERROR' | 'PENDING' | 'EXPECTED';
 
@@ -33,6 +33,8 @@ export interface LatestReview {
 
 export type Mergeable = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
 
+export type ReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED';
+
 /** Extra facts about a thread's subject, fetched from GraphQL. */
 export interface Enrichment {
 	kind: DashKind;
@@ -40,7 +42,7 @@ export interface Enrichment {
 	draft?: boolean;
 	author?: string;
 	authorIsBot?: boolean;
-	reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | null;
+	reviewDecision?: ReviewDecision | null;
 	ci?: CiState | null;
 	labels?: string[];
 	additions?: number;
@@ -310,7 +312,7 @@ export interface TurnedItem {
 	/** When the current turn started, best estimate. */
 	waitingSince: string;
 	stale: boolean;
-	actionLabel: string;
+	ask: Ask;
 	actionUrl: string;
 	/** Lower sorts first inside a turn group. */
 	priority: number;
@@ -357,7 +359,7 @@ export interface FeedDTO {
 	createdAt: number;
 }
 
-/** One sign-in session (Settings → General → Account). `id` is the hash of its cookie. */
+/** One sign-in session (Settings → Account). `id` is the hash of its cookie. */
 export interface SessionDTO {
 	id: string;
 	/** "Chrome on macOS", from the browser that signed in. */
@@ -468,15 +470,15 @@ export interface PeekTimelinePage {
 	before: string | null;
 }
 
+export type AlertItem = Pick<TurnedItem, 'repo' | 'number' | 'kind' | 'title'> &
+	Partial<Pick<TurnedItem, 'author' | 'authorAvatar'>>;
+
 /** One alert from the history (the bell). */
 export interface AlertDTO {
 	id: string;
 	sentAt: number;
 	title: string;
-	body: string;
-	/** Where the alert went (the main action). */
-	url: string;
-	item: { repo: string; number: number; kind: DashKind } | null;
+	item: AlertItem;
 }
 
 export interface PeekDTO {
@@ -506,7 +508,7 @@ export interface PeekDTO {
 		files: number;
 		/** Review threads nobody resolved (up to 50). */
 		openThreads: number;
-		reviewDecision: string | null;
+		reviewDecision: ReviewDecision | null;
 		mergeable: string | null;
 		/** The latest review from each person who approved or asked for changes. */
 		reviews: { who: PeekPerson; state: string }[];
@@ -571,7 +573,7 @@ export interface PeekCan {
 
 export interface PeekStack {
 	gitHubStacksEnabled: boolean;
-	numberOnGitHub: number | null;
+	baseOnGitHub: string | null;
 	openPrsBelowOnGitHub: number[];
 	mergesIntoDefaultBranch: boolean;
 	openPrsAboveNearestFirst: number[];

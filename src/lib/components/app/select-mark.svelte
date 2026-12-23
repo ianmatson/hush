@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { scale } from 'svelte/transition';
 	import { cn } from '$lib/utils';
 	import Check from '@lucide/svelte/icons/check';
 
@@ -12,15 +11,19 @@
 		checked,
 		selecting,
 		label,
+		class: className,
 		ontoggle,
 		children
 	}: {
 		checked: boolean;
 		selecting: boolean;
 		label: string;
-		ontoggle: (e: MouseEvent) => void;
+		class?: string;
+		ontoggle?: (e: MouseEvent) => void;
 		children: Snippet;
 	} = $props();
+
+	const SWAP = 'transition-[opacity,scale] duration-150 motion-reduce:transition-opacity';
 </script>
 
 <button
@@ -28,32 +31,38 @@
 	role="checkbox"
 	aria-checked={checked}
 	aria-label={label}
-	class="group/mark relative mt-0.5 size-8 shrink-0 rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+	class={cn(
+		'group/mark touch-target relative shrink-0 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+		className
+	)}
 	onclick={(e) => {
 		e.stopPropagation();
-		ontoggle(e);
+		ontoggle?.(e);
 	}}
 >
 	<span
 		class={cn(
-			'block transition-opacity duration-150',
-			(checked || selecting) && 'opacity-0',
-			'group-hover/mark:opacity-0'
+			'block',
+			SWAP,
+			checked || selecting
+				? 'scale-90 opacity-0'
+				: 'group-hover/mark:scale-90 group-hover/mark:opacity-0'
 		)}
 	>
 		{@render children()}
 	</span>
 	<span
 		class={cn(
-			'absolute inset-0 flex items-center justify-center rounded-full border-2 transition-all duration-150',
+			'absolute inset-0 flex items-center justify-center rounded-full',
+			SWAP,
 			checked
-				? 'border-primary bg-primary text-primary-foreground'
-				: 'border-muted-foreground/40 bg-background opacity-0 group-hover/mark:opacity-100',
-			selecting && !checked && 'opacity-100'
+				? 'bg-primary text-primary-foreground'
+				: 'bg-(--row-bg) inset-ring-[1.5px] inset-ring-muted-foreground/45',
+			!checked &&
+				!selecting &&
+				'scale-90 opacity-0 group-hover/mark:scale-100 group-hover/mark:opacity-100'
 		)}
 	>
-		{#if checked}
-			<span in:scale={{ duration: 150, start: 0.5 }}><Check class="size-4" strokeWidth={3} /></span>
-		{/if}
+		{#if checked}<Check class="size-1/2 draw-check" strokeWidth={2.5} />{/if}
 	</span>
 </button>

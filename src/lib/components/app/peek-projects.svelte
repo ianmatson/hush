@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
 	import { api } from '$lib/api';
+	import { attempt } from '$lib/attempt';
 	import { keys, projectsQuery, queryClient, refetchUnlessLive } from '$lib/queries';
 	import { MARK_DOT } from '$lib/marks';
 	import { cn } from '$lib/utils';
@@ -85,16 +85,11 @@
 
 	async function edit(change: ProjectEdit, done: string) {
 		saving = true;
-		try {
-			await api.editProject(change);
-			toast.success(done);
+		if (await attempt(() => api.editProject(change), done)) {
 			await queryClient.invalidateQueries({ queryKey: keys.projects(repo, number) });
 			refetchUnlessLive(keys.items);
-		} catch (err) {
-			toast.error((err as Error).message);
-		} finally {
-			saving = false;
 		}
+		saving = false;
 	}
 
 	function setStatus(item: ProjectItemDTO, optionId: string) {
@@ -165,14 +160,14 @@
 			{#snippet children(props)}
 				<Popover.Trigger
 					{...props}
-					class={items.length ? cn(FIELD_BADGE, 'max-w-full') : EMPTY_FIELD_BADGE}
+					class={items.length ? FIELD_BADGE : EMPTY_FIELD_BADGE}
 					aria-label={items.length ? `Projects: ${summary}` : 'Add to a project'}
 				>
 					{#if first}
 						{@render dot(firstStatus)}
 						<span class="truncate">{firstStatus?.name ?? 'No status'}</span>
 						{#if items.length > 1}
-							<span class="shrink-0 font-normal text-muted-foreground">+{items.length - 1}</span>
+							<span class="shrink-0 text-muted-foreground">+{items.length - 1}</span>
 						{/if}
 					{:else}
 						<SquareKanban class="size-3.5" />Project
@@ -197,7 +192,7 @@
 						<div class="flex items-center gap-1 border-b px-1 py-1 text-sm">
 							<button
 								type="button"
-								class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+								class="flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 								aria-label="All projects"
 								onclick={() => show(null)}><ChevronLeft class="size-4" /></button
 							>
@@ -206,7 +201,7 @@
 								href={openItem.project.url}
 								target="_blank"
 								rel="noreferrer"
-								class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+								class="ml-auto flex size-control shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 								aria-label="Open {openItem.project.title} on GitHub"
 								><ExternalLink class="size-3.5" /></a
 							>
@@ -299,9 +294,7 @@
 					{#if !editable}
 						<p class="border-t px-3 py-2 text-xs text-muted-foreground">
 							Your token can read these projects but cannot change them. See
-							<a class="underline underline-offset-2" href="/settings/general#token"
-								>GitHub access</a
-							>.
+							<a class="text-link" href="/settings/account#token">GitHub access</a>.
 						</p>
 					{/if}
 				</Command.Root>

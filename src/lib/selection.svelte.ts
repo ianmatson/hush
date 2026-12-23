@@ -21,6 +21,11 @@ export class Selection {
 		this.anchor = null;
 	}
 
+	drop(ids: Iterable<string>) {
+		for (const id of ids) this.ids.delete(id);
+		if (!this.ids.size) this.anchor = null;
+	}
+
 	toggle(id: string) {
 		if (this.ids.has(id)) this.ids.delete(id);
 		else this.ids.add(id);
@@ -65,11 +70,5 @@ export class Selection {
 	prune(order: string[]) {
 		const keep = new Set(order);
 		for (const id of this.ids) if (!keep.has(id)) this.ids.delete(id);
-	}
-
-	/** The rows an action applies to: the selection, or else the one row. */
-	targets(order: string[], fallback: string | null | undefined): string[] {
-		if (this.ids.size) return order.filter((id) => this.ids.has(id));
-		return fallback ? [fallback] : [];
 	}
 }

@@ -48,12 +48,12 @@ describe('keymap', () => {
 
 	it('finds the command for a key in the active scopes', () => {
 		const map = bindings();
-		expect(commandIn(map, 'e', ['list', 'item', 'dash'])).toBe('dash.snooze');
-		expect(commandIn(map, 'e', ['list', 'item', 'page'])).toBe('dash.snooze');
-		expect(commandIn(map, 's', ['list', 'item', 'dash'])).toBe('dash.snoozeTomorrow');
-		expect(commandIn(map, 's', ['list', 'item', 'page'])).toBe('page.splitView');
+		expect(commandIn(map, 'e', ['list', 'item'])).toBe('dash.snooze');
+		expect(commandIn(map, 'e', ['item', 'page'])).toBe('dash.snooze');
+		expect(commandIn(map, '1', ['list', 'item'])).toBe('dash.view.1');
+		expect(commandIn(map, '1', ['item', 'page'])).toBe('page.conversation');
 		expect(commandIn(map, 'Mod+k', ['global'])).toBe('palette');
-		expect(commandIn(map, 'q', ['list', 'item', 'dash'])).toBeNull();
+		expect(commandIn(map, 'q', ['list', 'item'])).toBeNull();
 	});
 
 	it('applies your changes and sees conflicts', () => {
@@ -62,8 +62,12 @@ describe('keymap', () => {
 		expect(commandIn(map, 'e', ['item'])).toBeNull();
 		expect(commandIn(map, 'c', ['item'])).toBeNull();
 		expect(conflicts(map, 'peek.approve', 'j').map((c) => c.id)).toEqual(['list.next']);
-		expect(conflicts(map, 'page.files', 'd').map((c) => c.id)).toEqual(['dash.snooze']);
-		expect(conflicts(map, 'page.splitView', 's')).toEqual([]);
+		expect(conflicts(map, 'page.files', 'd').map((c) => c.id)).toEqual([
+			'dash.snooze',
+			'page.splitView'
+		]);
+		expect(conflicts(map, 'page.files', '1').map((c) => c.id)).toEqual(['page.conversation']);
+		expect(conflicts(map, 'list.next', 'v')).toEqual([]);
 	});
 
 	it('shows keys for people', () => {

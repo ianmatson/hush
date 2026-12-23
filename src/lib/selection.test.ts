@@ -19,19 +19,26 @@ describe('Selection', () => {
 		const s = new Selection();
 		s.click(click({ metaKey: true }), 'b', order);
 		s.click(click({ shiftKey: true }), 'd', order);
-		expect(s.targets(order, null)).toEqual(['b', 'c', 'd']);
+		expect([...s.ids]).toEqual(['b', 'c', 'd']);
 	});
 
 	it('Shift-click after a plain click starts the range at the cursor row', () => {
 		const s = new Selection();
 		// A plain click only moves the cursor to "b"; nothing is selected yet.
 		expect(s.click(click({ shiftKey: true }), 'e', order, 'b')).toBe(true);
-		expect(s.targets(order, null)).toEqual(['b', 'c', 'd', 'e']);
+		expect([...s.ids]).toEqual(['b', 'c', 'd', 'e']);
+	});
+
+	it('keeps the other rows selected when some leave', () => {
+		const s = new Selection();
+		s.all(['a', 'b', 'c']);
+		s.drop(['b', 'e']);
+		expect([...s.ids]).toEqual(['a', 'c']);
 	});
 
 	it('works upwards too', () => {
 		const s = new Selection();
 		s.click(click({ shiftKey: true }), 'a', order, 'c');
-		expect(s.targets(order, null)).toEqual(['a', 'b', 'c']);
+		expect([...s.ids]).toEqual(['a', 'b', 'c']);
 	});
 });

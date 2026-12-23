@@ -1,10 +1,10 @@
 <script lang="ts">
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { keysOf } from '$lib/keys.svelte';
 	import type { MenuEntry } from '$lib/menu';
-	import SnoozeItems from './snooze-items.svelte';
 	import MarkIcon from './marks/mark-icon.svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { phoneWidth } from '$lib/viewport';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -15,11 +15,10 @@
 	 */
 	let { entries, kind }: { entries: MenuEntry[]; kind: 'context' | 'dropdown' } = $props();
 	const M = $derived(kind === 'context' ? ContextMenu : DropdownMenu);
-	const narrow = new MediaQuery('max-width: 639px');
 
 	let openedKey = $state<string | null>(null);
 	const opened = $derived(
-		narrow.current && openedKey
+		phoneWidth.current && openedKey
 			? entries.find(
 					(e): e is Extract<MenuEntry, { type: 'sub' }> => e.type === 'sub' && e.key === openedKey
 				)
@@ -32,37 +31,38 @@
 		{#if e.type === 'sep'}
 			<M.Separator />
 		{:else if e.type === 'item'}
-			<M.Item disabled={e.disabled} onclick={e.run}>
+			<M.Item
+				disabled={!!e.blocked}
+				onclick={e.run}
+				class={e.blocked && 'items-start py-1.5 pointer-coarse:py-3 [&>svg]:mt-0.5'}
+			>
 				{#if e.mark}
 					<MarkIcon color={e.mark.color} icon={e.mark.icon} />
-				{:else if e.icon}<e.icon />{/if}{e.label}
+				{:else if e.icon}<e.icon />{/if}
+				{#if e.blocked}
+					<span class="grid gap-0.5"
+						>{e.label}<span class="text-xs text-balance">{e.blocked}</span></span
+					>
+				{:else}{e.label}{/if}
 				{#if e.checked}<Check class="ml-auto" aria-label="Current" />{/if}
-				{#if e.shortcut && kind === 'context'}<M.Shortcut>{e.shortcut}</M.Shortcut>{/if}
+				{#if e.detail}<span class="ml-auto pl-4 text-xs text-muted-foreground tabular-nums"
+						>{e.detail}</span
+					>
+				{:else if e.command}<M.Shortcut class="pointer-coarse:hidden"
+						>{keysOf(e.command)[0]}</M.Shortcut
+					>{/if}
 			</M.Item>
-		{:else if e.type === 'sub' && narrow.current}
+		{:else if e.type === 'sub' && phoneWidth.current}
 			<M.Item closeOnSelect={false} onclick={() => (openedKey = e.key)}>
 				{#if e.icon}<e.icon />{/if}{e.label}
 				<ChevronRight class="ml-auto text-muted-foreground" />
 			</M.Item>
-		{:else if e.type === 'sub'}
-			<M.Sub>
-				<M.SubTrigger
-					>{#if e.icon}<e.icon />{/if}{e.label}</M.SubTrigger
-				>
-				<M.SubContent class="w-56">{@render list(e.items)}</M.SubContent>
-			</M.Sub>
-		{:else if kind === 'dropdown' || narrow.current}
-			<M.Item onclick={e.sheet}
-				>{#if e.icon}<e.icon />{/if}{e.label}…</M.Item
-			>
 		{:else}
 			<M.Sub>
 				<M.SubTrigger
 					>{#if e.icon}<e.icon />{/if}{e.label}</M.SubTrigger
 				>
-				<M.SubContent class="w-56">
-					<SnoozeItems menu={kind} subjects={e.subjects} disabled={e.disabled} onpick={e.onpick} />
-				</M.SubContent>
+				<M.SubContent class="w-60">{@render list(e.items)}</M.SubContent>
 			</M.Sub>
 		{/if}
 	{/each}

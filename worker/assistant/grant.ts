@@ -118,7 +118,7 @@ export function itemInView(
 		turnReason: item.turnReason,
 		waitingSince: item.waitingSince,
 		stale: item.stale,
-		actionLabel: item.actionLabel,
+		ask: item.ask,
 		actionUrl: item.actionUrl,
 		priority: item.priority,
 		dismissed: item.dismissed,

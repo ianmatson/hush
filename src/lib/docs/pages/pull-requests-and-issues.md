@@ -7,13 +7,15 @@ Each [view](/docs/views) lists its open pull requests and issues, also when GitH
 
 ## Row layout
 
-Each item is a card by default: its title, then its repository, author, and size, then badges for whose turn it is, CI, reviews, and categories. **Settings → General → Row layout** changes all lists to a **table**: one line for each item, with its facts in columns. The table has no action button: click a row to open it in the [peek](/docs/peek), or on its [full page](/docs/peek#full-page) when **Click opens** is **Full page**. On a narrow screen, the table shows only the title and the time.
+Each item is a card by default: its title, and below it whose turn it is, the repository, the author, the size, and what stands out, such as a conflict or an approval. Its categories, CI, and the time are at the right. Color means that something needs attention; everything else is quiet. Point at a row to see its buttons: **Snooze**, **Mute**, **Copy link**, and its main action, such as **Review**.
 
-The settings under the layout are for the layout you use. With cards, **Row contents** chooses the parts of each card. With the table, **Table columns** chooses the columns: the turn, the repository, the author, the category icons or names, CI, the size, the comment count, and the time. See [`rowLayout`](/docs/settings#rowlayout) and [`tableColumns`](/docs/settings#tablecolumns).
+**Settings → Appearance → Lists** changes all lists to a **table**: one line for each item, with its facts in columns. The table has no button for the main action. On a narrow screen, it shows only the title and the time.
+
+There you also choose what a row shows: the parts of a card, or the columns of the table. See [`rows`](/docs/settings#rows-pr), [`rowLayout`](/docs/settings#rowlayout), and [`tableColumns`](/docs/settings#tablecolumns).
 
 ### Hover card
 
-Hold the mouse pointer on a row for half a second to see its card: the full title, the state, whose turn it is and why, CI and reviews, the start of the description, all the labels and categories, the author, the assignees, and the review requests. Move to the next row and its card shows at once. The buttons on a row, and the parts that have their own tooltip, do not open the card. The card does not show for the item in the peek, and it does not show on touch screens. A key press, a click, or a scroll closes it. The rows of a stack in the peek show the card too.
+Hold the mouse pointer on a row for half a second to see its card: the state, the full title, whose turn it is and why, CI and reviews, the start of the description, all the categories and labels, the author, the assignees, and the reviewers. Move to the next row and its card shows at once. The buttons on a row, and the parts that have their own tooltip, do not open the card. The card does not show for the item in the peek, and it does not show on touch screens. A key press, a click, or a scroll closes it. The rows of a stack in the peek show the card too.
 
 ## Group by
 
@@ -65,7 +67,7 @@ review-requested:@me review:none
 ```
 
 - An item goes into the **first** section whose rule matches, top to bottom. **Everything else** holds the rest, and is always last.
-- Make them on the view's card in **Settings → Views**: set **Group by** to **Custom sections**, then add sections. **Edit custom sections…** at the end of the Group by menu goes there.
+- To make them, choose **Edit this view** at the end of the **Display** menu, set **Group by** to **Custom sections**, and add sections. The rule of a section can be text or chips, as the [searches](/docs/views#make-a-view) of a view.
 - A view has up to 10 sections. Each name is unique, up to 40 characters.
 - A rule can use every word that Hush checks, such as `review:`, `status:`, `size:`, `updated:`, `from:`, and `category:`. It cannot use `about:`: make a category whose rule uses `about:`, then use `category:`. Words that only GitHub has, such as `mentions:`, do not work here.
 - The view keeps its sections when you choose another Group by.
@@ -135,11 +137,11 @@ A row also lists what changed since you last looked at the item: “+2 commits�
 - CI: “CI fails”, “CI passes now”, “CI running”.
 - Your review requested again; merged, closed, or reopened; ready for review or back to draft; new labels.
 
-Before your first look, nothing is listed. Your own changes do not count. To hide this list on rows, turn off **Changes since you looked** in **Settings → General → Row contents**.
+Before your first look, nothing is listed. Your own changes do not count. To hide this list on rows, turn off **New changes** in **Settings → Appearance → Lists**.
 
 ### Stale
 
-An item that has waited on you or on others for more than 3 days is **stale**: it says how long it waited (“waiting 5d”) in amber. Change the number of days with [`dash.staleDays`](/docs/settings#dash-staledays).
+An item that has waited on you or on others for more than 3 days is **stale**: its time shows how long it waited, in amber, with an hourglass. Change the number of days with [`dash.staleDays`](/docs/settings#dash-staledays).
 
 ## Stacked pull requests
 
@@ -154,7 +156,7 @@ Hush finds up to 3 open pull requests under each pull request in your list, in t
 
 ## Categories
 
-An item has one [category](/docs/categories) from each category group, or none when it is **Not sorted** there. Their icons show on each row; to show their names too, turn on **Category names** in **Settings → General → Row contents**. The category button, at the right of the toolbar, lists every group and its categories, with counts. Choose one or more to see only their items: in one group, an item needs any of your choices (Low or Medium effort); across groups, it needs one choice from each (Low effort and High impact). **Not sorted** chooses the items with no category from that group, and **Every category** clears your choices.
+An item has one [category](/docs/categories) from each category group, or none when it is **Not sorted** there. Their icons show on each row; to show their names in place of the icons, turn on **Category names** in **Settings → Appearance → Lists**. The category button, at the right of the toolbar, lists every group and its categories, with counts. Choose one or more to see only their items: in one group, an item needs any of your choices (Low or Medium effort); across groups, it needs one choice from each (Low effort and High impact). **Not sorted** chooses the items with no category from that group, and **Every category** clears your choices.
 
 To change an item's category, right-click it, choose the name of a group, such as **Effort**, and choose a category. **Choose automatically** removes your choice for that group. This works on a selection too.
 
@@ -162,11 +164,11 @@ Set up category groups, and how Hush places items, in **Settings → Categories*
 
 ## External contributors
 
-An item opened by someone who is not a member or collaborator of the repository has an **External** badge. It shows **First-time** when it is their first pull request or issue there. Bots get no badge. To turn the badge off, go to **Settings → General → Row contents** and turn off **External contributor**; the [peek](/docs/peek) follows the same setting.
+An item opened by someone who is not a member or collaborator of the repository has an **External** badge. It shows **First-time** when it is their first pull request or issue there. Bots get no badge. To turn the badge off, turn off **External** in **Settings → Appearance → Lists**; the [peek](/docs/peek) follows the same setting.
 
 ## Find an item
 
-A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}} or {{key:list.search}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
+A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
 
 ## Actions
 
@@ -181,23 +183,28 @@ A view has no filter box: its searches decide what is in it. To find a pull requ
 | Mark as read or unread       | {{key:dash.read}}           | See [Unread](#unread).                                                             |
 | Show snoozed and muted items | {{key:dash.showSnoozed}}    | Lists the items that you snoozed or muted, to wake one up or unmute it.            |
 | Copy link                    | {{key:list.copy}}           | Copies the links of the item or the selection.                                     |
+| Undo                         | {{key:undo}}                | Takes back your last action. See [Undo](#undo).                                    |
 | Refresh                      | {{key:list.refresh}}        | Searches GitHub again now.                                                         |
 
-Right-click an item (or choose **⋯** on a phone) for these actions and more, such as its categories. To change the items of this menu, see [Menus](/docs/appearance-and-menus#menus).
+Right-click an item (or choose **⋯** on a phone) for these actions and more, such as its categories. To change the items of this menu, see [Menu](/docs/appearance-and-menus#menu).
+
+### Undo
+
+{{key:undo}} takes back your last action, then the one before it: a snooze, a mute, a read mark, a category, a changed setting, or an action on GitHub that can be taken back, such as a close. The message after an action has an **Undo** button too. Hush remembers your last 20 actions, until you close it or reload the page.
 
 ## Snooze
 
 Snooze takes an item out of the list for a while. Choose **Snooze** in the item's menu (right-click, or **⋯** on a phone), in the bar at the bottom of the [peek](/docs/peek), or in the bar for a selection. On a [full page](/docs/peek#full-page), press {{key:dash.snooze}}, or choose a time in {{key:palette}}. The choices:
 
 - **Until new activity**: the item comes back when something new happens on it on GitHub, such as a comment, a review, or a commit. This is {{key:dash.snooze}}.
-- **A time**: 1 hour, 3 hours, tomorrow at 9:00 ({{key:dash.snoozeTomorrow}}), or next Monday at 9:00. The item comes back at that time, also if something happens before.
-- **Until something happens**: CI passes, CI finishes, someone approves, a new review, new commits, someone replies, or it is merged or closed. Comments and reviews by bots do not count. The item comes back when that happens, when it is merged or closed, or after 7 days. A merged or closed item comes back in [Merged and closed](#merged-and-closed). A choice that is already true is greyed out.
+- **A time**: for 1 hour, for 3 hours, until tomorrow at 9:00 ({{key:dash.snoozeTomorrow}}), or until next Monday at 9:00. The menu shows the clock time of each one. The item comes back at that time, also if something happens before.
+- **Until something happens**: CI passes, CI finishes, someone approves, a new review, new commits, someone replies, or it is merged or closed. Comments and reviews by bots do not count. The item comes back when that happens, when it is merged or closed, or after 7 days. A merged or closed item comes back in [Merged and closed](#merged-and-closed). The menu leaves out what is already true.
 
 **Mute** takes an item out of the list until you unmute it.
 
 The **Hidden** button at the top shows the number of snoozed and muted items. It shows only when an item is snoozed or muted. Choose it to list them, with until when each one sleeps. **Wake up** ({{key:dash.snooze}}) puts an item back in the list now; **Unmute** ({{key:dash.mute}}) ends a mute.
 
-When a snooze ends because the thing happened, Hush pushes, for example “Snooze over: CI passed”. See [What gets pushed](/docs/notifications#what-gets-pushed).
+When a snooze ends because the thing happened, Hush alerts you, for example “Snooze over: CI passed”. See [What alerts you](/docs/notifications#what-alerts-you).
 
 Snooze and Mute stay in Hush. They do not change your notifications on GitHub.
 
@@ -205,7 +212,7 @@ Snooze and Mute stay in Hush. They do not change your notifications on GitHub.
 
 An item is unread when you did not look at it in Hush yet, or when something new happened on it since you last looked. A new label or a change in CI alone does not count. An unread item has a dot on its avatar and a bold title. When a view fills for the first time (a new view, your first sign-in, or after Hush paused), the items that Hush did not know yet start as read: only items that come in after that are unread.
 
-You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. If you opened one by mistake, press {{key:dash.read}} to make it unread again: the peek and the full page do not mark it as read again until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
+You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. If you opened one by mistake, press {{key:dash.read}} to make it unread again. Its row then shows again what was new, and Hush does not mark it as read until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
 
 The number on each view in the top bar is the number of its unread items that are not snoozed or muted.
 
@@ -216,10 +223,10 @@ Select many items to snooze, mute, mark as read, or copy them together.
 - {{key:list.select}} selects or deselects the item under the cursor. {{key:list.extendNext}} and {{key:list.extendPrev}} extend the selection.
 - ⌘-click (Ctrl-click) adds an item. Shift-click selects a range. {{key:list.selectAll}} selects all.
 - With a selection, a bar at the bottom has **Snooze**, **Read**, and **Copy links**. The keys and the right-click menu act on all selected items.
-- {{key:list.escape}} clears the selection.
+- {{key:list.escape}} clears the selection. Press it again to close the peek.
 
 ## Refresh
 
 Hush runs the searches of your views about every 15 minutes while it checks GitHub, also when no view is open, and keeps each result until the next one. A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. **Refresh** runs every search again at once. If a search drops a closed item before Hush reads it again, the item can leave at once, without its 24 hours in Merged and closed.
 
-A refresh is fast, also for large accounts. The searches ask only for each item's ID and update time (up to 100 results for each search). Then Hush reads the full details (CI, reviews, review threads, conflicts) only for items that are new, changed on GitHub, still running CI, or that it last read more than an hour ago. So a PR that did not change can show details up to an hour old. Press {{key:list.refresh}}, or the refresh icon next to “Updated …” at the left of the toolbar, to run every search and check notifications again now; Hush then reads the items that changed. The peek always reads the item fresh. When a search fails, a message says which one; if GitHub needs more access for it (for example an org that has not approved Hush), the message links to [GitHub access](/docs/github-access).
+A refresh is fast, also for large accounts. The searches ask only for each item's ID and update time (up to 100 results for each search). Then Hush reads the full details (CI, reviews, review threads, conflicts) only for items that are new, changed on GitHub, still running CI, or that it last read more than an hour ago. So a PR that did not change can show details up to an hour old. Press {{key:list.refresh}}, or “Updated …” at the left of the toolbar, to run every search and check notifications again now; Hush then reads the items that changed. The peek always reads the item fresh. When a search fails, a message says which one; if GitHub needs more access for it (for example an org that has not approved Hush), the message links to [GitHub access](/docs/github-access).

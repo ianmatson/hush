@@ -1,5 +1,6 @@
 import { itemQueryFacts } from './categories';
 import { newestCloseFirst } from './closed-items';
+import { groupedBy } from './grouped-by';
 import { sameLogin } from './logins';
 import { queryMatches } from './rules';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSection } from './types';
@@ -164,11 +165,7 @@ export const groupByOk = (v: unknown): v is GroupBy =>
 	typeof v === 'string' && VALID_GROUP_BY.test(v);
 
 function fixedSections(items: DashItem[], grouping: FixedGrouping, me: string): Section[] {
-	const byKey = new Map<string, DashItem[]>();
-	for (const i of items) {
-		const key = grouping.sectionOf(i, me);
-		byKey.set(key, [...(byKey.get(key) ?? []), i]);
-	}
+	const byKey = groupedBy(items, (i) => grouping.sectionOf(i, me));
 	return grouping.sections.flatMap((s) => {
 		const list = byKey.get(s.key);
 		return list ? [{ ...s, items: list }] : [];
@@ -176,13 +173,8 @@ function fixedSections(items: DashItem[], grouping: FixedGrouping, me: string): 
 }
 
 function valueSections(items: DashItem[], field: Field): Section[] {
-	const byValue = new Map<string, DashItem[]>();
-	for (const i of items) {
-		const v = FIELD_VALUE[field](i);
-		byValue.set(v, [...(byValue.get(v) ?? []), i]);
-	}
 	const valueOrderLast = (v: string) => (v ? 0 : 1);
-	return [...byValue.entries()]
+	return [...groupedBy(items, FIELD_VALUE[field])]
 		.sort(
 			([a], [b]) =>
 				valueOrderLast(a) - valueOrderLast(b) ||

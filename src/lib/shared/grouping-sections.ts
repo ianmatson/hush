@@ -6,7 +6,6 @@ export const ROLE_SECTIONS = [
 	{ key: 'assigned', label: 'Assigned to you' },
 	{ key: 'involved', label: 'Involved' }
 ] as const;
-export type RoleSection = (typeof ROLE_SECTIONS)[number]['key'];
 
 export const STATUS_SECTIONS = [
 	{ key: 'no-review', label: 'No review yet' },
@@ -17,4 +16,3 @@ export const STATUS_SECTIONS = [
 	{ key: 'unassigned', label: 'Unassigned' },
 	{ key: 'assigned', label: 'Assigned' }
 ] as const;
-export type StatusSection = (typeof STATUS_SECTIONS)[number]['key'];

@@ -1,30 +1,31 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Component } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { toast } from 'svelte-sonner';
-	import { commandFor, ignoreKey, keysOf } from '$lib/keys.svelte';
-	import { itemsQuery, meQuery, peekQuery } from '$lib/queries';
-	import { noteOpened } from '$lib/recheck';
+	import { ignoreKey, runCommand } from '$lib/keys.svelte';
+	import { itemsQuery, meQuery, peekQuery, reviewThreadsQuery } from '$lib/queries';
+	import { setAttachTarget } from '$lib/attachments.svelte';
+	import { setSuggestSource } from '$lib/comment-suggest.svelte';
+	import { suggestionsFromGitHub } from '$lib/github-suggestions.svelte';
+	import { canAttach } from '$lib/shared/attachments';
+	import { noteOpened, openOnGitHub } from '$lib/recheck';
 	import { clearNotificationsFor } from '$lib/notification-clear';
-	import { itemCommands, type ItemActionContext } from '$lib/dash-actions';
-	import { composer, focusComposer } from '$lib/gh-act.svelte';
+	import { pageCommands, type ItemContext } from '$lib/item-commands';
+	import { itemKeys } from '$lib/item-keys';
+	import { compose, focusComposer } from '$lib/compose.svelte';
+	import { copyLinks } from '$lib/copy-links';
 	import {
-		UNTIL_NEW_ACTIVITY,
-		copyLinks,
 		markItemsSeen,
+		pinItems,
 		setItemsRead,
 		snoozeItems,
 		toggleMuteItems,
 		unsnoozeItems
 	} from '$lib/item-actions';
 	import { palette } from '$lib/palette.svelte';
+	import { PAGE_SCOPES } from '$lib/shared/keymap';
 	import { START_PAGE_KEY, startPath } from '$lib/start-page';
-	import { ui } from '$lib/ui.svelte';
-	import { shortcutsFor, shortcutsOf, type Shortcut } from '$lib/shortcuts';
-	import type { KeyScope } from '$lib/shared/keymap';
-	import type { DashItem } from '$lib/shared/types';
 	import {
 		FILES_TAB,
 		ITEM_PATH_SEGMENTS,
@@ -34,31 +35,32 @@
 	} from '$lib/shared/item-page';
 	import { subjectKey } from '$lib/shared/subject';
 	import { findStacks, stackByMember, type StackMember } from '$lib/shared/stacks';
-	import { Button } from '$lib/components/ui/button';
-	import PeekContent from '$lib/components/app/peek-content.svelte';
-	import GhActions from '$lib/components/app/gh-actions.svelte';
-	import PullFiles from '$lib/components/app/pull-files.svelte';
-	import ShortcutsDialog from '$lib/components/app/shortcuts-dialog.svelte';
-	import SnoozeButton from '$lib/components/app/snooze-button.svelte';
-	import { alreadyTrue } from '$lib/shared/snooze';
 	import { cn } from '$lib/utils';
+	import { SlidingPill } from '$lib/components/ui/sliding-pill';
+	import Dock from '$lib/components/app/dock.svelte';
+	import FinishReview from '$lib/components/app/finish-review.svelte';
+	import GhActions from '$lib/components/app/gh-actions.svelte';
+	import IconButton from '$lib/components/app/icon-button.svelte';
+	import PeekBody from '$lib/components/app/peek-body.svelte';
+	import PullFiles from '$lib/components/app/pull-files.svelte';
+	import ScrollToBottom from '$lib/components/app/scroll-to-bottom.svelte';
+	import SnoozeButton from '$lib/components/app/snooze-button.svelte';
+	import StackStrip from '$lib/components/app/stack-strip.svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
-	import Tip from '$lib/components/app/tip.svelte';
-	import ScrollToBottom from '$lib/components/app/scroll-to-bottom.svelte';
-	import StackStrip from '$lib/components/app/stack-strip.svelte';
-	import ItemWhyLine from '$lib/components/app/item-why-line.svelte';
-	import { changesSinceOpening } from '$lib/changes-since-opening.svelte';
+	import FileDiff from '@lucide/svelte/icons/file-diff';
+	import Link from '@lucide/svelte/icons/link';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
 
 	const SEEN_AFTER_MS = 1500;
-	const PAGE_KEY_SCOPES: KeyScope[] = ['list', 'item', 'page'];
 
-	const repo = $derived(`${page.params.owner}/${page.params.repo}`);
+	const repoInUrl = $derived(`${page.params.owner}/${page.params.repo}`);
 	const number = $derived(Number(page.params.number));
-	const itemKey = $derived(subjectKey(repo, number));
 
-	const q = createQuery(() => peekQuery(repo, number));
+	const q = createQuery(() => peekQuery(repoInUrl, number));
 	const me = createQuery(meQuery);
+	const repo = $derived(q.data?.repo ?? repoInUrl);
+	const itemKey = $derived(subjectKey(repo, number));
 
 	const pr = $derived(q.data?.kind === 'pr' ? q.data.pr : undefined);
 	const onFilesTab = $derived(page.params.tab === FILES_TAB && q.data?.kind !== 'issue');
@@ -70,22 +72,20 @@
 	const conversationPath = $derived(itemPagePath(repo, number, kind));
 	const filesPath = $derived(`${conversationPath}/${FILES_TAB}`);
 
+	setAttachTarget(() => ({ repo, allowed: canAttach(q.data?.can.permission ?? null) }));
+	setSuggestSource(suggestionsFromGitHub(() => ({ repo, number })));
+	const threads = createQuery(() => ({
+		...reviewThreadsQuery(repo, number),
+		enabled: onFilesTab
+	}));
+	const pendingReview = $derived(threads.data?.pendingReview);
+
 	const items = createQuery(itemsQuery);
 	const dashItem = $derived(items.data?.rows.find((i) => i.id === itemKey));
 	const stack = $derived(
 		stackByMember(findStacks(items.data?.rows.filter((i) => i.kind === 'pr') ?? [])).get(itemKey)
 	);
-	const viewNameOf = (i: DashItem) =>
-		me.data?.settings.views.find((v) => i.views.includes(v.id))?.name ?? 'In your views';
-	const whyLead = (i: DashItem) => (i.muted ? 'Muted' : i.dismissed ? 'Snoozed' : viewNameOf(i));
-	const changes = changesSinceOpening(() => dashItem);
-	let helpOpen = $state(false);
 	let pageContent = $state<HTMLElement | null>(null);
-
-	$effect(() => {
-		ui.itemDockOpen = true;
-		return () => (ui.itemDockOpen = false);
-	});
 
 	function showTab(files: boolean) {
 		if (kind !== 'pr' || files === onFilesTab) return;
@@ -147,12 +147,12 @@
 	async function focusComposerOnConversationTab() {
 		await showTab(false);
 		await tick();
-		focusComposer(composer.intent);
+		focusComposer(compose.intent);
 	}
 
-	let composerRequestsSeen = composer.focus;
+	let composerRequestsSeen = compose.requests;
 	$effect(() => {
-		const requests = composer.focus;
+		const { requests } = compose;
 		if (requests === composerRequestsSeen) return;
 		composerRequestsSeen = requests;
 		untrack(() => {
@@ -185,69 +185,37 @@
 		return setItemsRead(ids, read);
 	}
 
-	const itemActions: ItemActionContext = {
+	const itemActions: ItemContext = {
 		byId: (id) => (id === dashItem?.id ? dashItem : undefined),
+		openGitHub: () => openOnGitHub(githubUrl),
+		copyLinks: () => copyLinks([githubUrl]),
 		snooze: snoozeItems,
 		unsnooze: unsnoozeItems,
 		toggleMute: toggleMuteItems,
 		setRead: setReadHere,
-		copyLinks: () => copyLinks([githubUrl])
+		get categoryGroups() {
+			return me.data?.settings.categoryGroups ?? [];
+		},
+		pinCategory: (ids, pin) => pinItems(ids, pin, itemActions.categoryGroups)
 	};
 
 	$effect(() =>
-		palette.register(() =>
-			itemCommands(itemActions, [itemKey], {
-				snoozed: !!dashItem?.dismissed,
-				detail: `${repo}#${number}`,
-				keyScopes: PAGE_KEY_SCOPES
-			})
-		)
+		palette.register(() => [{ heading: itemTitle, commands: pageCommands(itemActions, itemKey) }])
 	);
-
-	function ifInYourViews(act: (item: DashItem) => unknown) {
-		return () => {
-			if (dashItem) act(dashItem);
-			else
-				toast('Not in your views', {
-					description: 'Snooze, mute, and unread work only for items in your views.'
-				});
-		};
-	}
-
-	const helpShortcuts = $derived<Shortcut[]>([
-		...shortcutsFor(['global']),
-		[[...keysOf('list.escape'), ...keysOf('list.fullPage')].join(' / '), 'Back'],
-		...shortcutsOf(['list.openGitHub', 'list.search', 'list.help']),
-		...shortcutsFor(kind === 'pr' ? ['item', 'peek', 'page'] : ['item', 'peek'])
-	]);
 
 	function onKey(e: KeyboardEvent) {
 		if (ignoreKey(e)) return;
-		const cmd = commandFor(e, PAGE_KEY_SCOPES);
-		const run: Record<string, () => void> = {
+		runCommand(e, PAGE_SCOPES, {
 			'page.conversation': () => showTab(false),
 			'page.files': () => showTab(true),
 			'list.escape': back,
 			'list.fullPage': back,
-			'list.openGitHub': () => {
-				window.open(githubUrl, '_blank', 'noopener');
-				noteOpened(githubUrl);
-			},
-			'list.search': () => (palette.open = true),
-			'list.help': () => (helpOpen = true),
+			'list.openGitHub': () => itemActions.openGitHub(itemKey),
 			'list.copy': () => itemActions.copyLinks([itemKey]),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
-			'dash.snooze': ifInYourViews((i) =>
-				i.dismissed ? itemActions.unsnooze([i.id]) : itemActions.snooze([i.id], UNTIL_NEW_ACTIVITY)
-			),
-			'dash.mute': ifInYourViews((i) => itemActions.toggleMute([i.id])),
-			'dash.read': ifInYourViews((i) => itemActions.setRead([i.id], !!i.unread))
-		};
-		const fn = cmd ? run[cmd] : undefined;
-		if (!fn) return;
-		e.preventDefault();
-		fn();
+			...itemKeys(dashItem ? [dashItem] : [], itemActions)
+		});
 	}
 </script>
 
@@ -255,123 +223,106 @@
 <svelte:window onkeydown={onKey} />
 <svelte:document onvisibilitychange={() => (pageVisible = isPageVisible())} />
 
-<div
-	bind:this={pageContent}
-	data-item-page
-	data-wide-page={onFilesTab ? '' : undefined}
-	data-item-ready={onFilesTab ? itemKey : undefined}
-	class={cn('mx-auto min-h-dvh bg-background pb-24', onFilesTab && 'max-w-[100rem]')}
->
-	{#if onFilesTab && pr}
-		<PullFiles
-			{repo}
-			{number}
-			pullRequestId={q.data?.can.id ?? ''}
-			head={q.data?.can.pr?.headOid ?? ''}
-			lastReview={pr.lastReview ?? null}
-			canComment={!!q.data?.can.comment}
-			isAuthor={!!q.data?.can.author}
-			permission={q.data?.can.permission ?? null}
-			changedFiles={pr.files}
-			additions={pr.additions}
-			deletions={pr.deletions}
+{#snippet stackCard()}
+	{#if stack}
+		<StackStrip
+			{stack}
+			currentKey={itemKey}
+			outsideLabel="not in your views"
+			class="rounded-xl bg-card shadow-raised [--surface:var(--card)]"
+			onpick={openStackMember}
 		/>
-	{:else if !onFilesTab}
-		{#if stack || dashItem}
-			<div class="border-b bg-muted/40">
-				<div class="mx-auto max-w-4xl [&>*]:border-b-0">
-					{#if stack}
-						<StackStrip
-							{stack}
-							currentKey={itemKey}
-							outsideLabel="not in your views"
-							onpick={openStackMember}
-						/>
-					{/if}
-					{#if dashItem}
-						<ItemWhyLine item={dashItem} lead={whyLead(dashItem)} shown={changes.current} />
-					{/if}
-				</div>
-			</div>
-		{/if}
-		<div class="mx-auto max-w-4xl">
-			<PeekContent {repo} {number} title={itemTitle} showFiles={false} />
-		</div>
 	{/if}
-	<div
+{/snippet}
+
+{#snippet tab(label: string, Icon: Component, href: string, on: boolean, count?: number)}
+	<a
+		{href}
+		data-sveltekit-replacestate
+		data-sveltekit-noscroll
+		aria-current={on ? 'page' : undefined}
 		class={cn(
-			'sticky bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.5rem)] mx-auto h-0 lg:bottom-[max(1rem,env(safe-area-inset-bottom))]',
-			!onFilesTab && 'max-w-4xl'
+			'touch-target relative flex h-control pressable items-center gap-1.5 rounded-lg px-2.5 text-ui font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50',
+			on && 'text-foreground'
 		)}
 	>
-		<ScrollToBottom scroller={window} content={pageContent} class="absolute right-4 bottom-0" />
-	</div>
-</div>
+		<Icon class="size-4 sm:hidden" />
+		<span class="max-sm:sr-only">{label}</span>
+		{#if count}<span class="font-normal text-muted-foreground tabular-nums">{count}</span>{/if}
+	</a>
+{/snippet}
 
-<div
-	class="fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex justify-center px-2 sm:px-4"
-	data-item-dock
+<main
+	bind:this={pageContent}
+	data-item-page
+	data-page-width={onFilesTab ? 'files' : kind}
+	data-item-ready={onFilesTab ? itemKey : undefined}
+	class="mx-auto min-h-[calc(100dvh-var(--header-h)-1px)] max-w-(--page-max-w) bg-background pb-24"
 >
-	<div
-		class="flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border bg-popover/95 p-1 text-sm shadow-lg backdrop-blur sm:gap-1 sm:p-1.5"
-	>
-		<Tip text="Back ({keysOf('list.escape')[0] ?? ''})">
-			{#snippet children(props)}
-				<Button {...props} variant="ghost" size="sm" onclick={back} aria-label="Back"
-					><ArrowLeft /><span class="hidden sm:inline">Back</span></Button
-				>
-			{/snippet}
-		</Tip>
-		<span class="mx-1 h-5 w-px bg-border"></span>
-		{#if kind === 'pr'}
-			<nav aria-label="Pull request" class="flex items-center gap-1 text-sm">
-				<a
-					href={conversationPath}
-					data-sveltekit-replacestate
-					data-sveltekit-noscroll
-					aria-current={onFilesTab ? undefined : 'page'}
-					class={cn(
-						'rounded-md px-2 py-1 text-muted-foreground hover:text-foreground',
-						!onFilesTab && 'bg-muted text-foreground'
-					)}>Conversation</a
-				>
-				<a
-					href={filesPath}
-					data-sveltekit-replacestate
-					data-sveltekit-noscroll
-					aria-current={onFilesTab ? 'page' : undefined}
-					class={cn(
-						'flex items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground hover:text-foreground',
-						onFilesTab && 'bg-muted text-foreground'
-					)}
-					>Files{#if pr}<span class="text-xs text-muted-foreground tabular-nums">{pr.files}</span
-						>{/if}</a
-				>
-			</nav>
-			<span class="mx-1 h-5 w-px bg-border"></span>
-		{/if}
-		{#if dashItem}
-			{@const i = dashItem}
-			<SnoozeButton
-				snoozed={!!i.dismissed}
-				subjects={[i.kind]}
-				disabled={alreadyTrue(i)}
-				iconOnly
-				onpick={(choice) => itemActions.snooze([i.id], choice)}
-				onwake={() => itemActions.unsnooze([i.id])}
+	{#key itemKey}
+		{#if onFilesTab && pr}
+			<PullFiles
+				{repo}
+				{number}
+				title={itemTitle}
+				pullRequestId={q.data?.can.id ?? ''}
+				head={q.data?.can.pr?.headOid ?? ''}
+				lastReview={pr.lastReview ?? null}
+				canComment={!!q.data?.can.comment}
+				changedFiles={pr.files}
+				additions={pr.additions}
+				deletions={pr.deletions}
 			/>
+		{:else if !onFilesTab}
+			<PeekBody {repo} {number} item={dashItem} page aside={stackCard} />
 		{/if}
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			href={githubUrl}
-			onclick={() => noteOpened(githubUrl)}
-			target="_blank"
-			rel="noreferrer"
-			aria-label="Open on GitHub"><ExternalLink /></Button
+	{/key}
+	{#if !onFilesTab}
+		<div
+			class="sticky bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.75rem)] h-0 lg:bottom-[calc(max(1rem,env(safe-area-inset-bottom))+0.375rem)]"
 		>
-		<GhActions {repo} {number} need={null} moreAsIcon />
-	</div>
-</div>
+			<ScrollToBottom scroller={window} content={pageContent} class="absolute right-4 bottom-0" />
+		</div>
+	{/if}
+</main>
 
-<ShortcutsDialog bind:open={helpOpen} shortcuts={helpShortcuts} />
+<Dock label="Page">
+	<IconButton icon={ArrowLeft} label="Back" command="list.escape" onclick={back} />
+	<hr />
+	{#if kind === 'pr'}
+		<nav aria-label="Pull request" class="relative isolate flex items-center gap-0.5">
+			<SlidingPill
+				target="[aria-current='page']"
+				follow={onFilesTab}
+				class="-z-10 rounded-lg bg-muted"
+			/>
+			{@render tab('Conversation', MessageSquare, conversationPath, !onFilesTab)}
+			{@render tab('Files', FileDiff, filesPath, onFilesTab, pr?.files)}
+		</nav>
+		<hr />
+	{/if}
+	{#if dashItem}<SnoozeButton items={[dashItem]} actions={itemActions} iconOnly />{/if}
+	<IconButton
+		icon={Link}
+		label="Copy link"
+		command="list.copy"
+		class="max-sm:hidden"
+		onclick={() => copyLinks([githubUrl])}
+	/>
+	<IconButton
+		icon={ExternalLink}
+		label="Open on GitHub"
+		command="list.openGitHub"
+		href={githubUrl}
+		target="_blank"
+		rel="noreferrer"
+		class="max-sm:hidden"
+		onclick={() => noteOpened(githubUrl)}
+	/>
+	{#if pendingReview}
+		{#key pendingReview.id}
+			<FinishReview {repo} {number} pending={pendingReview} isAuthor={!!q.data?.can.author} />
+		{/key}
+	{/if}
+	<GhActions {repo} {number} ask={pendingReview ? undefined : dashItem?.ask} compact />
+</Dock>

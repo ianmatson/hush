@@ -2,7 +2,6 @@
 	import type { CategoryGroup } from '$lib/shared/types';
 	import { allCategories, type CategoryFilter } from '$lib/shared/categories';
 	import { cn } from '$lib/utils';
-	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import MarkIcon from './mark-icon.svelte';
 	import Shapes from '@lucide/svelte/icons/shapes';
@@ -10,6 +9,7 @@
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import Settings2 from '@lucide/svelte/icons/settings-2';
 	import Tip from '$lib/components/app/tip.svelte';
+	import ToolbarButton from '$lib/components/app/toolbar-button.svelte';
 
 	let {
 		groups,
@@ -49,21 +49,18 @@
 		{#snippet children(tipProps)}
 			<DropdownMenu.Trigger {...tipProps}>
 				{#snippet child({ props })}
-					<Button
+					<ToolbarButton
 						{...props}
-						variant={activeLabel ? 'secondary' : 'ghost'}
-						size={activeLabel ? 'sm' : 'icon-sm'}
+						icon={activeCategory ? undefined : notSortedGroup ? CircleDashed : Shapes}
+						label={activeLabel}
+						alwaysNamed
+						active={!!activeLabel}
 						aria-label={activeLabel ? `Category: ${activeLabel}` : 'Filter by category'}
 					>
 						{#if activeCategory}
 							<MarkIcon color={activeCategory.color} icon={activeCategory.icon} class="size-3.5" />
-						{:else if notSortedGroup}
-							<CircleDashed class="size-3.5 text-muted-foreground" />
-						{:else}
-							<Shapes />
 						{/if}
-						{#if activeLabel}<span class="max-w-36 truncate">{activeLabel}</span>{/if}
-					</Button>
+					</ToolbarButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
 		{/snippet}

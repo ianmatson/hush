@@ -1,232 +1,136 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { ApiError } from '$lib/api';
+	import { attempt } from '$lib/attempt';
 	import { mcpApi } from '$lib/mcp-api';
 	import type { McpConsentDTO } from '$lib/shared/mcp';
+	import { counted } from '$lib/shared/text';
 	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Card from '$lib/components/ui/card';
-	import * as Alert from '$lib/components/ui/alert';
-	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import CenteredPage from '$lib/components/app/centered-page.svelte';
+	import SwitchRow from '$lib/components/app/settings/switch-row.svelte';
 
-	const EXPIRED_MESSAGE = 'This request expired. Connect the app again.';
-	const UNAUTHORIZED = 401;
+	const EXPIRED = 'This request expired. Connect the app again.';
+	const WEB_PROTOCOLS = ['https:', 'http:'];
 
-	let data = $state<McpConsentDTO | null>(null);
-	let selected = $state<string[]>([]);
-	let loading = $state(true);
-	let submitting = $state<'allow' | 'deny' | null>(null);
-	let error = $state('');
-	let signedOut = $state(false);
-	let submitError = $state('');
-	let expired = $state(false);
-	let expiryTimer: ReturnType<typeof setTimeout> | undefined;
-	const requestId = $derived(page.url.searchParams.get('request') ?? '');
-	const returnOrigin = $derived(data ? new URL(data.client.redirectUri).origin : '');
-	const expiresAt = $derived(
-		data
-			? new Date(data.expiresAt).toLocaleTimeString(undefined, {
-					hour: 'numeric',
-					minute: '2-digit'
-				})
-			: ''
-	);
+	let consent = $state.raw<McpConsentDTO | null>(null);
+	let problem = $state('');
+	let chosen = $state<string[]>([]);
+	let deciding = $state<'allow' | 'deny' | null>(null);
+	let expiry: ReturnType<typeof setTimeout> | undefined;
 
-	function watchExpiry(at: number) {
-		clearTimeout(expiryTimer);
-		expired = at <= Date.now();
-		if (!expired) expiryTimer = setTimeout(() => (expired = true), at - Date.now());
+	function expire() {
+		consent = null;
+		problem = EXPIRED;
 	}
 
 	async function load() {
-		loading = true;
-		error = '';
-		signedOut = false;
-		selected = [];
-		data = null;
+		problem = '';
 		try {
-			if (!requestId)
-				throw new Error('This authorization link is incomplete. Connect the app again.');
-			const consent = await mcpApi.consent(requestId);
-			if (consent.expiresAt <= Date.now()) throw new Error(EXPIRED_MESSAGE);
-			if (!URL.canParse(consent.client.redirectUri))
-				throw new Error('The app sent an invalid return address. Connect the app again.');
-			data = consent;
-			watchExpiry(consent.expiresAt);
+			const id = page.url.searchParams.get('request');
+			if (!id) throw new Error('This link is not complete. Connect the app again.');
+			const answer = await mcpApi.consent(id);
+			if (!URL.canParse(answer.client.redirectUri))
+				throw new Error('The app sent a return address that does not work. Connect it again.');
+			const timeLeft = answer.expiresAt - Date.now();
+			if (timeLeft <= 0) return expire();
+			consent = answer;
+			expiry = setTimeout(expire, timeLeft);
 		} catch (err) {
-			data = null;
-			signedOut = err instanceof ApiError && err.status === UNAUTHORIZED;
-			error = (err as Error).message;
-		} finally {
-			loading = false;
-		}
-	}
-
-	async function decide(decision: 'allow' | 'deny') {
-		if (!data || submitting || expired || (decision === 'allow' && !selected.length)) return;
-		submitting = decision;
-		submitError = '';
-		try {
-			const { redirectTo } = await mcpApi.decide({
-				requestId: data.requestId,
-				csrfToken: data.csrfToken,
-				viewIds: decision === 'allow' ? selected : [],
-				decision
-			});
-			const destination = new URL(redirectTo, location.origin);
-			if (!['https:', 'http:'].includes(destination.protocol))
-				throw new Error('The app returned an invalid redirect address.');
-			location.assign(destination.href);
-		} catch (err) {
-			submitError = (err as Error).message;
-			submitting = null;
+			problem = (err as Error).message;
 		}
 	}
 
 	onMount(() => {
-		load();
-		return () => clearTimeout(expiryTimer);
+		void load();
+		return () => clearTimeout(expiry);
 	});
+
+	const choose = (id: string, on: boolean) =>
+		void (chosen = on ? [...chosen, id] : chosen.filter((other) => other !== id));
+
+	async function decide({ requestId, csrfToken }: McpConsentDTO, decision: 'allow' | 'deny') {
+		deciding = decision;
+		const sent = await attempt(async () => {
+			const { redirectTo } = await mcpApi.decide({
+				requestId,
+				csrfToken,
+				viewIds: decision === 'allow' ? chosen : [],
+				decision
+			});
+			const destination = new URL(redirectTo, location.origin);
+			if (!WEB_PROTOCOLS.includes(destination.protocol))
+				throw new Error('The app returned an address that does not work.');
+			location.assign(destination.href);
+		});
+		if (!sent) deciding = null;
+	}
 </script>
 
 <svelte:head
-	><title>Authorize an app · Hush</title><meta name="referrer" content="no-referrer" /></svelte:head
+	><title>Connect an app · Hush</title><meta name="referrer" content="no-referrer" /></svelte:head
 >
 
-<main class="mx-auto grid max-w-xl gap-6 px-4 pt-8 pb-24 sm:pt-12">
-	<div class="flex items-start gap-3">
-		<ShieldCheck class="mt-1 size-7 shrink-0 text-muted-foreground" aria-hidden="true" />
-		<div>
-			<h1 class="text-xl font-semibold tracking-tight">Authorize an app</h1>
-			<p class="mt-1 text-sm text-muted-foreground">Choose what this app can read from Hush.</p>
-		</div>
-	</div>
-	{#if loading}
-		<p role="status" class="text-sm text-muted-foreground">Loading authorization request…</p>
-	{:else if signedOut}
-		<Alert.Root>
-			<Alert.Title>Sign in to Hush first</Alert.Title>
-			<Alert.Description
-				>Sign in, then start the connection again from the app. Hush cannot continue this request
-				after you sign in.</Alert.Description
+{#if consent}
+	{@const { client, views, scope } = consent}
+	<CenteredPage
+		title="Let “{client.name}” read your views?"
+		text="It can read the pull requests and issues of the views that you choose, also from private repositories. It cannot change anything."
+	>
+		<div class="mt-8 grid w-full grid-cols-1 gap-4 text-left">
+			<div class="divide-y divide-hairline overflow-clip rounded-xl bg-panel shadow-raised">
+				{#each views as { id, name, searches } (id)}
+					<SwitchRow
+						label={name}
+						description={searches.join(' · ')}
+						checked={chosen.includes(id)}
+						disabled={deciding !== null}
+						onsave={(on) => choose(id, on)}
+					/>
+				{:else}
+					<p class="px-4 py-3 text-ui text-muted-foreground">
+						You have no views. Add one in Hush, then connect the app again.
+					</p>
+				{/each}
+			</div>
+			<p class="text-xs text-pretty text-muted-foreground">
+				The app chose its own name, and Hush did not check it. Allow it only if you started this.
+				Hush then sends you to
+				<strong class="font-medium break-all text-foreground"
+					>{new URL(client.redirectUri).origin}</strong
+				>.
+			</p>
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					variant="outline"
+					class="h-10"
+					disabled={deciding !== null}
+					onclick={() => consent && decide(consent, 'deny')}
+					>{deciding === 'deny' ? 'Declining…' : 'Do not allow'}</Button
+				>
+				<Button
+					class="h-10"
+					disabled={deciding !== null || !chosen.length}
+					onclick={() => consent && decide(consent, 'allow')}
+				>
+					{#if deciding === 'allow'}Allowing…
+					{:else if chosen.length}Allow {counted(chosen.length, 'view')}
+					{:else}Choose a view{/if}
+				</Button>
+			</div>
+			<dl
+				class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-muted-foreground [&_dd]:font-mono [&_dd]:break-all"
 			>
-			<div class="mt-2">
-				<Button href="/api/auth/github" data-sveltekit-reload class="min-h-11"
-					>Sign in with GitHub</Button
-				>
-			</div>
-		</Alert.Root>
-	{:else if error}
-		<Alert.Root variant="destructive">
-			<Alert.Title>Cannot authorize this app</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
-			<div class="mt-2">
-				<Button variant="outline" class="min-h-11" onclick={load}>Retry</Button>
-			</div>
-		</Alert.Root>
-	{:else if data}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title class="break-words"
-					>{data.client.name} wants to read your saved views</Card.Title
-				>
-				<Card.Description
-					>The app chose this name. Hush did not verify it. Only approve this request if you started
-					it in this app.</Card.Description
-				>
-			</Card.Header>
-			<Card.Content class="grid gap-4 text-sm">
-				<div class="grid gap-1 rounded-lg border p-3">
-					<p class="font-medium">After you decide, Hush sends you to</p>
-					<p><code class="font-semibold break-all">{returnOrigin}</code></p>
-					<p class="text-xs text-muted-foreground">
-						Full return address: <code class="break-all">{data.client.redirectUri}</code>
-					</p>
-				</div>
-				<div class="grid gap-1 rounded-lg bg-muted/50 p-3">
-					<p class="font-medium">Read-only access <code class="text-xs">{data.scope}</code></p>
-					<p class="text-muted-foreground">
-						The app can read cached pull requests and issues from the views you choose, including
-						private repository data in those views. It cannot change GitHub or your Hush settings.
-					</p>
-				</div>
-				<div class="grid gap-1 text-xs text-muted-foreground">
-					<p>App ID: <code class="break-all">{data.client.id}</code></p>
-					{#if !expired}<p>This request expires at {expiresAt}.</p>{/if}
-				</div>
-				{#if expired}
-					<Alert.Root variant="destructive">
-						<Alert.Title>Request expired</Alert.Title>
-						<Alert.Description>{EXPIRED_MESSAGE}</Alert.Description>
-					</Alert.Root>
-				{/if}
-				<form
-					class="grid gap-4"
-					onsubmit={(event) => {
-						event.preventDefault();
-						decide('allow');
-					}}
-				>
-					<fieldset
-						class="grid min-w-0 gap-2"
-						disabled={submitting !== null || expired}
-						aria-describedby="view-selection-help"
-					>
-						<legend class="mb-1 font-medium">Allowed saved views</legend>
-						<p id="view-selection-help" class="mb-1 text-xs text-muted-foreground">
-							Choose at least one view. New views are not included automatically.
-						</p>
-						{#each data.views as view (view.id)}
-							<label
-								for={`view-${view.id}`}
-								class="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
-							>
-								<Checkbox
-									id={`view-${view.id}`}
-									class="mt-0.5"
-									checked={selected.includes(view.id)}
-									onCheckedChange={(checked) => {
-										selected = checked
-											? [...selected, view.id]
-											: selected.filter((id) => id !== view.id);
-									}}
-								/>
-								<span class="grid min-w-0 gap-1">
-									<span class="font-medium break-words">{view.name}</span>
-									{#each view.searches as search}<code
-											class="text-xs break-all text-muted-foreground">{search}</code
-										>{/each}
-								</span>
-							</label>
-						{/each}
-						{#if !data.views.length}<p class="text-muted-foreground">
-								No saved views are available. Add a view in Hush, then connect this app again.
-							</p>{/if}
-					</fieldset>
-					{#if submitError}<p role="alert" class="text-sm text-destructive">{submitError}</p>{/if}
-					<div class="flex flex-wrap gap-2">
-						<Button
-							type="submit"
-							class="min-h-11"
-							disabled={!selected.length || submitting !== null || expired}
-							>{submitting === 'allow' ? 'Authorizing…' : 'Authorize selected views'}</Button
-						>
-						<Button
-							variant="outline"
-							class="min-h-11"
-							disabled={submitting !== null || expired}
-							onclick={() => decide('deny')}
-							>{submitting === 'deny' ? 'Declining…' : 'Deny access'}</Button
-						>
-					</div>
-				</form>
-				<p class="text-xs text-muted-foreground">
-					You can revoke access in <a class="underline underline-offset-2" href="/settings/apps"
-						>Settings → Authorized apps</a
-					>.
-				</p>
-			</Card.Content>
-		</Card.Root>
-	{/if}
-</main>
+				<dt>Returns to</dt>
+				<dd>{client.redirectUri}</dd>
+				<dt>App ID</dt>
+				<dd>{client.id}</dd>
+				<dt>Access</dt>
+				<dd>{scope}</dd>
+			</dl>
+		</div>
+	</CenteredPage>
+{:else if problem}
+	<CenteredPage title="Hush cannot connect this app" text={problem}>
+		<Button variant="outline" class="mt-6" onclick={load}>Try again</Button>
+	</CenteredPage>
+{/if}

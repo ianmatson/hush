@@ -658,14 +658,14 @@ export class WorkspaceEngine {
 					this.deps.store.setDelivery(alertId, { status: 'skipped', reason });
 			});
 			if (plan.skip.length) this.deps.announceAlerts();
-			const [outgoing] = plan.send;
-			if (!outgoing || !run.sends.take(this.deps.sender.requestsPerMessage(channels))) {
-				this.sync = { ...this.sync, deliveryDue: outgoing ? now : plan.waitUntil };
+			const { next, waitUntil } = plan;
+			if (!next || !run.sends.take(this.deps.sender.requestsPerMessage(channels))) {
+				this.sync = { ...this.sync, deliveryDue: next ? now : waitUntil };
 				return;
 			}
-			const outcomes = await this.deps.sender.send(outgoing.message, channels);
+			const outcomes = await this.deps.sender.send(next.message, channels);
 			if (this.unusable) return;
-			this.delivered(outgoing, outcomes, run.clock());
+			this.delivered(next, outcomes, run.clock());
 			this.deps.announceAlerts();
 		}
 	}

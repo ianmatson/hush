@@ -1,9 +1,16 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
+import { attempt } from '$lib/attempt';
 import { cachedSettings, keys, queryClient, updateCachedSettings } from '$lib/queries';
+import { pick } from '$lib/shared/pick';
 import type { PushFact } from '$lib/shared/push-facts';
-import { validateSettings, type SettingsPatch } from '$lib/shared/settings-schema';
+import {
+	settingsOverrides,
+	validateSettings,
+	type SettingsPatch
+} from '$lib/shared/settings-schema';
 import type { Settings } from '$lib/shared/types';
+import { undoable } from '$lib/undo.svelte';
 import {
 	holdUntilAnswered,
 	settingsAfter,
@@ -56,17 +63,22 @@ export async function applySettings(patch: SettingsPatch, replace = false): Prom
 
 export async function saveSettings(
 	patch: SettingsPatch,
-	successToast?: string,
+	message?: string,
 	replace = false
 ): Promise<boolean> {
-	try {
-		await applySettings(patch, replace);
-		if (successToast) toast.success(successToast);
-		return true;
-	} catch (err) {
-		toast.error((err as Error).message);
-		return false;
-	}
+	const settings = cachedSettings();
+	if (!settings) return false;
+	const changed = Object.keys(patch) as (keyof Settings)[];
+	const before = replace ? settingsOverrides(settings) : pick(settings, changed);
+	const saving = applySettings(patch, replace);
+	const step = undoable(async () => {
+		if (!(await attempt(() => applySettings(before, replace)))) return;
+		const redo = () => saveSettings(patch, message, replace);
+		toast('Undone', { description: message, action: { label: 'Redo', onClick: redo } });
+	}, saving);
+	const saved = await attempt(() => saving);
+	if (saved && message) toast.success(message, step);
+	return saved;
 }
 
 export function togglePushFact(fact: PushFact, on: boolean, message?: string): Promise<boolean> {

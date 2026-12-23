@@ -1,3 +1,5 @@
+import { groupedBy } from './grouped-by';
+
 export const PULL_FILES_PER_PAGE = 100;
 export const PULL_FILES_MAX_PAGES = 30;
 const LARGE_FILE_CHANGES = 400;
@@ -171,8 +173,9 @@ export function isGeneratedFile(path: string): boolean {
 
 export type FoldReason = 'generated' | 'large' | 'deleted' | 'viewed' | null;
 
-export function foldedByDefault(file: PullFile): FoldReason {
+export function foldedByDefault(file: PullFile, isOnlyFile: boolean): FoldReason {
 	if (isGeneratedFile(file.filename)) return 'generated';
+	if (isOnlyFile) return null;
 	if (file.status === 'removed') return 'deleted';
 	if (file.changes > LARGE_FILE_CHANGES) return 'large';
 	return null;
@@ -435,15 +438,20 @@ export function hunkSides(hunk: HunkLines): HunkSides {
 	return { oldText: oldLines.join('\n'), newText: newLines.join('\n'), sideLine };
 }
 
-export interface SplitRow {
-	left: { line: DiffLine; at: number } | null;
-	right: { line: DiffLine; at: number } | null;
+export interface LineAt {
+	line: DiffLine;
+	at: number;
 }
 
-export function splitRows(hunk: DiffHunk): SplitRow[] {
+export interface SplitRow {
+	left: LineAt | null;
+	right: LineAt | null;
+}
+
+export function splitRows(hunk: HunkLines): SplitRow[] {
 	const rows: SplitRow[] = [];
-	let dels: { line: DiffLine; at: number }[] = [];
-	let adds: { line: DiffLine; at: number }[] = [];
+	let dels: LineAt[] = [];
+	let adds: LineAt[] = [];
 	const flush = () => {
 		for (let i = 0; i < Math.max(dels.length, adds.length); i++)
 			rows.push({ left: dels[i] ?? null, right: adds[i] ?? null });
@@ -480,6 +488,11 @@ export interface ThreadComment {
 export interface PendingReview {
 	id: string;
 	comments: number;
+}
+
+export interface ReviewThreads {
+	threads: ReviewThread[];
+	pendingReview: PendingReview | null;
 }
 
 export type ReviewEvent = 'COMMENT' | 'APPROVE' | 'REQUEST_CHANGES';
@@ -528,14 +541,6 @@ export function threadExcerpt(diffHunk: string, start: ExcerptStart | null): Dif
 	return shown.slice(-MAX_EXCERPT_LINES);
 }
 
-export function threadsByReview(threads: ReviewThread[]): Map<string, ReviewThread[]> {
-	const byReview = new Map<string, ReviewThread[]>();
-	for (const thread of threads)
-		if (thread.reviewId)
-			byReview.set(thread.reviewId, [...(byReview.get(thread.reviewId) ?? []), thread]);
-	return byReview;
-}
-
 export function lineAnchors(line: DiffLine): string[] {
 	const anchors: string[] = [];
 	if (line.newLine !== null) anchors.push(threadAnchor('RIGHT', line.newLine));
@@ -563,12 +568,7 @@ export function placeThreads(threads: ReviewThread[], hunks: DiffHunk[]): Placed
 	return { atLine, atTop };
 }
 
-export function threadsByPath(threads: ReviewThread[]): Map<string, ReviewThread[]> {
-	const byPath = new Map<string, ReviewThread[]>();
-	for (const thread of threads)
-		byPath.set(thread.path, [...(byPath.get(thread.path) ?? []), thread]);
-	return byPath;
-}
+export const threadsByPath = (threads: ReviewThread[]) => groupedBy(threads, (t) => t.path);
 
 export type DiffSide = 'LEFT' | 'RIGHT';
 
@@ -584,6 +584,19 @@ function lineSide(line: DiffLine): { side: DiffSide; line: number } | null {
 	if (line.kind === 'del' && line.oldLine !== null) return { side: 'LEFT', line: line.oldLine };
 	if (line.kind !== 'note' && line.newLine !== null) return { side: 'RIGHT', line: line.newLine };
 	return null;
+}
+
+export interface LineRange {
+	hunk: number;
+	from: number;
+	to: number;
+}
+
+export function sharesSideWithEnds(hunk: DiffHunk, { from, to }: LineRange, line: DiffLine) {
+	const side = lineSide(line)?.side;
+	return (
+		line.kind === 'context' || [from, to].some((end) => lineSide(hunk.lines[end])?.side === side)
+	);
 }
 
 export function commentTarget(
@@ -609,16 +622,37 @@ export function commentTarget(
 
 export function selectedNewText(hunk: DiffHunk, fromIndex: number, toIndex: number): string | null {
 	const lines = hunk.lines.slice(Math.min(fromIndex, toIndex), Math.max(fromIndex, toIndex) + 1);
-	if (lines.some((l) => l.kind === 'del' || l.kind === 'note')) return null;
-	return lines.map((l) => l.text).join('\n');
+	const newLines = lines.filter((line) => lineSide(line)?.side === 'RIGHT');
+	const endsOnNewLines = newLines.at(0) === lines.at(0) && newLines.at(-1) === lines.at(-1);
+	return endsOnNewLines ? newLines.map((line) => line.text).join('\n') : null;
 }
 
-const SUGGESTION_FENCE = '```suggestion';
-const SUGGESTION = /```suggestion\r?\n([\s\S]*?)\r?\n?```/;
+const SUGGESTION = /^```suggestion\r?\n([\s\S]*?)^```/m;
 
-export const suggestionBlock = (text: string) => `${SUGGESTION_FENCE}\n${text}\n\`\`\``;
+export const suggestionBlock = (text: string) => ['```suggestion', text, '```'].join('\n');
 
-export function suggestionIn(body: string): string | null {
-	const match = SUGGESTION.exec(body);
-	return match ? match[1] : null;
+export function suggestionIn(body: string): string[] | null {
+	const block = SUGGESTION.exec(body);
+	return block ? block[1].split(/\r?\n/).slice(0, -1) : null;
+}
+
+export function suggestedChange(
+	selectedText: string,
+	suggestion: string[],
+	firstLine: number
+): DiffLine[] {
+	return [
+		...selectedText.split('\n').map((text, i): DiffLine => ({
+			kind: 'del',
+			text,
+			oldLine: firstLine + i,
+			newLine: null
+		})),
+		...suggestion.map((text, i): DiffLine => ({
+			kind: 'add',
+			text,
+			oldLine: null,
+			newLine: firstLine + i
+		}))
+	];
 }

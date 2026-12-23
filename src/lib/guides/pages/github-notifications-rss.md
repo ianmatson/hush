@@ -34,13 +34,13 @@ Hush does not make a feed of raw notifications. It makes a private Atom feed of 
 Releases and CI runs are not pull requests or issues, so they are not in a Hush feed. Use GitHub's feeds for them.
 
 1. Sign in at [app.hush-gh.com](https://app.hush-gh.com).
-2. Go to **Settings → Views**.
-3. Choose the feed button (the RSS icon) next to a view. Hush makes the feed and copies its address.
+2. Go to **Settings → Views**, and open a view.
+3. Next to **Feed**, choose **Make a feed**, and copy the address.
 4. Paste the address in your feed reader, a Slack feed app, or a script.
 
 Hush shows the address **only once**: it keeps only a hash of it. If you lose it, make a new one.
 
-**Keep the address secret.** Anyone who has it can read the feed, with no sign-in. If it leaks, open the feed button's menu and choose **New feed URL** or **Turn off feed**. The old address stops working at once.
+**Keep the address secret.** Anyone who has it can read the feed, with no sign-in. If it leaks, choose **New address** or **Turn off**. The old address stops working at once.
 
 ### What each entry has
 

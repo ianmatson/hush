@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-	holdReason,
 	isWholeIn,
 	keptSends,
-	limitRoom,
 	mayBuzzAgain,
 	validateClearNotifications,
 	validateDigestMinutes,
@@ -14,8 +12,6 @@ import {
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 9, 7, 12, 0);
 const pushedEarlier = { pushedAt: NOW - 10 * MIN, reason: 'review_requested' };
-const noDelivery = { quietHours: null, pushDigestMinutes: null, pushLimit: null };
-const noState = { recentSends: [], lastDigestAt: 0 };
 
 describe('mayBuzzAgain', () => {
 	it('lets an item buzz the first time in every mode', () => {
@@ -32,40 +28,6 @@ describe('mayBuzzAgain', () => {
 	});
 	it('"every": always', () => {
 		expect(mayBuzzAgain('every', pushedEarlier, 'review_requested', 0)).toBe(true);
-	});
-});
-
-describe('holdReason', () => {
-	it('sends at once with no digest, limit, or quiet hours', () => {
-		expect(holdReason(noDelivery, NOW, noState)).toBeNull();
-	});
-	it('holds everything in digest mode, and releases it each interval', () => {
-		const digest = { ...noDelivery, pushDigestMinutes: 30 };
-		expect(holdReason(digest, NOW, noState)).toBe('digest');
-	});
-	it('holds after the limit, until the window has room again', () => {
-		const limited = { ...noDelivery, pushLimit: { count: 2, minutes: 30 } };
-		const twoRecent = { recentSends: [NOW - 5 * MIN, NOW - MIN], lastDigestAt: 0 };
-		const oneRecent = { recentSends: [NOW - 40 * MIN, NOW - MIN], lastDigestAt: 0 };
-		expect(holdReason(limited, NOW, twoRecent)).toBe('limit');
-		expect(holdReason(limited, NOW, oneRecent)).toBeNull();
-	});
-	it('holds in quiet hours before anything else', () => {
-		const quiet = {
-			...noDelivery,
-			quietHours: { from: 0, to: 1439, weekends: false, timeZone: 'UTC' }
-		};
-		expect(holdReason(quiet, NOW, noState)).toBe('quiet');
-	});
-});
-
-describe('limitRoom', () => {
-	it('counts each push in the window against the limit', () => {
-		const limited = { ...noDelivery, pushLimit: { count: 6, minutes: 30 } };
-		const fourRecent = { recentSends: Array(4).fill(NOW - MIN), lastDigestAt: 0 };
-		expect(limitRoom(limited, NOW, fourRecent)).toBe(2);
-		expect(limitRoom(limited, NOW, { ...fourRecent, recentSends: Array(9).fill(NOW) })).toBe(0);
-		expect(limitRoom(noDelivery, NOW, fourRecent)).toBe(Number.POSITIVE_INFINITY);
 	});
 });
 

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DashItem } from '$lib/shared/types';
+import type { CategoryGroup, DashItem } from '$lib/shared/types';
 import type { ItemsResponse } from '$lib/model/present';
 
 vi.mock('$app/environment', () => ({ browser: false }));
-vi.mock('svelte-sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock('svelte-sonner', () => ({
+	toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() })
+}));
 vi.mock('$lib/api', () => ({
 	ApiError: class extends Error {},
 	api: {
@@ -19,7 +21,9 @@ vi.mock('$lib/api', () => ({
 
 const { api } = await import('$lib/api');
 const { keys, queryClient } = await import('./queries');
-const { setItemsRead, snoozeItems, toggleMuteItems } = await import('./item-actions');
+const { pinItems, setItemsRead, snoozeItems, toggleMuteItems, unsnoozeItems } =
+	await import('./item-actions');
+const { undo } = await import('./undo.svelte');
 const { refreshItemDetails } = await import('./recheck');
 
 const failing = () => Promise.reject(new Error('GitHub is down'));
@@ -98,6 +102,120 @@ describe('optimistic item actions', () => {
 		vi.mocked(api.snoozeItems).mockResolvedValue(undefined as never);
 		await snoozeItems(['a'], {});
 		expect(cachedItem('a')).toMatchObject({ dismissed: true });
+	});
+});
+
+describe('undo', () => {
+	const accepted = () => Promise.resolve(undefined as never);
+	const show = (...rows: DashItem[]) =>
+		queryClient.setQueryData(keys.items, { rows } as unknown as ItemsResponse);
+
+	beforeEach(() => {
+		while (undo.last) undo.last();
+		queryClient.clear();
+		for (const call of Object.values(api)) vi.mocked(call).mockReset().mockImplementation(accepted);
+	});
+
+	it('takes back the last action, then the one before', async () => {
+		show(item('a'), item('b'));
+		await snoozeItems(['a'], {});
+		await toggleMuteItems(['b']);
+
+		undo.last?.();
+		await vi.waitFor(() => expect(cachedItem('b')).toEqual(item('b')));
+		expect(cachedItem('a')).toMatchObject({ dismissed: true });
+
+		undo.last?.();
+		await vi.waitFor(() => expect(cachedItem('a')).toEqual(item('a')));
+		expect(undo.last).toBeUndefined();
+	});
+
+	it('takes back a change that showed no toast', async () => {
+		show(item('a'));
+		await setItemsRead(['a'], true);
+		expect(cachedItem('a')).toMatchObject({ unread: false });
+		undo.last?.();
+		await vi.waitFor(() => expect(cachedItem('a')).toMatchObject({ unread: true }));
+	});
+
+	it('sends each item back to where it was', async () => {
+		const untilReview = { event: 'review' } as const;
+		show(
+			item('snoozed', { dismissed: true, snooze: untilReview }),
+			item('muted', { dismissed: true, muted: true })
+		);
+		await unsnoozeItems(['snoozed', 'muted']);
+		undo.last?.();
+		await vi.waitFor(() =>
+			expect(cachedItem('snoozed')).toMatchObject({ dismissed: true, snooze: untilReview })
+		);
+		expect(api.snoozeItems).toHaveBeenCalledWith(['node-snoozed'], untilReview);
+		expect(api.muteItems).toHaveBeenCalledWith(['node-muted']);
+	});
+
+	it('gives each item its earlier category', async () => {
+		const effort = {
+			id: 'effort',
+			name: 'Effort',
+			categories: [
+				{ id: 'low', name: 'Low' },
+				{ id: 'high', name: 'High' }
+			]
+		} as CategoryGroup;
+		show(
+			item('a', { categories: ['low'] }),
+			item('b', { categories: ['high'], pinnedCategories: ['high'] })
+		);
+		await pinItems(['a', 'b'], { group: 'effort', category: 'low' }, [effort]);
+		expect(cachedItem('b')).toMatchObject({ categories: ['low'], pinnedCategories: ['low'] });
+
+		undo.last?.();
+		await vi.waitFor(() => expect(cachedItem('b')).toMatchObject({ categories: ['high'] }));
+		expect(api.pinItems).toHaveBeenCalledWith(['node-a'], { group: 'effort', category: null });
+		expect(api.pinItems).toHaveBeenCalledWith(['node-b'], { group: 'effort', category: 'high' });
+	});
+
+	it('waits for the answer to an action before it takes it back', async () => {
+		show(item('a'));
+		let answer: () => void = () => {};
+		vi.mocked(api.snoozeItems).mockImplementation(
+			() => new Promise((resolve) => (answer = () => resolve(undefined as never)))
+		);
+		const snoozing = snoozeItems(['a'], {});
+		await vi.waitFor(() => expect(api.snoozeItems).toHaveBeenCalled());
+		undo.last?.();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(api.unsnoozeItems).not.toHaveBeenCalled();
+
+		answer();
+		await snoozing;
+		await vi.waitFor(() => expect(cachedItem('a')).toEqual(item('a')));
+		expect(api.unsnoozeItems).toHaveBeenCalledWith(['node-a']);
+	});
+
+	it('leaves the item as it is on the server when the undo is refused', async () => {
+		show(item('a'));
+		await snoozeItems(['a'], {});
+		vi.mocked(api.unsnoozeItems).mockImplementation(failing);
+		undo.last?.();
+		await vi.waitFor(() => expect(api.unsnoozeItems).toHaveBeenCalled());
+		await vi.waitFor(() => expect(cachedItem('a')).toMatchObject({ dismissed: true }));
+		expect(undo.last).toBeUndefined();
+	});
+
+	it('sends many items in parts that the server accepts', async () => {
+		const many = Array.from({ length: 120 }, (_, n) => item(`i${n}`));
+		show(...many);
+		await toggleMuteItems(many.map((i) => i.id));
+		const sizes = vi.mocked(api.muteItems).mock.calls.map(([ids]) => ids.length);
+		expect(sizes).toEqual([50, 50, 20]);
+	});
+
+	it('has nothing to take back when the server refused the action', async () => {
+		show(item('a'));
+		vi.mocked(api.snoozeItems).mockImplementation(failing);
+		await snoozeItems(['a'], {});
+		expect(undo.last).toBeUndefined();
 	});
 });
 

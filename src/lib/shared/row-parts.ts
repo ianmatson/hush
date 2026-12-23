@@ -8,22 +8,22 @@ export interface RowPart {
 export type RowSettings = Record<DashKind, string[]>;
 
 const ITEM_PARTS: RowPart[] = [
-	{ id: 'time', label: 'Updated or waiting time' },
+	{ id: 'time', label: 'Time' },
 	{ id: 'author', label: 'Author' },
-	{ id: 'external', label: 'External contributor' },
-	{ id: 'comments', label: 'Comment count' },
-	{ id: 'changes', label: 'Changes since you looked' },
+	{ id: 'external', label: 'External' },
+	{ id: 'comments', label: 'Comments' },
+	{ id: 'changes', label: 'New changes' },
 	{ id: 'categories', label: 'Categories' },
 	{ id: 'categoryNames', label: 'Category names' },
-	{ id: 'labels', label: 'GitHub labels' }
+	{ id: 'labels', label: 'Labels' }
 ];
 
 const PR_ONLY_PARTS: RowPart[] = [
-	{ id: 'size', label: 'Size (+/− lines)' },
-	{ id: 'stack', label: 'Stack position' },
-	{ id: 'ci', label: 'CI status' },
-	{ id: 'review', label: 'Review state' },
-	{ id: 'threads', label: 'Open review threads' },
+	{ id: 'size', label: 'Size' },
+	{ id: 'stack', label: 'Stack' },
+	{ id: 'ci', label: 'CI' },
+	{ id: 'review', label: 'Reviews' },
+	{ id: 'threads', label: 'Threads' },
 	{ id: 'conflicts', label: 'Conflicts' },
 	{ id: 'draft', label: 'Draft' }
 ];

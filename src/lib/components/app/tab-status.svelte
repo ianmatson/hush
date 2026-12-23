@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { createTabCounts } from '$lib/tab-counts.svelte';
-	import { faviconHref, loadPrefs, TAB_STATUS_KEY, tabStatusOf, withPrefix } from '$lib/tab-status';
+	import { tabPrefs } from '$lib/tab-prefs.svelte';
+	import { faviconHref, tabStatusOf, withPrefix } from '$lib/tab-status';
 
 	const tabCounts = createTabCounts();
 
-	let prefs = $state(loadPrefs());
-	const status = $derived(tabStatusOf(tabCounts.current, prefs));
+	const status = $derived(tabStatusOf(tabCounts.current, tabPrefs.current));
 	const prefix = $derived(status.titlePrefix);
 	const dot = $derived(status.dot);
 	const dotCount = $derived(status.dotCount);
@@ -40,6 +40,8 @@
 		(badge ? nav.setAppBadge(badge) : nav.clearAppBadge()).catch(() => {});
 	});
 
+	$effect(() => tabPrefs.followOtherTabs());
+
 	onMount(() => {
 		icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 		originalIcon = icon?.href ?? '';
@@ -48,16 +50,8 @@
 		const observer = new MutationObserver(applyTitle);
 		observer.observe(document.head, { subtree: true, childList: true, characterData: true });
 
-		// Settings changes, in this tab or another one.
-		const reload = () => (prefs = loadPrefs());
-		const onStorage = (e: StorageEvent) => e.key === TAB_STATUS_KEY && reload();
-		window.addEventListener(TAB_STATUS_KEY, reload);
-		window.addEventListener('storage', onStorage);
-
 		return () => {
 			observer.disconnect();
-			window.removeEventListener(TAB_STATUS_KEY, reload);
-			window.removeEventListener('storage', onStorage);
 			document.title = withPrefix(document.title, '');
 			if (icon) icon.href = originalIcon;
 			(navigator as Navigator & { clearAppBadge?: () => Promise<void> })

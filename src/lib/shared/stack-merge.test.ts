@@ -15,7 +15,7 @@ describe('merging a PR in a stack', () => {
 			2,
 			stack({
 				gitHubStacksEnabled: true,
-				numberOnGitHub: 9,
+				baseOnGitHub: 'main',
 				openPrsBelowOnGitHub: [1],
 				openPrsAboveNearestFirst: [3]
 			})
@@ -38,7 +38,7 @@ describe('merging a PR in a stack', () => {
 	it('names at most three PRs in a long stack', () => {
 		const plan = stackMergePlan(
 			1,
-			stack({ numberOnGitHub: 9, openPrsAboveNearestFirst: [2, 3, 4, 5, 6] })
+			stack({ baseOnGitHub: 'main', openPrsAboveNearestFirst: [2, 3, 4, 5, 6] })
 		);
 		expect(stackMergeNotice(plan)).toBe('GitHub rebases #2, #3, #4 and 2 more after the merge.');
 	});

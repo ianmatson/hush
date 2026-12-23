@@ -3,7 +3,7 @@ import { toast, type ExternalToast } from 'svelte-sonner';
 export interface ProgressToast {
 	success: (message: string, data?: ExternalToast) => void;
 	info: (message: string, data?: ExternalToast) => void;
-	error: (message: string, data?: ExternalToast) => void;
+	error: (message: string) => void;
 }
 
 export function progressToast(pending: string, data: ExternalToast = {}): ProgressToast {
@@ -11,6 +11,22 @@ export function progressToast(pending: string, data: ExternalToast = {}): Progre
 	return {
 		success: (message, more) => void toast.success(message, { ...data, ...more, id }),
 		info: (message, more) => void toast(message, { ...data, ...more, id }),
-		error: (message, more) => void toast.error(message, { ...data, ...more, id })
+		error: (message) => void toast.error(message, { ...data, id })
 	};
+}
+
+export async function withProgress(
+	pending: string,
+	done: string,
+	work: () => Promise<unknown>
+): Promise<boolean> {
+	const progress = progressToast(pending);
+	try {
+		await work();
+		progress.success(done);
+		return true;
+	} catch (err) {
+		progress.error((err as Error).message);
+		return false;
+	}
 }

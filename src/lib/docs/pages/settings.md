@@ -5,7 +5,7 @@ description: Every Hush setting in one JSON file, what each one controls, its ty
 
 All of your Hush settings are one JSON object. The settings pages edit parts of it; **settings.json** shows all of it, also the settings that no page shows. You can edit it by hand, export it to a file, import a file, or give it to an agent to write.
 
-Open it in **Settings → General → Edit settings.json** ([app.hush-gh.com/settings/json](https://app.hush-gh.com/settings/json)).
+Open it with **Edit** in **Settings → Account → Your data** ([app.hush-gh.com/settings/json](https://app.hush-gh.com/settings/json)).
 
 ## How it works
 
@@ -79,13 +79,13 @@ A complete example:
 
 These are not settings of your account, so they are not in the file:
 
-- **This browser only:** the mode and theme, the start page, the tab title and icon counts, the closed sections of your views, unsent comments, and notes that you chose “Don't show again” for.
+- **This browser only:** the mode and theme, the view that Hush starts with, the counts on the browser tab, the closed sections of your views, unsent comments, and notes that you chose “Don't show again” for.
 - **Your data:** push devices, feeds, and what you did to items (Snooze, Mute, read and unread, categories that you chose).
 - **Your GitHub access:** the custom token, if any.
 
 ## Settings file
 
-**Settings → General → Settings file** exports your settings to a file, and imports a file. Use it to keep a copy, to move to another account, or to share your categories.
+**Export** and **Import…**, in **Settings → Account → Your data**, save your settings to a file, and read a file. Use it to keep a copy, to move to another account, or to share your categories.
 
 The file is your settings.json in a small wrapper:
 
@@ -99,6 +99,6 @@ The file is your settings.json in a small wrapper:
 
 - `hush` is the file format version: `2`. Hush refuses a version `1` file (conditions as JSON objects): export it again.
 - `settings` has only the changes, the same as settings.json.
-- **Import replaces all your settings**, like Save in settings.json. Hush asks first, and says how many category groups and views the file has. Settings that Hush does not know are left out.
+- **Import replaces all your settings**, like Save in settings.json. **Undo** in the message brings your old settings back. Settings that Hush does not know are left out.
 
 {{ref:settings}}

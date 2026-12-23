@@ -30,6 +30,17 @@ describe('refetchUnlessLive', () => {
 	});
 });
 
+describe('keys', () => {
+	it('find an item under each spelling of its repository, as GitHub does', () => {
+		expect(keys.peek('posthog/posthog', 7)).toEqual(keys.peek('PostHog/posthog', 7));
+	});
+
+	it('find the files of a pull request at every commit', () => {
+		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'abc123'), []);
+		expect(queryClient.getQueriesData({ queryKey: keys.pullFiles('acme/web', 7) })).toHaveLength(1);
+	});
+});
+
 describe('suggestQuery', () => {
 	it('keeps answers for different source repos apart', () => {
 		const fromWeb = suggestQuery('acme/api', 'ref', '12', 'acme/web').queryKey;
@@ -83,5 +94,16 @@ describe('peekQuery', () => {
 		const merged = await refetch;
 		expect(merged.timeline.items.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd']);
 		expect(merged.timeline.before).toBeNull();
+	});
+
+	it('reads an open pull request again while GitHub computes if it can merge', () => {
+		const { refetchInterval } = peekQuery('acme/web', 1);
+		const nextRead = (state: string, mergeState: string, error: Error | null = null) =>
+			typeof refetchInterval === 'function' &&
+			refetchInterval({ state: { data: { state, can: { pr: { mergeState } } }, error } } as never);
+		expect(nextRead('open', 'UNKNOWN')).toBe(3000);
+		expect(nextRead('open', 'CLEAN')).toBe(false);
+		expect(nextRead('merged', 'UNKNOWN')).toBe(false);
+		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(false);
 	});
 });

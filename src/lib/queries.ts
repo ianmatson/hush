@@ -2,6 +2,7 @@ import {
 	QueryCache,
 	QueryClient,
 	infiniteQueryOptions,
+	partialMatchKey,
 	queryOptions,
 	type QueryKey
 } from '@tanstack/svelte-query';
@@ -9,10 +10,12 @@ import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persist
 import { browser } from '$app/environment';
 import { live } from '$lib/live-state.svelte';
 import { DRAFTS_KEY } from '$lib/drafts';
-import { MINUTE_MS } from '$lib/shared/durations';
+import { awaitsMergeState } from '$lib/shared/actions';
+import { MINUTE_MS, SECOND_MS } from '$lib/shared/durations';
 import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
+import { mcpApi } from '$lib/mcp-api';
 import { withUnsavedSettings } from '$lib/unsaved-settings';
 import type { DashKind, MeDTO, PeekDTO, Settings } from '$lib/shared/types';
 import type { FieldOption, ItemField } from '$lib/shared/item-fields';
@@ -40,6 +43,7 @@ export const queryClient = new QueryClient({
 const MEMORY_ONLY_KEYS = new Set([
 	'peek',
 	'slack-mentions',
+	'mcp-grants',
 	'pull-files',
 	'pull-compare',
 	'pull-viewed',
@@ -69,8 +73,11 @@ export const persistOptions = {
 			q.state.status === 'success' && !MEMORY_ONLY_KEYS.has(String(q.queryKey[0]))
 	},
 	// Change this when a cached shape changes, to drop old caches.
-	buster: 'v8'
+	buster: 'v10'
 };
+
+const inRepo = <Rest extends unknown[]>(kind: string, repo: string, ...rest: Rest) =>
+	[kind, repo.toLowerCase(), ...rest] as const;
 
 export const keys = {
 	me: ['me'] as const,
@@ -78,28 +85,30 @@ export const keys = {
 	feeds: ['feeds'] as const,
 	sessions: ['sessions'] as const,
 	webhooks: ['webhooks'] as const,
+	orgs: ['orgs'] as const,
+	mcpGrants: ['mcp-grants'] as const,
 	pushDevices: ['push-devices'] as const,
 	slack: ['slack'] as const,
 	slackMentions: (repo: string, number: number, kind: DashKind) =>
-		['slack-mentions', repo, number, kind] as const,
+		inRepo('slack-mentions', repo, number, kind),
 	teams: ['teams'] as const,
-	peek: (repo: string, number: number) => ['peek', repo, number] as const,
-	pullFiles: (repo: string, number: number, head: string) =>
-		['pull-files', repo, number, head] as const,
+	peek: (repo: string, number: number) => inRepo('peek', repo, number),
+	pullFiles: (repo: string, number: number, ...head: string[]) =>
+		inRepo('pull-files', repo, number, ...head),
 	pullCompare: (repo: string, number: number, base: string, head: string) =>
-		['pull-compare', repo, number, base, head] as const,
-	pullViewed: (repo: string, number: number) => ['pull-viewed', repo, number] as const,
+		inRepo('pull-compare', repo, number, base, head),
+	pullViewed: (repo: string, number: number) => inRepo('pull-viewed', repo, number),
 	pullCommits: (repo: string, number: number, head: string) =>
-		['pull-commits', repo, number, head] as const,
-	commitDiff: (repo: string, sha: string) => ['commit-diff', repo, sha] as const,
-	fileLines: (repo: string, blob: string) => ['file-lines', repo, blob] as const,
-	reviewThreads: (repo: string, number: number) => ['review-threads', repo, number] as const,
-	projects: (repo: string, number: number) => ['projects', repo, number] as const,
+		inRepo('pull-commits', repo, number, head),
+	commitDiff: (repo: string, sha: string) => inRepo('commit-diff', repo, sha),
+	fileLines: (repo: string, blob: string) => inRepo('file-lines', repo, blob),
+	reviewThreads: (repo: string, number: number) => inRepo('review-threads', repo, number),
+	projects: (repo: string, number: number) => inRepo('projects', repo, number),
 	fieldOptions: (field: ItemField, repo: string, q: string) =>
-		['field-options', field, repo, q] as const,
+		inRepo('field-options', repo, field, q),
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
-		['suggest', repo, kind, query, from] as const,
+		inRepo('suggest', repo, kind, query, from),
 	searchCount: (q: string) => ['search-count', q] as const
 };
 
@@ -150,6 +159,8 @@ export const itemsQuery = () =>
 		refetchInterval: afterNextPoll(5_000)
 	});
 
+export const knownItemsQuery = () => ({ ...itemsQuery(), enabled: false });
+
 export const rowsOfKind = (data: ItemsResponse | undefined, kind: DashKind) =>
 	(data?.rows ?? []).filter((row) => row.kind === kind);
 
@@ -158,6 +169,9 @@ export const feedsQuery = () =>
 export const sessionsQuery = () => queryOptions({ queryKey: keys.sessions, queryFn: api.sessions });
 export const webhooksQuery = () =>
 	queryOptions({ queryKey: keys.webhooks, queryFn: () => api.webhooks() });
+export const orgsQuery = () => queryOptions({ queryKey: keys.orgs, queryFn: api.orgs });
+export const mcpGrantsQuery = () =>
+	queryOptions({ queryKey: keys.mcpGrants, queryFn: mcpApi.grants });
 export const pushDevicesQuery = () =>
 	queryOptions({ queryKey: keys.pushDevices, queryFn: api.subscriptions });
 export const slackQuery = () => queryOptions({ queryKey: keys.slack, queryFn: api.slack });
@@ -228,7 +242,6 @@ export async function signOut() {
 	leaveTo('/login');
 }
 
-/** One PR or issue for the peek panel. Fetched when opened (about 1 GraphQL point), never polled. */
 export const projectsQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.projects(repo, number),
@@ -276,8 +289,10 @@ export const pullFilesQuery = (repo: string, number: number, head: string, chang
 			const results = await Promise.all(
 				pages.map((page) => api.pullFilesPage(repo, number, head, page))
 			);
-			return results.flat();
+			return { head, files: results.flat() };
 		},
+		placeholderData: (shown, query) =>
+			query && partialMatchKey(query.queryKey, keys.pullFiles(repo, number)) ? shown : undefined,
 		staleTime: Infinity,
 		gcTime: 10 * MINUTE_MS,
 		refetchOnWindowFocus: false
@@ -335,6 +350,8 @@ export const pullViewedQuery = (repo: string, number: number) =>
 		gcTime: 10 * MINUTE_MS
 	});
 
+const MERGE_STATE_READ_MS = 3 * SECOND_MS;
+
 export const peekQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.peek(repo, number),
@@ -344,5 +361,7 @@ export const peekQuery = (repo: string, number: number) =>
 		},
 		staleTime: 2 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
-		refetchOnWindowFocus: false
+		refetchOnWindowFocus: false,
+		refetchInterval: ({ state: { data, error } }) =>
+			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : false
 	});

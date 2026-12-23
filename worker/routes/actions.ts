@@ -27,6 +27,7 @@ import { writeBlockForEveryRepo, writeBlockForNode, writeBlockForRepo } from '..
 const METHODS = new Set<MergeMethod>(['MERGE', 'SQUASH', 'REBASE']);
 const FULL_MEDIA = 'application/vnd.github.full+json';
 const APPROVALS_AT_ONCE = 5;
+const BRANCH_MOVED = 'The branch has new commits. Look at them, then merge again.';
 
 type PullRequestNodeAction = Extract<
 	GhActionId,
@@ -88,7 +89,7 @@ type ActionBody = {
 	body?: string;
 	method?: MergeMethod;
 	deleteBranch?: boolean;
-	/** The head commit the peek showed: GitHub refuses the merge if the branch moved since. */
+	/** The head commit the peek showed: a review is of that commit, and only that commit merges. */
 	sha?: string;
 	/** Workflow runs to re-run (their failed jobs). */
 	runs?: number[];
@@ -143,6 +144,7 @@ const app = routes()
 					'POST',
 					{
 						event: action === 'approve' ? 'APPROVE' : 'REQUEST_CHANGES',
+						...(isCommitOid(b.sha) ? { commit_id: b.sha } : {}),
 						...(text ? { body: text } : {})
 					},
 					FULL_MEDIA
@@ -203,17 +205,18 @@ const app = routes()
 				if (read instanceof Error)
 					return c.json({ error: `Hush could not read the stack: ${read.message}` }, 502);
 				const { refs, plan } = read;
+				if (b.sha && b.sha !== refs.headOid) return c.json({ error: BRANCH_MOVED }, 409);
 				if (plan.kind === 'link') failure = await linkStack(token, repo, plan.chainBottomFirst);
 				if (failure) break;
 				if (plan.kind === 'link' || plan.kind === 'stack') {
-					const merge = await mergeStackThrough(token, repo, number, b.method);
+					const merge = await mergeStackThrough(token, repo, refs, b.method);
 					if ('error' in merge) failure = merge;
 					else stillMerging = merge.stillMerging;
 					break;
 				}
 				const res = await call(`/repos/${repo}/pulls/${number}/merge`, 'PUT', {
 					merge_method: b.method.toLowerCase(),
-					...(typeof b.sha === 'string' && /^[0-9a-f]{40}$/.test(b.sha) ? { sha: b.sha } : {})
+					sha: refs.headOid
 				});
 				if (!res?.ok) {
 					failure = await restWriteFailure(res);

@@ -9,11 +9,11 @@ vi.stubGlobal('localStorage', {
 	removeItem: (key: string) => void store.delete(key)
 });
 
-const { clearSentDraft, loadDraft, saveDraft } = await import('./drafts');
+const { clearSentDraft, loadDraft, moveDraft, saveDraft } = await import('./drafts');
+
+beforeEach(() => store.clear());
 
 describe('clearSentDraft', () => {
-	beforeEach(() => store.clear());
-
 	it('clears the stored draft when it is still the sent text', () => {
 		saveDraft('a', 'hello');
 		clearSentDraft('a', 'hello');
@@ -31,5 +31,32 @@ describe('clearSentDraft', () => {
 		saveDraft('b', 'other');
 		clearSentDraft('a', 'hello');
 		expect(loadDraft('b')).toBe('other');
+	});
+});
+
+describe('moveDraft', () => {
+	it('takes the text to the new line', () => {
+		saveDraft('line 5', 'hello');
+		moveDraft('line 5', 'line 8');
+		expect([loadDraft('line 5'), loadDraft('line 8')]).toEqual(['', 'hello']);
+	});
+
+	it('keeps the text when the line stays where it is', () => {
+		saveDraft('line 5', 'hello');
+		moveDraft('line 5', 'line 5');
+		expect(loadDraft('line 5')).toBe('hello');
+	});
+
+	it('loses no text when the new line has a draft', () => {
+		saveDraft('line 6', 'saved before');
+		saveDraft('line 5', 'being written');
+		moveDraft('line 5', 'line 6');
+		expect(loadDraft('line 6')).toBe('saved before\n\nbeing written');
+	});
+
+	it('leaves that draft alone when there is no text to move', () => {
+		saveDraft('line 6', 'saved before');
+		moveDraft('line 5', 'line 6');
+		expect(loadDraft('line 6')).toBe('saved before');
 	});
 });

@@ -2,6 +2,7 @@ import type { Attachment } from 'svelte/attachments';
 import { on } from 'svelte/events';
 import type { RowMark } from '$lib/marks';
 import { peek } from '$lib/peek.svelte';
+import { movedByHand } from '$lib/moved-by';
 import type { DashItem } from '$lib/shared/types';
 
 export const HOVER_OPEN_DELAY_MS = 500;
@@ -35,62 +36,33 @@ function anchorBelowPointer(zone: HTMLElement, pointerX: number): HoverAnchor {
 
 class ItemHover {
 	shown = $state.raw<Shown | null>(null);
-	#pending: { zone: HTMLElement; entry: HoveredItem; pointerX: number } | null = null;
-	#openTimer: ReturnType<typeof setTimeout> | undefined;
-	#closeTimer: ReturnType<typeof setTimeout> | undefined;
+	#zone: HTMLElement | null = null;
+	#timer: ReturnType<typeof setTimeout> | undefined;
 
-	intend(zone: HTMLElement, entry: HoveredItem, pointerX: number) {
-		clearTimeout(this.#closeTimer);
+	follow(zone: HTMLElement, entry: HoveredItem, pointerX: number) {
+		clearTimeout(this.#timer);
+		this.#zone = zone;
 		if (this.shown?.zone === zone) return;
-		if (this.shown) {
-			this.#show(zone, entry, pointerX);
-			return;
-		}
-		if (this.#pending?.zone === zone) return;
-		this.#pending = { zone, entry, pointerX };
-		this.#openAfterRest();
+		const show = () => {
+			this.shown = { zone, entry, anchor: anchorBelowPointer(zone, pointerX) };
+		};
+		if (this.shown) show();
+		else this.#timer = setTimeout(show, HOVER_OPEN_DELAY_MS);
 	}
 
-	follow(zone: HTMLElement, pointerX: number) {
-		if (this.#pending?.zone !== zone) return;
-		this.#pending.pointerX = pointerX;
-		this.#openAfterRest();
-	}
-
-	leave(zone: HTMLElement) {
-		if (this.#pending?.zone === zone) {
-			clearTimeout(this.#openTimer);
-			this.#pending = null;
-		}
-		if (this.shown?.zone === zone) {
-			clearTimeout(this.#closeTimer);
-			this.#closeTimer = setTimeout(() => this.close(), HOVER_CLOSE_DELAY_MS);
-		}
+	leave() {
+		clearTimeout(this.#timer);
+		this.#timer = setTimeout(() => this.close(), HOVER_CLOSE_DELAY_MS);
 	}
 
 	forget(zone: HTMLElement) {
-		if (this.shown?.zone === zone || this.#pending?.zone === zone) this.close();
+		if (this.#zone === zone) this.close();
 	}
 
 	close() {
-		clearTimeout(this.#openTimer);
-		clearTimeout(this.#closeTimer);
-		this.#pending = null;
+		clearTimeout(this.#timer);
+		this.#zone = null;
 		this.shown = null;
-	}
-
-	#openAfterRest() {
-		clearTimeout(this.#openTimer);
-		this.#openTimer = setTimeout(() => {
-			const pending = this.#pending;
-			if (pending) this.#show(pending.zone, pending.entry, pending.pointerX);
-		}, HOVER_OPEN_DELAY_MS);
-	}
-
-	#show(zone: HTMLElement, entry: HoveredItem, pointerX: number) {
-		clearTimeout(this.#openTimer);
-		this.#pending = null;
-		this.shown = { zone, entry, anchor: anchorBelowPointer(zone, pointerX) };
 	}
 }
 
@@ -105,19 +77,15 @@ const isInThePeek = (item: DashItem) => peek.target?.id === item.id;
 
 export function itemHoverZone(hovered: () => HoveredItem): Attachment<HTMLElement> {
 	return (zone) => {
-		const enter = (e: PointerEvent) => {
+		const follow = (e: PointerEvent) => {
+			if (e.pointerType !== 'mouse' || !movedByHand(e)) return;
 			const entry = hovered();
-			const showsCard =
-				e.pointerType === 'mouse' &&
-				!isInThePeek(entry.item) &&
-				!onPartWithItsOwnHover(zone, e.target);
-			if (showsCard) itemHover.intend(zone, entry, e.clientX);
-			else itemHover.leave(zone);
+			if (isInThePeek(entry.item) || onPartWithItsOwnHover(zone, e.target)) itemHover.leave();
+			else itemHover.follow(zone, entry, e.clientX);
 		};
 		const stopListening = [
-			on(zone, 'pointerover', enter),
-			on(zone, 'pointermove', (e) => itemHover.follow(zone, e.clientX)),
-			on(zone, 'pointerleave', () => itemHover.leave(zone))
+			on(zone, 'pointermove', follow),
+			on(zone, 'pointerleave', () => itemHover.leave())
 		];
 		return () => {
 			for (const stop of stopListening) stop();

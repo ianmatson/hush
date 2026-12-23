@@ -1,19 +1,33 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { pullFilesQuery } from '$lib/queries';
-	import { fileAnchor, splitPath } from '$lib/shared/diff';
+	import { fileAnchor } from '$lib/shared/diff';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
-	import { cn } from '$lib/utils';
+	import { counted } from '$lib/shared/text';
+	import { Button } from '$lib/components/ui/button';
 	import { Skeleton } from '$lib/components/ui/skeleton';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Tip from './tip.svelte';
+	import FileDiff from '@lucide/svelte/icons/file-diff';
+	import DiffStat from './diff-stat.svelte';
+	import FilePath from './file-path.svelte';
+	import StatusRow from './status-row.svelte';
 
 	let {
 		repo,
 		number,
 		head,
-		changedFiles
-	}: { repo: string; number: number; head: string; changedFiles: number } = $props();
+		changedFiles,
+		additions,
+		deletions,
+		linked
+	}: {
+		repo: string;
+		number: number;
+		head: string;
+		changedFiles: number;
+		additions: number;
+		deletions: number;
+		linked: boolean;
+	} = $props();
 
 	let open = $state(false);
 	const q = createQuery(() => ({
@@ -23,58 +37,38 @@
 	const filesPath = $derived(`${itemPagePath(repo, number, 'pr')}/${FILES_TAB}`);
 </script>
 
-<div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
-	<div class="flex items-center gap-1 text-xs">
-		<button
-			type="button"
-			class="flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground"
-			aria-expanded={open}
-			onclick={() => (open = !open)}
-		>
-			<ChevronRight class={cn('size-3.5 transition-transform', open && 'rotate-90')} />
-			Files
-			<span class="font-normal tabular-nums">{changedFiles}</span>
-		</button>
-		<a
-			href={filesPath}
-			class="ml-auto text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-			>See the changes</a
-		>
-	</div>
-	{#if open}
+<StatusRow
+	icon={FileDiff}
+	tone="muted"
+	title={counted(changedFiles, 'file')}
+	bind:open
+	controls={linked ? diffLink : undefined}
+>
+	{#snippet extra()}<DiffStat {additions} {deletions} class="text-xs" />{/snippet}
+	<div class="grid grid-cols-1 px-1.5 pb-1.5">
 		{#if q.isPending}
-			<Skeleton class="h-4 w-3/4" />
-			<Skeleton class="h-4 w-2/3" />
+			<div class="grid animate-late gap-2 px-1.5 py-1">
+				<Skeleton class="h-4 w-3/4" />
+				<Skeleton class="h-4 w-2/3" />
+			</div>
 		{:else if q.isError}
-			<p class="text-muted-foreground">Hush cannot list the files: {q.error.message}</p>
+			<p class="px-1.5 pb-1 text-muted-foreground">
+				Hush cannot list the files: {q.error.message}
+			</p>
 		{:else}
-			<ul class="grid grid-cols-[minmax(0,1fr)]">
-				{#each q.data ?? [] as file (file.filename)}
-					{@const path = splitPath(file.filename)}
-					<li>
-						<Tip onlyWhenTruncated text={file.filename}>
-							{#snippet children(props)}
-								<a
-									{...props}
-									href="{filesPath}#{fileAnchor(file.filename)}"
-									class="-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted"
-								>
-									<span class="flex min-w-0 flex-1 font-mono text-xs"
-										><span class="min-w-0 truncate text-muted-foreground">{path.directory}</span
-										><span class="max-w-full shrink-0 truncate">{path.name}</span></span
-									>
-									<span class="shrink-0 text-xs text-signal-merge tabular-nums"
-										>+{file.additions}</span
-									>
-									<span class="shrink-0 text-xs text-signal-fail tabular-nums"
-										>−{file.deletions}</span
-									>
-								</a>
-							{/snippet}
-						</Tip>
-					</li>
-				{/each}
-			</ul>
+			{#each q.data.files as file (file.filename)}
+				<a
+					href="{filesPath}#{fileAnchor(file.filename)}"
+					class="flex h-line items-center justify-between gap-3 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:bg-muted"
+				>
+					<FilePath path={file.filename} />
+					<DiffStat additions={file.additions} deletions={file.deletions} class="text-xs" />
+				</a>
+			{/each}
 		{/if}
-	{/if}
-</div>
+	</div>
+</StatusRow>
+
+{#snippet diffLink()}
+	<Button size="xs" variant="ghost" href={filesPath}>See the diff</Button>
+{/snippet}

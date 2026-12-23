@@ -96,7 +96,7 @@ describe('computeTurn: pull requests', () => {
 	it('my PR: CI failure first, then waiting for review', () => {
 		expect(turn({ author: 'ian', ci: 'FAILURE' })).toMatchObject({
 			turn: 'you',
-			actionLabel: 'Fix CI'
+			ask: 'fix_ci'
 		});
 		expect(turn({ author: 'ian' })).toMatchObject({
 			turn: 'them',

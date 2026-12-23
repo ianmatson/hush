@@ -18,13 +18,14 @@ import {
 	pullFilePageCount,
 	rangeSinceReview,
 	selectedNewText,
+	sharesSideWithEnds,
 	splitPath,
 	splitRows,
+	suggestedChange,
 	suggestionBlock,
 	suggestionIn,
 	threadExcerpt,
 	threadsByPath,
-	threadsByReview,
 	type FileTreeNode,
 	type PullCommit,
 	type PullFile,
@@ -126,10 +127,16 @@ describe('folding', () => {
 		expect(isGeneratedFile('pnpm-lock.yaml')).toBe(true);
 		expect(isGeneratedFile('web/dist/app.min.js')).toBe(true);
 		expect(isGeneratedFile('src/lock.ts')).toBe(false);
-		expect(foldedByDefault(file({ filename: 'a/package-lock.json' }))).toBe('generated');
-		expect(foldedByDefault(file({ status: 'removed' }))).toBe('deleted');
-		expect(foldedByDefault(file({ changes: 401 }))).toBe('large');
-		expect(foldedByDefault(file({ changes: 400 }))).toBe(null);
+		expect(foldedByDefault(file({ filename: 'a/package-lock.json' }), false)).toBe('generated');
+		expect(foldedByDefault(file({ status: 'removed' }), false)).toBe('deleted');
+		expect(foldedByDefault(file({ changes: 401 }), false)).toBe('large');
+		expect(foldedByDefault(file({ changes: 400 }), false)).toBe(null);
+	});
+
+	it('folds the only file of a pull request only when it is generated', () => {
+		expect(foldedByDefault(file({ status: 'removed' }), true)).toBe(null);
+		expect(foldedByDefault(file({ changes: 401 }), true)).toBe(null);
+		expect(foldedByDefault(file({ filename: 'pnpm-lock.yaml' }), true)).toBe('generated');
 	});
 });
 
@@ -300,19 +307,6 @@ describe('placeThreads', () => {
 		const byPath = threadsByPath([thread({ id: '1' }), thread({ id: '2', path: 'b.ts' })]);
 		expect([...byPath.keys()]).toEqual(['a.ts', 'b.ts']);
 	});
-
-	it('groups threads by the review that started them', () => {
-		const byReview = threadsByReview([
-			thread({ id: '1', reviewId: 'PRR_a' }),
-			thread({ id: '2', reviewId: 'PRR_b' }),
-			thread({ id: '3', reviewId: 'PRR_a' }),
-			thread({ id: '4', reviewId: null })
-		]);
-		expect([...byReview].map(([review, threads]) => [review, threads.map((t) => t.id)])).toEqual([
-			['PRR_a', ['1', '3']],
-			['PRR_b', ['2']]
-		]);
-	});
 });
 
 describe('threadExcerpt', () => {
@@ -392,16 +386,49 @@ describe('commentTarget', () => {
 describe('suggestions', () => {
 	const [hunk] = parsePatch(['@@ -1,3 +1,3 @@', ' a', '-b', '+B', ' c'].join('\n'));
 
-	it('takes the new text of a range without deleted lines', () => {
+	it('takes the new text of a range that starts and ends on new lines', () => {
 		expect(selectedNewText(hunk, 2, 3)).toBe('B\nc');
+		expect(selectedNewText(hunk, 3, 0)).toBe('a\nB\nc');
+		expect(selectedNewText(hunk, 1, 1)).toBe(null);
 		expect(selectedNewText(hunk, 1, 2)).toBe(null);
+		expect(selectedNewText(hunk, 0, 1)).toBe(null);
+	});
+
+	it('marks only the sides that a range starts or ends on in the split view', () => {
+		const marked = (from: number, to: number) =>
+			hunk.lines
+				.filter((line) => sharesSideWithEnds(hunk, { hunk: 0, from, to }, line))
+				.map((line) => line.text);
+		expect(marked(0, 2)).toEqual(['a', 'B', 'c']);
+		expect(marked(2, 0)).toEqual(['a', 'B', 'c']);
+		expect(marked(1, 1)).toEqual(['a', 'b', 'c']);
+		expect(marked(1, 2)).toEqual(['a', 'b', 'B', 'c']);
 	});
 
 	it('builds and reads a suggestion block', () => {
 		const body = `Try this:\n\n${suggestionBlock('B\nc')}\n`;
-		expect(suggestionIn(body)).toBe('B\nc');
+		expect(suggestionIn(body)).toEqual(['B', 'c']);
 		expect(suggestionIn('No block')).toBe(null);
-		expect(suggestionIn(suggestionBlock(''))).toBe('');
+	});
+
+	it('ends a suggestion only at a fence that starts a line', () => {
+		expect(suggestionIn(suggestionBlock("const fence = '```';\nnext"))).toEqual([
+			"const fence = '```';",
+			'next'
+		]);
+	});
+
+	it('tells an empty line from no lines, as GitHub does', () => {
+		expect(suggestionIn('```suggestion\n\n```')).toEqual(['']);
+		expect(suggestionIn('```suggestion\n```')).toEqual([]);
+	});
+
+	it('shows the change of a suggestion as deleted and added lines', () => {
+		expect(suggestedChange('a\nb', ['B'], 7)).toEqual([
+			{ kind: 'del', text: 'a', oldLine: 7, newLine: null },
+			{ kind: 'del', text: 'b', oldLine: 8, newLine: null },
+			{ kind: 'add', text: 'B', oldLine: null, newLine: 7 }
+		]);
 	});
 });
 

@@ -39,7 +39,7 @@ With the peek open on a wide screen, the list stays visible, and the peek follow
 
 {{ref:keys peek.approve peek.comment editor.send peek.rerun peek.merge}}
 
-**Approve** sends at once. **Merge** asks once more: press the key again to confirm.
+**Approve** sends at once. **Merge** opens a dialog with the merge method: press **Enter** to confirm.
 
 ### 3. Snooze, mute, or mark as read
 
@@ -55,19 +55,19 @@ Snooze, Mute, and Read then act on every selected item.
 
 ### 5. Find and jump
 
-{{ref:keys list.search palette dash.view.1 dash.view.2 dash.kind list.help}}
+{{ref:keys palette dash.view.1 dash.view.2 dash.kind undo help}}
 
 Search finds a pull request or issue by words from its title, its repository, or its number. The palette also has actions, settings, and **Mark all as read**.
 
 ### Change any key
 
-Every key can change, in **Settings → Keybinds** or in [settings.json](/docs/settings#keys). For example, `d` for Snooze and no key for Mute:
+Every key can change, in **Settings → Shortcuts → Keyboard** or in [settings.json](/docs/settings#keys). For example, `d` for Snooze and no key for Mute:
 
 ```json settings
 { "keys": { "dash.snooze": ["d"], "dash.mute": [] } }
 ```
 
-See [Keybinds](/docs/keybinds) for every shortcut.
+See [Keyboard shortcuts](/docs/keybinds) for every shortcut.
 
 ## Which one to use
 

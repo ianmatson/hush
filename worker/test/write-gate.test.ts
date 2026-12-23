@@ -44,8 +44,12 @@ function harness() {
 	return { post, recheck };
 }
 
+const HEAD_COMMIT = 'a'.repeat(40);
+
 const nodeIn = (repo: string) =>
-	Response.json({ data: { node: { number: 7, repository: { nameWithOwner: repo } } } });
+	Response.json({
+		data: { node: { number: 7, headRefOid: HEAD_COMMIT, repository: { nameWithOwner: repo } } }
+	});
 
 const requestsTo = (fetchMock: ReturnType<typeof vi.fn>) =>
 	fetchMock.mock.calls.map(([url, init]) => ({
@@ -57,7 +61,7 @@ const singleComment = (repo: string, number: number) => ({
 	repo,
 	number,
 	pullRequestId: 'PR_sandbox',
-	commitOid: 'a'.repeat(40),
+	commitOid: HEAD_COMMIT,
 	path: 'app.ts',
 	body: 'Looks good',
 	line: 1,
@@ -79,12 +83,15 @@ describe('single diff comments under the write gate', () => {
 	});
 
 	it('posts in an allowed repository and refreshes the pull request', async () => {
-		const fetchMock = vi.fn(async () => Response.json({ id: 1 }, { status: 201 }));
+		const fetchMock = vi.fn(async (url: string) =>
+			url.endsWith('/graphql') ? nodeIn('sandbox/web') : Response.json({ id: 1 }, { status: 201 })
+		);
 		vi.stubGlobal('fetch', fetchMock);
 		const { post, recheck } = harness();
 		const response = await post('/api/diff/comment', singleComment('sandbox/web', 7));
 		expect(response.status).toBe(200);
 		expect(requestsTo(fetchMock).map((r) => r.url)).toEqual([
+			'https://api.github.com/graphql',
 			'https://api.github.com/repos/sandbox/web/pulls/7/comments'
 		]);
 		expect(recheck).toHaveBeenCalledWith('sandbox/web', 7);

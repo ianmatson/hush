@@ -2,6 +2,7 @@
 	import { Popover as PopoverPrimitive } from 'bits-ui';
 	import { on } from 'svelte/events';
 	import { itemHover } from '$lib/item-hover.svelte';
+	import { MENU_SURFACE } from '$lib/components/ui/menu-styles';
 	import ItemCard from './item-card.svelte';
 
 	const CARD_GAP_PX = 4;
@@ -16,7 +17,7 @@
 	$effect(() => {
 		const close = () => itemHover.close();
 		const stopListening = [
-			on(window, 'keydown', close),
+			on(window, 'keydown', close, { capture: true }),
 			on(window, 'blur', close),
 			on(window, 'pointerdown', close, { capture: true }),
 			on(window, 'scroll', close, { capture: true, passive: true })
@@ -46,7 +47,7 @@
 			onCloseAutoFocus={(e) => e.preventDefault()}
 			aria-hidden="true"
 			data-slot="item-hover-card"
-			class="z-50 w-96 max-w-[calc(100vw-1rem)] origin-(--bits-popover-content-transform-origin) rounded-lg bg-popover p-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95"
+			class="{MENU_SURFACE} w-96 max-w-[calc(100vw-1rem)] origin-(--bits-popover-content-transform-origin) p-2.5"
 		>
 			{#snippet child({ props, wrapperProps })}
 				<div {...wrapperProps} style:pointer-events="none">

@@ -19,14 +19,14 @@ function fakeWindow() {
 const live = (win: ReturnType<typeof fakeWindow>) =>
 	[...win.listeners.values()].reduce((sum, set) => sum + set.size, 0);
 
-function press() {
+function press(heldStill: object | null = null) {
 	return {
 		pointerType: 'mouse',
 		button: 0,
 		clientX: 10,
 		clientY: 10,
 		pointerId: 1,
-		target: { closest: () => null }
+		target: { closest: (selector: string) => (selector === '[data-no-drag]' ? heldStill : null) }
 	} as unknown as PointerEvent;
 }
 
@@ -37,13 +37,7 @@ describe('ListDrag', () => {
 		const win = fakeWindow();
 		vi.stubGlobal('window', win);
 		vi.stubGlobal('cancelAnimationFrame', vi.fn());
-		const drag = new ListDrag({
-			enabled: () => true,
-			pick: (id) => [id],
-			isCollapsed: () => false,
-			drop: vi.fn()
-		});
-		return { win, drag };
+		return { win, drag: new ListDrag(vi.fn()) };
 	}
 
 	it('removes the listeners of a press when it is disposed', () => {
@@ -53,6 +47,16 @@ describe('ListDrag', () => {
 
 		drag.dispose();
 		expect(live(win)).toBe(0);
+	});
+
+	it('leaves a press on a still part of the row to that part', () => {
+		const { win, drag } = dragOf();
+		const part = {};
+		const rowWith = (holds: boolean) => ({ contains: () => holds }) as unknown as HTMLElement;
+		drag.pointerdown(press(part), 'a', rowWith(true));
+		expect(live(win)).toBe(0);
+		drag.pointerdown(press(part), 'a', rowWith(false));
+		expect(live(win)).toBe(3);
 	});
 
 	it('ignores presses after it is disposed', () => {

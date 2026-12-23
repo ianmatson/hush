@@ -47,7 +47,7 @@ Hush reads your notifications only to learn quickly that an item changed. It nev
 
 **Gitify** sends native desktop notifications with an optional sound, and can show the unread count in the tray. It can start when you log in on macOS and Windows. A global shortcut opens it.
 
-**Hush** pushes the [facts that you choose](/docs/notifications#what-gets-pushed), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop browsers, phones, and Slack, with [quiet hours, digests, and limits](/docs/notifications), and an alert history. Push on iPhone needs Hush on the Home Screen (iOS 16.4 or later).
+**Hush** pushes the [facts that you choose](/docs/notifications#what-alerts-you), such as a review request, a mention, or failed CI on your pull request. Each view can also push its new items. Pushes go to desktop browsers, phones, and Slack, with [quiet hours, digests, and limits](/docs/notifications), and an alert history. Push on iPhone needs Hush on the Home Screen (iOS 16.4 or later).
 
 ## Accounts, Enterprise, and privacy
 

@@ -1,5 +1,13 @@
-import { setTheme as mwSetTheme, theme as mwTheme } from 'mode-watcher';
+import { tick } from 'svelte';
+import {
+	setMode as saveMode,
+	setTheme as saveTheme,
+	theme as savedTheme,
+	userPrefersMode,
+	type UserPrefersMode
+} from 'mode-watcher';
 import { THEMES, type ThemeSwatch } from '$lib/themes/list';
+import { undoable } from '$lib/undo.svelte';
 
 /**
  * Color themes (shadcn themes from tweakcn, see scripts/build-themes.mjs). A theme is independent
@@ -32,12 +40,27 @@ export const ALL_THEMES = [DEFAULT, ...THEMES];
 /** The current theme id. mode-watcher stores it and sets `data-theme` on <html>. */
 export const theme = {
 	get current() {
-		return mwTheme.current || DEFAULT_THEME;
+		return savedTheme.current || DEFAULT_THEME;
 	}
 };
 
-export function setTheme(id: string) {
-	if (!ALL_THEMES.some((t) => t.id === id)) id = DEFAULT_THEME;
-	// An empty theme means the default colors (no data-theme match).
-	mwSetTheme(id === DEFAULT_THEME ? '' : id);
+export type Mode = UserPrefersMode['current'];
+
+function crossFade(change: () => void) {
+	if (!document.startViewTransition) return change();
+	document.startViewTransition(() => {
+		change();
+		return tick();
+	});
 }
+
+function restyle<Style>(save: (style: Style) => void, before: Style, next: Style) {
+	undoable(() => crossFade(() => save(before)));
+	crossFade(() => save(next));
+}
+
+export const setMode = (mode: Mode) => restyle(saveMode, userPrefersMode.current, mode);
+
+/** An empty theme means the default colors (no data-theme match). */
+export const setTheme = (id: string) =>
+	restyle(saveTheme, savedTheme.current ?? '', id === DEFAULT_THEME ? '' : id);

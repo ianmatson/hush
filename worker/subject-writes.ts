@@ -3,7 +3,7 @@ import { workspace } from './app';
 import { graphql, hasGraphqlErrorAt } from './github';
 
 const NODE_SUBJECT_QUERY = `query($id: ID!) { node(id: $id) {
-  ... on PullRequest { number repository { nameWithOwner } }
+  ... on PullRequest { number headRefOid repository { nameWithOwner } }
   ... on Issue { number repository { nameWithOwner } }
   ... on PullRequestReview { pullRequest { number repository { nameWithOwner } } }
   ... on PullRequestReviewThread { pullRequest { number repository { nameWithOwner } } }
@@ -14,9 +14,14 @@ const NODE_SUBJECT_QUERY = `query($id: ID!) { node(id: $id) {
 export interface WrittenSubject {
 	repo: string;
 	number: number;
+	headOid?: string;
 }
 
-type SubjectRef = { number?: number; repository?: { nameWithOwner?: string } };
+type SubjectRef = {
+	number?: number;
+	headRefOid?: string;
+	repository?: { nameWithOwner?: string };
+};
 type NodeSubjectData = {
 	node?: (SubjectRef & { pullRequest?: SubjectRef; issue?: SubjectRef }) | null;
 };
@@ -29,7 +34,11 @@ export async function nodeSubject(token: string, id: string): Promise<WrittenSub
 	const node = result.data?.node;
 	const subject = node?.pullRequest ?? node?.issue ?? node;
 	return subject?.number && subject.repository?.nameWithOwner
-		? { repo: subject.repository.nameWithOwner, number: subject.number }
+		? {
+				repo: subject.repository.nameWithOwner,
+				number: subject.number,
+				headOid: subject.headRefOid
+			}
 		: null;
 }
 

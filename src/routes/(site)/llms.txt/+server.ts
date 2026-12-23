@@ -1,5 +1,6 @@
 import { SITE_URL } from '$lib/site';
-import { SITE_PAGES, type SitePage } from '$lib/site-pages';
+import { groupedBy } from '$lib/shared/grouped-by';
+import { SITE_PAGES } from '$lib/site-pages';
 
 // The docs for agents, as https://llmstxt.org describes: what Hush is, then every page in
 // Markdown. /llms-full.txt has the pages themselves.
@@ -7,14 +8,8 @@ export const prerender = true;
 
 const TEXT_HEADERS = { 'Content-Type': 'text/plain; charset=utf-8' };
 
-function byGroup(pages: SitePage[]): Map<string, SitePage[]> {
-	const groups = new Map<string, SitePage[]>();
-	for (const page of pages) groups.set(page.group, [...(groups.get(page.group) ?? []), page]);
-	return groups;
-}
-
 export function GET() {
-	const groups = [...byGroup(SITE_PAGES)].map(([group, pages]) => {
+	const groups = [...groupedBy(SITE_PAGES, (p) => p.group)].map(([group, pages]) => {
 		const lines = pages.map(
 			(p) => `- [${p.navTitle}](${SITE_URL}${p.markdownPath}): ${p.description}`
 		);

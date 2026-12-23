@@ -1,80 +1,51 @@
 <script lang="ts">
+	import { rise } from '$lib/motion';
+	import { counted } from '$lib/shared/text';
 	import Moon from '@lucide/svelte/icons/moon';
 	import PushAlert from './push-alert.svelte';
+
+	let { waited }: { waited: string[] } = $props();
+
+	const MAX_LINES = 4;
 </script>
 
-<div class="phone" aria-hidden="true">
-	<div class="screen">
-		<p class="date">Monday 5 October</p>
-		<p class="time">7:00</p>
-		<p class="quiet"><Moon size={12} /> Quiet hours ended</p>
-		<div class="stack">
-			<PushAlert
-				title="4 alerts while quiet"
-				body="@joethreepwood requests your review, and 3 more"
-			/>
-			<span class="behind"></span>
+<div
+	class="phone w-72 rounded-[2.75rem] p-2.5"
+	role="group"
+	aria-label="A phone when quiet hours end"
+>
+	<div class="screen flex h-[31rem] flex-col items-center rounded-[2.125rem] px-3 pt-11 pb-2">
+		<p class="text-ui font-medium opacity-85">Monday 5 October</p>
+		<p class="text-7xl leading-none font-semibold tracking-tighter tabular-nums">7:00</p>
+		<p class="mt-2.5 flex items-center gap-1.5 text-2xs opacity-75">
+			<Moon class="size-3" />Quiet hours ended
+		</p>
+		<div class="mt-auto mb-9 w-full">
+			{#if waited.length}
+				<div transition:rise>
+					<PushAlert
+						title="{counted(waited.length, 'alert')} while quiet"
+						body={waited.slice(-MAX_LINES)}
+					/>
+				</div>
+			{/if}
 		</div>
+		<span class="h-1 w-24 rounded-full bg-current opacity-60"></span>
 	</div>
 </div>
 
 <style>
 	.phone {
-		width: 17rem;
-		padding: 0.6rem;
-		border-radius: 2.75rem;
 		background: oklch(0.12 0.01 265);
 		box-shadow:
 			inset 0 0 0 1px oklch(1 0 0 / 0.12),
 			0 40px 80px -30px rgb(0 0 0 / 0.7);
 	}
 	.screen {
-		display: grid;
-		justify-items: center;
-		align-content: start;
-		height: 30rem;
-		padding: 2.75rem 0.75rem 0;
-		border-radius: 2.2rem;
 		background:
 			radial-gradient(120% 70% at 20% 0%, oklch(0.42 0.09 265 / 0.85), transparent 60%),
 			radial-gradient(90% 60% at 100% 100%, oklch(0.38 0.1 150 / 0.6), transparent 60%),
 			oklch(0.2 0.03 265);
 		color: oklch(0.97 0 0);
-	}
-	.date {
-		font-size: 0.8125rem;
-		font-weight: 500;
-		opacity: 0.85;
-	}
-	.time {
-		font-size: 4.25rem;
-		font-weight: 600;
-		line-height: 1;
-		letter-spacing: -0.04em;
-		font-variant-numeric: tabular-nums;
-	}
-	.quiet {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		margin: 0.6rem 0 auto;
-		font-size: 0.6875rem;
-		opacity: 0.75;
-	}
-	.stack {
-		position: relative;
-		width: 100%;
-		margin-top: 7.5rem;
-	}
-	.stack :global(.alert) {
-		position: relative;
-		z-index: 1;
-	}
-	.behind {
-		position: absolute;
-		inset: auto 0.6rem -0.4rem;
-		height: 2rem;
-		border-radius: 1rem;
-		background: oklch(1 0 0 / 0.18);
 	}
 </style>

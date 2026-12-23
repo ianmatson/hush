@@ -1,8 +1,6 @@
 import { createContext, tick } from 'svelte';
-import { createQuery } from '@tanstack/svelte-query';
 import { onViewportChange, suggestMenuSpot, type MenuSpot } from '$lib/caret';
 import { commandFor } from '$lib/keys.svelte';
-import { meQuery, peekQuery, queryClient, suggestQuery } from '$lib/queries';
 import {
 	applyPick,
 	rankEmoji,
@@ -15,33 +13,20 @@ import {
 	type UserSuggestion
 } from '$lib/shared/suggest';
 import { expandClosedShortcode, loadEmojiList } from '$lib/emoji';
-import type { PeekDTO } from '$lib/shared/types';
 
 type EmojiTrigger = Extract<Trigger, { kind: 'emoji' }>;
-type RemoteTrigger = Exclude<Trigger, EmojiTrigger>;
+export type SourceTrigger = Exclude<Trigger, EmojiTrigger>;
 
-export type CommentSubject = { repo: string; number: number };
+export interface SuggestSource {
+	readonly me: string;
+	readonly participants: UserSuggestion[];
+	known(t: SourceTrigger): Suggestion[] | undefined;
+	find(t: SourceTrigger): Promise<Suggestion[]>;
+}
 
-export const [getCommentSubject, setCommentSubject] = createContext<() => CommentSubject>();
+export const [getSuggestSource, setSuggestSource] = createContext<SuggestSource>();
 
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
-
-function participantsOf(p: PeekDTO): UserSuggestion[] {
-	const u = (login: string, avatar: string | null = null): UserSuggestion => ({
-		kind: 'user',
-		login,
-		name: null,
-		avatar,
-		team: false
-	});
-	return [
-		u(p.author.login, p.author.avatar),
-		...[...p.timeline.items].reverse().map((e) => u(e.author.login, e.author.avatar)),
-		...(p.pr?.reviews ?? []).map((r) => u(r.who.login, r.who.avatar)),
-		...(p.pr?.requested ?? []).filter((r) => !r.team).map((r) => u(r.name)),
-		...p.assignees.map((a) => u(a.login, a.avatar))
-	].filter((x) => x.login !== 'ghost');
-}
 
 export class CommentSuggest {
 	trigger = $state<Trigger | null>(null);
@@ -54,13 +39,7 @@ export class CommentSuggest {
 	#closedAt = -1;
 	#asked = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
-	#me = createQuery(meQuery);
-	#subject = getCommentSubject();
-	#peek = createQuery(() => {
-		const { repo, number } = this.#subject();
-		return { ...peekQuery(repo, number), enabled: false };
-	});
-	#participants = $derived(this.#peek.data ? participantsOf(this.#peek.data) : []);
+	#source = getSuggestSource();
 	private text: { get: () => string; set: (next: string) => void };
 
 	constructor(text: { get: () => string; set: (next: string) => void }) {
@@ -146,11 +125,6 @@ export class CommentSuggest {
 		this.pos = suggestMenuSpot(el, t.start);
 	}
 
-	#suggestionsFor(t: RemoteTrigger) {
-		const { repo } = this.#subject();
-		return suggestQuery(t.kind === 'ref' && t.repo ? t.repo : repo, t.kind, t.query, repo);
-	}
-
 	#update() {
 		const el = this.#box;
 		if (!el || el.selectionStart !== el.selectionEnd) return this.close();
@@ -163,24 +137,24 @@ export class CommentSuggest {
 		this.trigger = t;
 		this.#place(el, t);
 		if (t.kind === 'emoji') return this.#suggestEmoji(t);
-		const mine = (u: Suggestion[]) =>
+		const { me, participants } = this.#source;
+		const ranked = (found: Suggestion[]) =>
 			t.kind === 'user'
-				? rankUsers(this.#participants, u as UserSuggestion[], t.query, this.#me.data?.login ?? '')
-				: rankRefs(u as RefSuggestion[], t.query);
-		const saved = queryClient.getQueryData(this.#suggestionsFor(t).queryKey);
-		if (saved) this.#show(mine(saved));
-		else if (t.kind === 'user') this.#show(mine(same ? this.items : []));
+				? rankUsers(participants, found as UserSuggestion[], t.query, me)
+				: rankRefs(found as RefSuggestion[], t.query);
+		const known = this.#source.known(t);
+		if (known) this.#show(ranked(known));
+		else if (t.kind === 'user') this.#show(ranked(same ? this.items : []));
 		else if (!same) this.#show([]);
 		const n = ++this.#asked;
 		this.loading = true;
 		clearTimeout(this.#timer);
 		this.#timer = setTimeout(
 			() =>
-				queryClient
-					.fetchQuery(this.#suggestionsFor(t))
+				this.#source
+					.find(t)
 					.then((found) => {
-						if (n !== this.#asked) return;
-						this.#show(mine(found as Suggestion[]));
+						if (n === this.#asked) this.#show(ranked(found));
 					})
 					.catch(() => {})
 					.finally(() => {

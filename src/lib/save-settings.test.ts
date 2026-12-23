@@ -6,9 +6,13 @@ import type { MeDTO, Settings } from './shared/types';
 vi.mock('$app/environment', () => ({ browser: false }));
 const api = vi.hoisted(() => ({ me: vi.fn(), saveSettings: vi.fn(), replaceSettings: vi.fn() }));
 vi.mock('$lib/api', () => ({ api, ApiError: class extends Error {} }));
-vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('svelte-sonner', () => ({
+	toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() })
+}));
 
-const { applySettings, togglePushFact } = await import('./save-settings');
+const { toast } = await import('svelte-sonner');
+const { applySettings, saveSettings, togglePushFact } = await import('./save-settings');
+const { undo } = await import('./undo.svelte');
 const { cachedSettings, keys, meQuery, queryClient } = await import('./queries');
 
 interface PendingAnswer {
@@ -103,5 +107,59 @@ describe('applySettings', () => {
 		await expect(applySettings({ pushDigestMinutes: 1 })).rejects.toThrow(/pushDigestMinutes/);
 		expect(api.saveSettings).not.toHaveBeenCalled();
 		expect(cachedSettings()?.pushDigestMinutes).toBe(DEFAULT_SETTINGS.pushDigestMinutes);
+	});
+});
+
+describe('undo of a saved setting', () => {
+	const answering = (save: (patch: SettingsPatch) => Settings) => async (patch: SettingsPatch) => {
+		server = save(patch);
+		return { settings: server };
+	};
+
+	beforeEach(() => {
+		api.saveSettings.mockImplementation(answering((patch) => mergeSettings(server, patch)));
+		api.replaceSettings.mockImplementation(
+			answering((patch) => mergeSettings(DEFAULT_SETTINGS, patch))
+		);
+	});
+
+	const takeBack = async (untilTrue: () => boolean) => {
+		undo.last?.();
+		await vi.waitFor(() => expect(untilTrue()).toBe(true));
+	};
+
+	it('puts back the last save, then the import before it', async () => {
+		await saveSettings({ pushWhileOpen: true });
+		await saveSettings({ openItems: 'page' }, 'Imported', true);
+		expect(server).toEqual({ ...DEFAULT_SETTINGS, openItems: 'page' });
+		await saveSettings({ pushRepeat: 'every' });
+
+		await takeBack(() => server.pushRepeat === DEFAULT_SETTINGS.pushRepeat);
+		expect(server.openItems).toBe('page');
+
+		await takeBack(() => server.openItems === DEFAULT_SETTINGS.openItems);
+		expect(server).toEqual({ ...DEFAULT_SETTINGS, pushWhileOpen: true });
+	});
+
+	it('offers to do it again', async () => {
+		await saveSettings({ pushWhileOpen: true }, 'Saved');
+		await takeBack(() => !server.pushWhileOpen);
+		await vi.waitFor(() => expect(toast).toHaveBeenCalled());
+		const [title, { action }] = vi.mocked(toast).mock.lastCall as [
+			string,
+			{ action: { label: string; onClick: () => void } }
+		];
+		expect([title, action.label]).toEqual(['Undone', 'Redo']);
+
+		action.onClick();
+		await vi.waitFor(() => expect(server.pushWhileOpen).toBe(true));
+	});
+
+	it('has nothing to take back when the server refused the save', async () => {
+		while (undo.last) undo.last();
+		await new Promise((resolve) => setTimeout(resolve));
+		api.saveSettings.mockRejectedValue(new Error('Nope'));
+		expect(await saveSettings({ pushWhileOpen: true })).toBe(false);
+		expect(undo.last).toBeUndefined();
 	});
 });

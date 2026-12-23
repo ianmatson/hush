@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { DashKind } from '$lib/shared/types';
-	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import CircleDot from '@lucide/svelte/icons/circle-dot';
 	import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
 	import Layers from '@lucide/svelte/icons/layers';
+	import ToolbarButton from './toolbar-button.svelte';
 
 	let {
 		kinds,
@@ -14,7 +14,7 @@
 	}: {
 		kinds: DashKind[];
 		shown: DashKind[];
-		count: (kind: DashKind) => number;
+		count?: (kind: DashKind) => number;
 		onchange: (shown: DashKind[]) => void;
 	} = $props();
 
@@ -24,7 +24,7 @@
 	};
 	const showsAll = $derived(shown.length === kinds.length);
 	const trigger = $derived(showsAll ? { label: 'All', icon: Layers } : CHOICES[shown[0]]);
-	const total = $derived(shown.reduce((n, k) => n + count(k), 0));
+	const total = $derived(count && shown.reduce((n, k) => n + count(k), 0));
 
 	function toggle(kind: DashKind) {
 		const on = shown.includes(kind);
@@ -37,14 +37,17 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="ghost" size="sm" aria-label="Show: {trigger.label}">
-					<trigger.icon /><span class="hidden sm:inline">{trigger.label}</span><span
-						class="tabular-nums opacity-60">{total}</span
-					>
-				</Button>
+				<ToolbarButton
+					{...props}
+					icon={trigger.icon}
+					label={trigger.label}
+					count={total}
+					active={!showsAll}
+					aria-label="Show: {trigger.label}{total === undefined ? '' : `, ${total}`}"
+				/>
 			{/snippet}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="start" class="w-48">
+		<DropdownMenu.Content align="end" class="w-48">
 			{#each kinds as kind (kind)}
 				{@const choice = CHOICES[kind]}
 				{@const on = shown.includes(kind)}
@@ -56,7 +59,7 @@
 				>
 					<choice.icon />
 					<span class="flex-1">{choice.label}</span>
-					<span class="text-xs text-muted-foreground tabular-nums">{count(kind)}</span>
+					<span class="text-xs text-muted-foreground tabular-nums">{count?.(kind)}</span>
 				</DropdownMenu.CheckboxItem>
 			{/each}
 		</DropdownMenu.Content>

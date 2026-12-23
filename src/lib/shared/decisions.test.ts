@@ -11,7 +11,6 @@ import {
 	smartConditions,
 	yesOrNo
 } from './decisions';
-import { holdReason } from './push-policy';
 import { parseQuery } from './query';
 import { DEFAULT_SETTINGS } from './settings';
 import { MAX_CATEGORIES } from './categories';
@@ -225,21 +224,5 @@ describe('urgency', () => {
 		});
 		const sorted = sortItems([item('old', false, T0), item('urgent', true, T2)]);
 		expect(sorted.map((i) => i.id)).toEqual(['urgent', 'old']);
-	});
-	it('lets an urgent push skip the digest and the limit, not quiet hours', () => {
-		const now = Date.UTC(2026, 9, 7, 12, 0);
-		const state = { recentSends: [now - 1000], lastDigestAt: now };
-		const digest = { quietHours: null, pushDigestMinutes: 30, pushLimit: null };
-		const limited = {
-			quietHours: null,
-			pushDigestMinutes: null,
-			pushLimit: { count: 1, minutes: 60 }
-		};
-		expect(holdReason(digest, now, state)).toBe('digest');
-		expect(holdReason(digest, now, state, true)).toBeNull();
-		expect(holdReason(limited, now, state)).toBe('limit');
-		expect(holdReason(limited, now, state, true)).toBeNull();
-		const allDay = { from: 0, to: 24 * 60 - 1, weekends: true, timeZone: 'UTC' };
-		expect(holdReason({ ...digest, quietHours: allDay }, now, state, true)).toBe('quiet');
 	});
 });

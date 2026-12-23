@@ -67,7 +67,7 @@ Hush treats bots differently, with no setting to change:
 
 - A pull request that a bot opens is not your turn, unless it asks for your review by name. Its row says “Bot PR”.
 - A comment by a bot is not a reply to you, and it never pushes.
-- In your [views](/docs/views), bot pull requests and issues are left out by default ([`dash.hideBots`](/docs/settings#dash-hidebots)), unless your review is requested or you are assigned. Turn off **Hide PRs and issues that bots opened** in **Settings → Views → Filters** to see them.
+- In your [views](/docs/views), bot pull requests and issues are left out by default ([`dash.hideBots`](/docs/settings#dash-hidebots)), unless your review is requested or you are assigned. Turn off **Hide what bots open** in **Settings → Views → All views** to see them.
 
 A bot is a login that ends in `[bot]`, or that starts with dependabot, renovate, github-actions, or codecov.
 

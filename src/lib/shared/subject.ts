@@ -11,6 +11,7 @@ import type {
 	LastComment,
 	LatestReview,
 	Mergeable,
+	ReviewDecision,
 	RuleFacts,
 	StackLink
 } from './types';
@@ -81,9 +82,10 @@ export interface TeamMention {
 /** "owner/repo#123": the store's key. */
 export const subjectKey = (repo: string, number: number) => `${repo}#${number}`;
 
-function reviewDecisionOf(
-	s: Pick<SubjectFacts, 'reviewDecision' | 'verdicts'>
-): Enrichment['reviewDecision'] {
+export function reviewDecisionOf(s: {
+	reviewDecision?: ReviewDecision | null;
+	verdicts: { state: string }[];
+}): ReviewDecision | null {
 	if (s.reviewDecision) return s.reviewDecision;
 	if (s.verdicts.some((v) => v.state === 'CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';
 	if (s.verdicts.some((v) => v.state === 'APPROVED')) return 'APPROVED';

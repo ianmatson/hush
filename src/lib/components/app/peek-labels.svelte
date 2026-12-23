@@ -2,25 +2,21 @@
 	import { tick } from 'svelte';
 	import { fitWithTrailingControl } from '$lib/fit';
 	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
-	import { labelUrl } from '$lib/shared/github-links';
 	import { cn } from '$lib/utils';
 	import type { PeekDTO } from '$lib/shared/types';
 	import * as Popover from '$lib/components/ui/popover';
-	import ItemFieldPicker from './item-field-picker.svelte';
 	import Tag from '@lucide/svelte/icons/tag';
 	import { EMPTY_FIELD_BADGE } from './field-badge';
+	import GhLabel from './gh-label.svelte';
+	import ItemFieldPicker from './item-field-picker.svelte';
 
 	let { p }: { p: PeekDTO } = $props();
 
 	const GAP = 4;
-	const CHIP =
-		'flex h-6 shrink-0 items-center rounded-full border px-2 text-xs whitespace-nowrap group-hover/labels:brightness-95 dark:group-hover/labels:brightness-125';
-	const LISTED_CHIP =
-		'max-w-full rounded-full border px-2 py-0.5 text-xs break-words hover:brightness-95 dark:hover:brightness-125';
 	const MORE =
-		'flex h-6 shrink-0 items-center rounded-full border px-2 text-xs font-medium text-foreground';
+		'flex h-6 shrink-0 items-center rounded-full px-1.5 text-xs text-muted-foreground tabular-nums group-hover/labels:text-foreground';
 	const GROUP =
-		'group/labels flex max-w-full min-w-0 items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none';
+		'group/labels flex max-w-full min-w-0 items-center gap-1 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
 	const editor = itemFieldEditor(() => p, 'labels');
 	const editable = $derived(canEditFields(p));
@@ -54,22 +50,16 @@
 	const summary = $derived(`Labels: ${labels.map((l) => l.name).join(', ')}`);
 </script>
 
-{#snippet listedChip(l: { name: string; color: string })}
-	<a
-		href={labelUrl(p.repo, l.name)}
-		target="_blank"
-		rel="noreferrer"
-		class={LISTED_CHIP}
-		style="border-color: #{l.color}80; background: #{l.color}1f">{l.name}</a
-	>
+{#snippet chips(shown: typeof labels)}
+	{#each shown as label (label.name)}
+		<span data-chip class="flex shrink-0"
+			><GhLabel {label} class="h-6 group-hover/labels:text-foreground" /></span
+		>
+	{/each}
 {/snippet}
 
 {#snippet shownChips()}
-	{#each labels.slice(0, shownCount) as l (l.name)}
-		<span data-chip class={CHIP} style="border-color: #{l.color}80; background: #{l.color}1f"
-			>{l.name}</span
-		>
-	{/each}
+	{@render chips(labels.slice(0, shownCount))}
 	{#if hidden}<span class={MORE}>+{hidden}</span>{/if}
 {/snippet}
 
@@ -81,9 +71,7 @@
 	>
 		<div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
 			<div bind:this={measure} class="invisible absolute top-0 left-0 flex w-max gap-1">
-				{#each labels as l (l.name)}
-					<span data-chip class={CHIP}>{l.name}</span>
-				{/each}
+				{@render chips(labels)}
 				<span data-more class={MORE}>+{labels.length}</span>
 			</div>
 		</div>
@@ -115,9 +103,7 @@
 						align="start"
 						class="flex max-h-[min(20rem,var(--bits-popover-content-available-height))] w-72 flex-wrap content-start gap-1 overflow-y-auto p-2"
 					>
-						{#each labels as l (l.name)}
-							{@render listedChip(l)}
-						{/each}
+						{#each labels as label (label.name)}<GhLabel {label} repo={p.repo} />{/each}
 					</Popover.Content>
 				</Popover.Root>
 			{/if}

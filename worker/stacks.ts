@@ -21,12 +21,13 @@ export interface PrRefs {
 }
 
 export interface MergeRefs extends PrRefs {
+	headOid: string;
 	headRepo: string | null;
 	repoDeletesHeadBranches: boolean;
 }
 
 type GitHubStack = {
-	number: number;
+	base: { ref: string };
 	pull_requests: { number: number; state: string; merged_at: string | null }[];
 };
 
@@ -45,13 +46,14 @@ export async function readPrRefs(token: string, repo: string, number: number): P
 			deleteBranchOnMerge: boolean;
 			pullRequest: {
 				headRefName: string;
+				headRefOid: string;
 				baseRefName: string;
 				headRepository: { nameWithOwner: string } | null;
 			} | null;
 		} | null;
 	}>(
 		token,
-		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName baseRefName headRepository { nameWithOwner } } } }',
+		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }',
 		{ o: owner, r: name, n: number }
 	);
 	const pr = data.repository?.pullRequest;
@@ -61,6 +63,7 @@ export async function readPrRefs(token: string, repo: string, number: number): P
 		head: pr.headRefName,
 		base: pr.baseRefName,
 		defaultBranch: data.repository?.defaultBranchRef?.name ?? '',
+		headOid: pr.headRefOid,
 		headRepo: pr.headRepository?.nameWithOwner ?? null,
 		repoDeletesHeadBranches: !!data.repository?.deleteBranchOnMerge
 	};
@@ -117,7 +120,7 @@ export async function readStack(token: string, repo: string, pr: PrRefs): Promis
 		.map((m) => m.number);
 	return {
 		gitHubStacksEnabled: onGitHub.enabled,
-		numberOnGitHub: onGitHub.stack?.number ?? null,
+		baseOnGitHub: onGitHub.stack?.base.ref ?? null,
 		openPrsBelowOnGitHub: members
 			.slice(0, Math.max(0, at))
 			.filter(isOpen)
@@ -148,12 +151,16 @@ export type StackMergeResult = WriteFailure | { stillMerging: boolean };
 export async function mergeStackThrough(
 	token: string,
 	repo: string,
-	number: number,
+	{ number, headOid }: Pick<MergeRefs, 'number' | 'headOid'>,
 	method: MergeMethod
 ): Promise<StackMergeResult> {
 	const res = await gh(token, `/repos/${repo}/pulls/${number}/merge-async`, {
 		method: 'PUT',
-		body: JSON.stringify({ merge_method: method.toLowerCase(), merge_action: 'default' })
+		body: JSON.stringify({
+			sha: headOid,
+			merge_method: method.toLowerCase(),
+			merge_action: 'default'
+		})
 	});
 	if (!res.ok) return restWriteFailure(res);
 	let result = (await res.json().catch(() => ({}))) as AsyncMergeResult;
@@ -165,5 +172,5 @@ export async function mergeStackThrough(
 	}
 	if (result.status === 'failed')
 		return refusedWrite(result.details?.message ?? 'GitHub could not merge it.');
-	return { stillMerging: result.status === 'pending' };
+	return { stillMerging: result.status !== 'merged' };
 }

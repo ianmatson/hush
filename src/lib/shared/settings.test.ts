@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, parseSettings } from './settings';
 import {
 	SETTINGS_DOCS,
-	SETTINGS_SECTIONS,
 	defaultOf,
 	mergeSettings,
-	settingsChanges,
 	settingsFile,
 	settingsFromFile,
+	settingsFromText,
 	settingsOverrides,
 	validateAboutConditions,
 	validateSettings
@@ -62,6 +61,20 @@ describe('settings file', () => {
 		expect(settingsFromFile('{"hush":1,"settings":{"pushWhileOpen":true}}')).toMatch(/older Hush/);
 		expect(settingsFromFile('{"hush":3,"settings":{"pushWhileOpen":true}}')).toMatch(/newer Hush/);
 		expect(settingsFile(DEFAULT_SETTINGS).hush).toBe(2);
+	});
+});
+
+describe('settings.json', () => {
+	it('is your changes as you typed them', () => {
+		expect(settingsFromText('{"pushWhileOpen":true}')).toEqual({ pushWhileOpen: true });
+		expect(settingsFromText('')).toEqual({});
+	});
+
+	it('says what is wrong with it', () => {
+		expect(settingsFromText('{')).toMatch(/JSON/);
+		expect(settingsFromText('[]')).toMatch(/must be an object/);
+		expect(settingsFromText('{"nope":1}')).toMatch(/Unknown setting "nope"/);
+		expect(settingsFromText('{"pushWhileOpen":"yes"}')).toMatch(/true or false/);
 	});
 });
 
@@ -144,30 +157,6 @@ describe('swipe settings', () => {
 	});
 });
 
-describe('settingsChanges', () => {
-	it('has only the settings that changed', () => {
-		const base = { pushWhileOpen: false, views: DEFAULT_SETTINGS.views };
-		expect(settingsChanges(base, { ...base, pushWhileOpen: true })).toEqual({
-			pushWhileOpen: true
-		});
-		expect(settingsChanges(base, base)).toEqual({});
-	});
-
-	it('has only the keys of a group that changed, so other changes to the group stay', () => {
-		const base = { dash: DEFAULT_SETTINGS.dash };
-		const next = { dash: { ...DEFAULT_SETTINGS.dash, excludedTeams: ['acme/everyone'] } };
-		const patch = settingsChanges(base, next);
-		expect(patch).toEqual({ dash: { excludedTeams: ['acme/everyone'] } });
-		const changedElsewhere = mergeSettings(DEFAULT_SETTINGS, {
-			dash: { hideBots: !DEFAULT_SETTINGS.dash.hideBots }
-		});
-		expect(mergeSettings(changedElsewhere, patch).dash).toEqual({
-			...changedElsewhere.dash,
-			excludedTeams: ['acme/everyone']
-		});
-	});
-});
-
 describe('about: conditions', () => {
 	const PER_GROUP = 15;
 	const topic = (i: number) => ({
@@ -201,11 +190,5 @@ describe('defaultOf', () => {
 	it('reads a setting and a key of a group', () => {
 		expect(defaultOf('pushRepeat')).toBe(DEFAULT_SETTINGS.pushRepeat);
 		expect(defaultOf('dash.hideBots')).toBe(DEFAULT_SETTINGS.dash.hideBots);
-	});
-});
-
-describe('settings sections', () => {
-	it('names the page of every documented setting', () => {
-		for (const d of SETTINGS_DOCS) if (d.page) expect(SETTINGS_SECTIONS[d.page].label).toBeTruthy();
 	});
 });

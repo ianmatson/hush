@@ -39,7 +39,8 @@ const STATE_COOKIE_PATH = '/api/slack';
 const MENTIONS_STATE_COOKIE = 'hush_slack_mentions_oauth';
 const MENTIONS_STATE_COOKIE_PATH = '/api/slack/mentions';
 const STATE_MAX_AGE_SECONDS = 600;
-const SETTINGS_PATH = '/settings/notifications';
+const ALERTS_PAGE = '/settings/notifications';
+const MENTIONS_PAGE = '/settings/account';
 const SLACK_CURSOR = /^[A-Za-z0-9+/=_-]{1,500}$/;
 
 function startOAuth(
@@ -67,8 +68,8 @@ const signedBySlack = (c: Context<AppEnv>, body: string) =>
 		body
 	});
 
-const settingsUrl = (c: Context<AppEnv>, params: Record<string, string>) =>
-	`${c.env.APP_URL}${SETTINGS_PATH}?${new URLSearchParams(params)}`;
+const backToSettings = (c: Context<AppEnv>, page: string, params: Record<string, string>) =>
+	c.redirect(`${c.env.APP_URL}${page}?${new URLSearchParams(params)}`);
 
 async function mentionsStatus(c: Context<AppEnv>): Promise<SlackStatusDTO['mentions']> {
 	const user = c.get('user');
@@ -109,7 +110,7 @@ const app = routes()
 		);
 	})
 	.get('/api/slack/callback', async (c) => {
-		const fail = (message: string) => c.redirect(settingsUrl(c, { slack_error: message }));
+		const fail = (message: string) => backToSettings(c, ALERTS_PAGE, { slack_error: message });
 		const state = getCookie(c, STATE_COOKIE);
 		deleteCookie(c, STATE_COOKIE, { path: STATE_COOKIE_PATH });
 		if (!slackIsConfigured(c.env)) return fail('Slack is not set up here.');
@@ -122,7 +123,7 @@ const app = routes()
 		if ('error' in install) return fail(install.error);
 		await saveSlackInstall(c.env, c.get('user').id, install);
 		await workspace(c.env, c.get('user').id).alertChannelsChanged();
-		return c.redirect(settingsUrl(c, { slack: 'connected' }));
+		return backToSettings(c, ALERTS_PAGE, { slack: 'connected' });
 	})
 	.delete('/api/slack', async (c) => {
 		await removeSlackConnection(c.env, c.get('user').id);
@@ -152,7 +153,7 @@ const app = routes()
 		);
 	})
 	.get('/api/slack/mentions/callback', async (c) => {
-		const fail = (message: string) => c.redirect(settingsUrl(c, { slack_error: message }));
+		const fail = (message: string) => backToSettings(c, MENTIONS_PAGE, { slack_error: message });
 		const state = getCookie(c, MENTIONS_STATE_COOKIE);
 		deleteCookie(c, MENTIONS_STATE_COOKIE, { path: MENTIONS_STATE_COOKIE_PATH });
 		const userId = c.get('user').id;
@@ -166,7 +167,7 @@ const app = routes()
 		const install = await exchangeMentionsCode(c.env, code);
 		if ('error' in install) return fail(install.error);
 		await saveSlackMentionsInstall(c.env, userId, install);
-		return c.redirect(settingsUrl(c, { slack: 'mentions-connected' }));
+		return backToSettings(c, MENTIONS_PAGE, { slack: 'mentions-connected' });
 	})
 	.delete('/api/slack/mentions', async (c) => {
 		await removeSlackMentions(c.env, c.get('user').id);

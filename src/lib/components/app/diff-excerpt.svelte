@@ -1,14 +1,21 @@
 <script lang="ts">
+	import { changedWordsIn } from '$lib/changed-words';
 	import { highlightHunks, type HighlightedToken } from '$lib/highlight';
-	import { DIFF_LINE_PREFIX, DIFF_NUMBER_TONE, DIFF_ROW_TONE } from '$lib/diff-tones';
+	import { DIFF_CELL, DIFF_LINE_LOOK } from '$lib/diff-styles';
 	import { languageForPath, type DiffLine } from '$lib/shared/diff';
 	import { cn } from '$lib/utils';
+	import CodeLine from './code-line.svelte';
 
-	let { lines, path }: { lines: DiffLine[]; path: string } = $props();
+	let {
+		lines,
+		path,
+		class: className
+	}: { lines: DiffLine[]; path?: string; class?: string } = $props();
 
-	const language = $derived(languageForPath(path));
+	const language = $derived(path ? languageForPath(path) : null);
 	let highlighted = $state.raw<{ lines: DiffLine[]; tokens: HighlightedToken[][] } | null>(null);
 	const tokens = $derived(highlighted?.lines === lines ? highlighted.tokens : null);
+	const changed = $derived(changedWordsIn({ lines }));
 
 	$effect(() => {
 		const forLines = lines;
@@ -26,25 +33,17 @@
 	});
 </script>
 
-<div class="overflow-hidden rounded-md border font-mono text-xs leading-5">
+<div class={cn('overflow-hidden font-mono text-xs leading-5', className)}>
 	<table class="w-full border-collapse">
 		<tbody>
 			{#each lines as line, l (l)}
-				{@const numberTone = cn(
-					'w-px px-2 text-right align-top text-muted-foreground tabular-nums select-none',
-					DIFF_NUMBER_TONE[line.kind]
-				)}
-				<tr class={DIFF_ROW_TONE[line.kind]}>
-					<td class={numberTone}>{line.oldLine ?? ''}</td>
-					<td class={numberTone}>{line.newLine ?? ''}</td>
-					<td class="w-4 text-center align-top text-muted-foreground select-none"
-						>{DIFF_LINE_PREFIX[line.kind]}</td
-					>
-					<td class="pr-3 align-top wrap-anywhere whitespace-pre-wrap"
-						>{#if tokens?.[l]?.length}{#each tokens[l] as token, k (k)}<span
-									style:color={token.color}
-									class={token.italic ? 'italic' : undefined}>{token.content}</span
-								>{/each}{:else}{line.text}{/if}</td
+				{@const look = DIFF_LINE_LOOK[line.kind]}
+				<tr>
+					<td class={cn(DIFF_CELL.number, look.number)}>{line.oldLine ?? ''}</td>
+					<td class={cn(DIFF_CELL.number, look.number)}>{line.newLine ?? ''}</td>
+					<td class={cn(DIFF_CELL.sign, look.code)}>{look.sign}</td>
+					<td class={cn(DIFF_CELL.code, look.code)}
+						><CodeLine {line} tokens={tokens?.[l]} changed={changed.get(l)} /></td
 					>
 				</tr>
 			{/each}

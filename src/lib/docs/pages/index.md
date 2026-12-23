@@ -20,7 +20,7 @@ Hush is a web app for your GitHub pull requests and issues. It is open source, a
 - **Views** are tabs of open pull requests and issues from your GitHub searches. Each view puts its items into sections, for example by your role, review status, or category. See [Views](/docs/views).
 - **Each item says whose turn it is.** Your review is requested, CI fails on your PR, someone replied to you: these are your turn, and they come first. See [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is).
 - **Hush follows up by itself.** When you approve, push a fix, or reply, the item stops being your turn. When it needs you again, it is your turn again.
-- **Push only for facts.** You choose the facts that push, such as a review request or failed CI on your PR. See [What gets pushed](/docs/notifications#what-gets-pushed).
+- **Push only for facts.** You choose the facts that push, such as a review request or failed CI on your PR. See [What alerts you](/docs/notifications#what-alerts-you).
 - **Snooze, mute, and unread stay in Hush.** They never change your notifications on GitHub. See [Snooze](/docs/pull-requests-and-issues#snooze).
 - **Categories sort your work.** [Category groups](/docs/categories) mark each PR and issue, such as its effort, by your rules or with Jev.
 - **Everything is a setting.** Views, categories, menus, and keys are in one [settings.json](/docs/settings) that you can edit, export, and share.
@@ -31,7 +31,7 @@ Hush is a web app for your GitHub pull requests and issues. It is open source, a
 - An org's repositories are missing: [GitHub access](/docs/github-access).
 - Too many pushes, or not enough: [Notifications](/docs/notifications).
 - An item is missing, or in the wrong section: [Troubleshooting](/docs/troubleshooting).
-- You like the keyboard: [Keybinds](/docs/keybinds).
+- You like the keyboard: [Keyboard shortcuts](/docs/keybinds).
 - You want every option: [settings.json](/docs/settings).
 
 ## For agents

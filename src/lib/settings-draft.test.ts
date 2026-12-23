@@ -143,7 +143,7 @@ describe('SettingsDraft', () => {
 				'confirm',
 				vi.fn(() => false)
 			);
-			const link = nav('link', '/settings/general');
+			const link = nav('link', '/settings/account');
 			dirtyDraft().guardLeaving(link as never);
 			expect(link.cancel).toHaveBeenCalled();
 		});
@@ -154,7 +154,7 @@ describe('SettingsDraft', () => {
 			const samePage = nav('link', '/settings/views?new=1');
 			dirtyDraft().guardLeaving(samePage as never);
 			const { draft: clean } = draftOf({ current: { name: 'Mine', hideBots: false } });
-			const otherPage = nav('link', '/settings/general');
+			const otherPage = nav('link', '/settings/account');
 			clean.guardLeaving(otherPage as never);
 			expect(confirm).not.toHaveBeenCalled();
 			expect(samePage.cancel).not.toHaveBeenCalled();

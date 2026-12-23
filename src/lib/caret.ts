@@ -65,7 +65,7 @@ export interface ScreenArea {
 	fixedOrigin: { x: number; y: number };
 }
 
-const SUGGEST_MENU = { width: 288, height: 340 };
+const SUGGEST_MENU = { width: 288, height: 360 };
 const EDGE_MARGIN_PX = 8;
 const CARET_GAP_PX = 4;
 
