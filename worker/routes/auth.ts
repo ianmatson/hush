@@ -296,11 +296,15 @@ const app = routes()
 	})
 	.delete('/api/account', async (c) => {
 		const u = c.get('user');
-		await authorization(c.env)?.revokeAll(u.id);
-		await workspace(c.env, u.id).stop();
 		const token = await appToken(c.env, u);
-		if (token) await revokeGrant(c.env, token);
+		if (token && !(await revokeGrant(c.env, token)))
+			return c.json(
+				{ error: 'GitHub did not answer, so Hush deleted nothing. Try again in a moment.' },
+				502
+			);
+		await authorization(c.env)?.revokeAll(u.id);
 		await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id).run();
+		await workspace(c.env, u.id).stop();
 		deleteCookie(c, SESSION_COOKIE, { path: '/' });
 		return c.json({ ok: true });
 	})

@@ -1,7 +1,8 @@
 import { readdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DAY_MS } from '../../src/lib/shared/durations';
+import { DAY_MS, MINUTE_MS } from '../../src/lib/shared/durations';
+import { SESSION_IDLE_MS } from '../../src/lib/shared/session';
 import { decryptSecret, encryptSecret, sha256 } from '../crypto';
 import { sqliteD1 } from './d1-fixture';
 
@@ -26,8 +27,10 @@ function signedIn() {
 	const workspace = {
 		start: vi.fn(async () => undefined),
 		stop: vi.fn(async () => undefined),
-		sessionsEnded: vi.fn(async (_: string[]) => undefined)
+		sessionsEnded: vi.fn(async (_: string[]) => undefined),
+		fetch: vi.fn(async (_: Request) => new Response(null))
 	};
+	const github = { revokeStatus: 204 };
 	const env = {
 		DB: d1,
 		APP_URL,
@@ -42,7 +45,7 @@ function signedIn() {
 		if (url.endsWith('/login/oauth/access_token')) return Response.json({ access_token: 'app' });
 		if (url.endsWith('/applications/client/grant')) {
 			revoked.push(JSON.parse(String(init.body)).access_token);
-			return new Response(null, { status: 204 });
+			return new Response(null, { status: github.revokeStatus });
 		}
 		const token = new Headers(init.headers).get('Authorization')!.replace('Bearer ', '');
 		const { status, scopes = '' } = tokens[token];
@@ -60,12 +63,13 @@ function signedIn() {
        VALUES (1, 'alex', ?, ?, '', ?, ?, ?, 0, 0)`
 		).run(own.ct, own.iv, source, signIn.ct, signIn.iv);
 	};
-	const addSession = async (sid: string) => {
+	const addSession = async (sid: string, { lifetime = DAY_MS, lastSeenAt = Date.now() } = {}) => {
 		const now = Date.now();
 		db.prepare(
 			'INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?, 1, ?, ?, ?)'
-		).run(await sha256(sid), now, now + DAY_MS, now);
+		).run(await sha256(sid), now, now + lifetime, lastSeenAt);
 	};
+	const users = () => db.prepare('SELECT id FROM users').all();
 	const storedToken = () => {
 		const row = db.prepare('SELECT token_ct, token_iv, token_source FROM users').get() as {
 			token_ct: string;
@@ -77,16 +81,28 @@ function signedIn() {
 			source: row.token_source
 		}));
 	};
-	const request = (path: string, method = 'GET', cookie = '') =>
+	const request = (path: string, method = 'GET', cookie = '', headers = {}) =>
 		app.request(
 			`${APP_URL}${path}`,
-			{ method, headers: { Cookie: cookie, Origin: APP_URL } },
+			{ method, headers: { Cookie: cookie, Origin: APP_URL, ...headers } },
 			env,
 			{ waitUntil: () => {}, passThroughOnException: () => {}, props: {} }
 		);
 	const callback = () =>
 		request('/api/auth/callback?state=s&code=c', 'GET', 'hush_oauth=s.verifier.');
-	return { db, workspace, tokens, revoked, addUser, addSession, storedToken, request, callback };
+	return {
+		db,
+		workspace,
+		github,
+		tokens,
+		revoked,
+		addUser,
+		addSession,
+		users,
+		storedToken,
+		request,
+		callback
+	};
 }
 
 describe('sign in with your own token in use', () => {
@@ -130,13 +146,48 @@ describe('ending sessions', () => {
 		expect(h.db.prepare('SELECT id_hash FROM sessions').all()).toEqual([]);
 	});
 
-	it('gives back the GitHub access when you delete the account', async () => {
+	it('lets a socket live exactly as long as the stored session', async () => {
 		const h = signedIn();
+		await h.addUser('app', 'app');
+		const lastSeenAt = Date.now() - 55 * MINUTE_MS;
+		await h.addSession('desk', { lifetime: 30 * DAY_MS, lastSeenAt });
+		await h.request('/api/live', 'GET', 'hush_sid=desk', { Upgrade: 'websocket' });
+		const { searchParams } = new URL(h.workspace.fetch.mock.calls[0][0].url);
+		expect(Number(searchParams.get('endsAt'))).toBe(lastSeenAt + SESSION_IDLE_MS);
+	});
+});
+
+describe('deleting the account', () => {
+	let h: ReturnType<typeof signedIn>;
+	beforeEach(async () => {
+		h = signedIn();
 		await h.addUser('own', 'mine');
 		await h.addSession('desk');
-		expect((await h.request('/api/account', 'DELETE', 'hush_sid=desk')).status).toBe(200);
-		expect(h.workspace.stop).toHaveBeenCalled();
+	});
+	const deleteAccount = () => h.request('/api/account', 'DELETE', 'hush_sid=desk');
+
+	it('gives back the GitHub access, and signs you out before the workspace ends', async () => {
+		h.workspace.stop.mockImplementation(async () => {
+			expect(h.users()).toEqual([]);
+			expect((await h.request('/api/me', 'GET', 'hush_sid=desk')).status).toBe(401);
+			return undefined;
+		});
+		expect((await deleteAccount()).status).toBe(200);
+		expect(h.workspace.stop).toHaveBeenCalledOnce();
 		expect(h.revoked).toEqual(['app']);
-		expect(h.db.prepare('SELECT id FROM users').all()).toEqual([]);
+		expect(h.users()).toEqual([]);
+	});
+
+	it('deletes nothing while GitHub does not answer', async () => {
+		h.github.revokeStatus = 502;
+		expect((await deleteAccount()).status).toBe(502);
+		expect(h.workspace.stop).not.toHaveBeenCalled();
+		expect(h.users()).toEqual([{ id: 1 }]);
+	});
+
+	it('goes on when you removed Hush on GitHub already', async () => {
+		h.github.revokeStatus = 404;
+		expect((await deleteAccount()).status).toBe(200);
+		expect(h.users()).toEqual([]);
 	});
 });

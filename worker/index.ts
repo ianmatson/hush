@@ -85,15 +85,17 @@ app.use('/api/*', async (c, next) => {
 	if (!row) return notSignedIn();
 	if (await overLimit(c.env.API_LIMIT, `user:${row.id}`)) return tooMany(c);
 	// The last use, at most once an hour: enough for the 7-day limit, and few writes.
-	if (now - row.session_seen_at > SESSION_TOUCH_MS)
+	const writesUse = now - row.session_seen_at > SESSION_TOUCH_MS;
+	if (writesUse)
 		c.executionCtx.waitUntil(
 			c.env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?')
 				.bind(now, hash)
 				.run()
 		);
-	const { session_seen_at: _, session_expires_at, ...user } = row;
+	const { session_seen_at, session_expires_at, ...user } = row;
+	const idleEnd = (writesUse ? now : session_seen_at) + SESSION_IDLE_MS;
 	c.set('user', user);
-	c.set('session', { id: hash, endsAt: Math.min(session_expires_at, now + SESSION_IDLE_MS) });
+	c.set('session', { id: hash, endsAt: Math.min(session_expires_at, idleEnd) });
 	await next();
 });
 

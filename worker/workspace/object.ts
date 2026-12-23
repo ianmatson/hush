@@ -35,7 +35,7 @@ import {
 	type SnapshotPrincipal
 } from '../assistant/snapshot';
 import type { ItemId, Snooze } from '../../src/lib/model/types';
-import { getUser, scopesOf, userToken, type Env } from '../db';
+import { getUser, isSignedIn, scopesOf, userToken, type Env } from '../db';
 import { dailyTokenBudget } from '../decide';
 import { sendSlackAlerts } from '../slack-alerts';
 import { slackConnection } from '../slack-store';
@@ -100,6 +100,8 @@ interface Account {
 	userId: number;
 }
 
+class NoSuchUser extends Error {}
+
 interface SocketState extends PresenceLease {
 	endsAt: number;
 }
@@ -141,7 +143,7 @@ export class Workspace extends DurableObject<Env> {
 	private async credential(): Promise<Credential> {
 		const account = this.account();
 		const user = account ? await getUser(this.env, account.userId) : null;
-		if (!user) throw new Error('Not signed in.');
+		if (!user) throw new NoSuchUser('Not signed in.');
 		return { token: await userToken(this.env, user), me: user.login };
 	}
 
@@ -345,7 +347,8 @@ export class Workspace extends DurableObject<Env> {
 				await (await this.active()).run(Date.now);
 			} catch (error) {
 				console.error('workspace run failed', (error as Error).message);
-				if (this.account()) this.wantedAlarm ??= Date.now() + FAILED_RUN_RETRY_MS;
+				if (error instanceof NoSuchUser) await this.stop();
+				else if (this.account()) this.wantedAlarm ??= Date.now() + FAILED_RUN_RETRY_MS;
 			} finally {
 				this.running = null;
 				this.broadcast({ type: 'syncing', on: false });
@@ -385,13 +388,14 @@ export class Workspace extends DurableObject<Env> {
 		const userId = this.account()?.userId ?? Number(this.ctx.id.name);
 		this.engine?.close();
 		this.engine = null;
-		this.ctx.getWebSockets().forEach(endSocket);
 		await this.routeTable()
 			?.clear()
 			.catch((error: Error) => console.error('route delete failed', error.message));
 		await this.ctx.storage.deleteAlarm();
 		await this.ctx.storage.deleteAll();
 		if (Number.isInteger(userId)) await this.legacy(userId).forget();
+		this.wantedAlarm = undefined;
+		this.ctx.getWebSockets().forEach(endSocket);
 	}
 
 	async invalidate(routes: string[]): Promise<void> {
@@ -749,6 +753,7 @@ export class Workspace extends DurableObject<Env> {
 			endsAt: session.endsAt,
 			...NOT_PRESENT
 		} satisfies SocketState);
+		if (!(await isSignedIn(this.env, session.id))) endSocket(server);
 		return new Response(null, { status: 101, webSocket: client });
 	}
 

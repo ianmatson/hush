@@ -263,7 +263,7 @@ export async function getViewer(token: string): Promise<{ user: GhUser; scopes: 
 export async function revokeGrant(
 	app: { GITHUB_CLIENT_ID: string; GITHUB_CLIENT_SECRET: string },
 	token: string
-): Promise<void> {
+): Promise<boolean> {
 	const { GITHUB_CLIENT_ID: id, GITHUB_CLIENT_SECRET: secret } = app;
 	const res = await fetch(`${API}/applications/${id}/grant`, {
 		method: 'DELETE',
@@ -276,6 +276,7 @@ export async function revokeGrant(
 		body: JSON.stringify({ access_token: token })
 	}).catch(() => null);
 	if (!res?.ok) console.error('grant revoke failed', res?.status ?? 'no answer');
+	return !!res && res.status < 500;
 }
 
 export function rateLimitRetryAt(headers: Headers, now = Date.now()): number | undefined {

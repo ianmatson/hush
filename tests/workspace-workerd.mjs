@@ -13,15 +13,20 @@ import app, { Workspace, McpAuthorization, Poller } from './worker/index.ts';
 import { encryptSecret } from './worker/crypto.ts';
 export class FixtureWorkspace extends Workspace {
   async alarmAt() { return this.ctx.storage.getAlarm(); }
-  async wakeWithoutDatabase() {
+  async readGithubWithoutDatabase() {
     const env = this.env;
+    await this.active();
+    this.env = {...env, DB: {prepare() { throw new Error('D1 is down'); }}};
+    await this.readGithubNow();
+    this.env = env;
+  }
+  async readGithubNow() {
     (await this.active()).refreshEverything(Date.now());
     await this.settle();
     await this.ctx.storage.deleteAlarm();
-    this.env = {...env, DB: {prepare() { throw new Error('D1 is down'); }}};
     await this.alarm();
-    this.env = env;
   }
+  hasData() { return this.store.exists(); }
   sleep() { this.engine = null; }
   openTabs() { return this.ctx.getWebSockets().filter((socket) => socket.readyState === WebSocket.OPEN).length; }
   plans(queries) {
@@ -34,8 +39,10 @@ export default { async fetch(request, env, ctx) {
   const workspace = env.WORKSPACE.get(env.WORKSPACE.idFromName('1'));
   if (path === '/__fixture/token') return Response.json(await encryptSecret('synthetic-token', env.TOKEN_ENC_KEY, 'user:1:token'));
   if (path === '/__fixture/alarm') return Response.json(await workspace.alarmAt());
-  if (path === '/__fixture/database-down') { await workspace.wakeWithoutDatabase(); return Response.json(await workspace.alarmAt()); }
+  if (path === '/__fixture/database-down') { await workspace.readGithubWithoutDatabase(); return Response.json(await workspace.alarmAt()); }
   if (path === '/__fixture/tabs') return Response.json(await workspace.openTabs());
+  if (path === '/__fixture/late-socket') return workspace.fetch('https://workspace/live?session=ended&endsAt=' + (Date.now() + 60000), request);
+  if (path === '/__fixture/read-github') { await workspace.readGithubNow(); return Response.json({alarmAt: await workspace.alarmAt(), hasData: await workspace.hasData()}); }
   if (path === '/__fixture/sleep') { await workspace.sleep(); return Response.json({ok: true}); }
   if (path === '/__fixture/plans') return Response.json(await workspace.plans(await request.json()));
   return app.fetch(request, env, ctx);
@@ -225,8 +232,21 @@ try {
 	assert.equal((await desk.call('/api/auth/logout', 'POST')).status, 200);
 	assert.equal(await openTabs(), 0);
 
+	const late = await request('/__fixture/late-socket', { headers: { Upgrade: 'websocket' } });
+	const lateEnd = new Promise((resolve) => late.webSocket.addEventListener('close', resolve));
+	late.webSocket.accept();
+	assert.equal((await lateEnd).code, 4401);
+
+	const readGithub = async () => (await request('/__fixture/read-github')).json();
+	assert.equal((await readGithub()).hasData, true);
+	await db.prepare('DELETE FROM users WHERE id = 1').run();
+	assert.deepEqual(await readGithub(), {
+		alarmAt: null,
+		hasData: false
+	});
+
 	console.log(
-		`workerd: a webhook reaches an open tab in ${webhookMs} ms with one GitHub request and one changed row; a failed run wakes again; a socket ends with its session; alert reads use their indexes.`
+		`workerd: a webhook reaches an open tab in ${webhookMs} ms with one GitHub request and one changed row; a failed run wakes again; a socket ends with its session; a workspace ends with its user; alert reads use their indexes.`
 	);
 } finally {
 	await worker.stop();
