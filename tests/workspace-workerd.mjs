@@ -141,6 +141,9 @@ async function signIn(sid, endsAt = started + HOUR) {
 
 const openTabs = async () => (await request('/__fixture/tabs')).json();
 
+const endOfRun = (...tabs) =>
+	until('the end of a run', () => tabs.every(({ messages }) => messages.at(-1)?.type === 'status'));
+
 try {
 	const token = await (await request('/__fixture/token')).json();
 	await db
@@ -153,6 +156,7 @@ try {
 	const desk = await signIn('desk');
 	const phone = await signIn('phone');
 	assert.equal((await desk.call('/api/sync', 'POST')).status, 200);
+	await endOfRun(desk, phone);
 	const { rows, revision } = await (await desk.call('/api/items')).json();
 	assert.deepEqual(
 		rows.map((row) => row.title),
@@ -187,6 +191,7 @@ try {
 	);
 	assert.deepEqual(asked, ['nodes(ids']);
 
+	await endOfRun(desk);
 	const quiet = desk.messages.length;
 	await request('/__fixture/sleep');
 	desk.say('focused');
@@ -226,7 +231,7 @@ try {
 	desk.messages.length = phone.messages.length = brief.messages.length = 0;
 	assert.equal((await desk.call('/api/sync', 'POST')).status, 200);
 	assert.equal(await openTabs(), 1);
-	assert.ok(desk.messages.length > 0);
+	await endOfRun(desk);
 	assert.deepEqual([...phone.messages, ...brief.messages], []);
 
 	assert.equal((await desk.call('/api/auth/logout', 'POST')).status, 200);
