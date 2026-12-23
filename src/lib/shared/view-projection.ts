@@ -6,14 +6,13 @@ import { SEARCH_VIEW_ID } from './item-views';
 import { sortItemsBy, sortOfView } from './sorting';
 import type { CategoryGroup, DashItem, DashKind, ItemView } from './types';
 
-export const inYourViews = ({ views, retainedIn }: Pick<DashItem, 'views' | 'retainedIn'>) =>
-	[...views, ...retainedIn].some((id) => id !== SEARCH_VIEW_ID);
+export const isTracked = ({ untracked }: Pick<DashItem, 'untracked'>) => !untracked;
 
 export function withYourRows(found: DashItem[], yours: DashItem[]): DashItem[] {
 	const yoursById = new Map(yours.map((row) => [row.itemId, row]));
 	return found.map((row) => {
 		const own = yoursById.get(row.itemId);
-		return own ? { ...own, views: [...own.views, SEARCH_VIEW_ID] } : row;
+		return own ? { ...own, views: [...own.views, SEARCH_VIEW_ID] } : { ...row, untracked: true };
 	});
 }
 

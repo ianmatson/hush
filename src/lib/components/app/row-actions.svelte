@@ -3,7 +3,7 @@
 	import { toggleSnooze, type ItemActions } from '$lib/item-toggles';
 	import { ASK_LABEL } from '$lib/shared/dashboard';
 	import type { DashItem } from '$lib/shared/types';
-	import { inYourViews } from '$lib/shared/view-projection';
+	import { isTracked } from '$lib/shared/view-projection';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
@@ -53,7 +53,7 @@
 		size === 'sm' && 'sm:pr-3'
 	)}
 >
-	{#if inYourViews(i)}
+	{#if isTracked(i)}
 		{@render action(
 			i.dismissed ? 'Wake up' : 'Snooze until new activity',
 			'dash.snooze',

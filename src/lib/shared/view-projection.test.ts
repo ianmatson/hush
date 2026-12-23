@@ -8,7 +8,7 @@ import type { CategoryGroup, DashItem, GroupBy, ItemView, ViewSort } from './typ
 import { SEARCH_VIEW_ID } from './item-views';
 import {
 	inSavedView,
-	inYourViews,
+	isTracked,
 	savedViewSections,
 	viewPopulation,
 	withFoundRows,
@@ -197,7 +197,7 @@ describe('rows of a search', () => {
 			['yours', ['mine', SEARCH_VIEW_ID], true],
 			['foreign', [SEARCH_VIEW_ID], false]
 		]);
-		expect(rows.map(inYourViews)).toEqual([true, false]);
+		expect(rows.map(isTracked)).toEqual([true, false]);
 	});
 
 	it('stand in for the rows of the view that was just made from the search', () => {
@@ -207,9 +207,6 @@ describe('rows of a search', () => {
 			['foreign', ['new']],
 			['elsewhere', ['other']]
 		]);
-	});
-
-	it('count as yours while a view keeps the closed item', () => {
-		expect(inYourViews({ views: [SEARCH_VIEW_ID], retainedIn: ['mine'] })).toBe(true);
+		expect(rows.map(isTracked)).toEqual([true, false, true]);
 	});
 });

@@ -21,7 +21,7 @@ import {
 } from '$lib/shared/sorting';
 import { lowerFirstWord } from '$lib/shared/text';
 import type { CategoryGroup, DashItem, Hideable, ItemView } from '$lib/shared/types';
-import { inYourViews } from '$lib/shared/view-projection';
+import { isTracked } from '$lib/shared/view-projection';
 import { snoozeMenu } from '$lib/snooze-menu';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
@@ -156,7 +156,7 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 		if (id === 'copy')
 			return entry(id, () => ctx.copyLinks(ids), one ? {} : { label: 'Copy links' });
 		if (id === 'github') return one ? entry(id, () => ctx.openGitHub(ids[0])) : null;
-		return items.length && items.every(inYourViews) ? trackedEntry(id) : null;
+		return items.length && items.every(isTracked) ? trackedEntry(id) : null;
 	};
 }
 

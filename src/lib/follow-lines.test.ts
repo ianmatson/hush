@@ -5,42 +5,56 @@ import { lineElementId, parsePatch, type LineRange, type PullFile } from './shar
 const added = (...lines: string[]) =>
 	[`@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)].join('\n');
 
-const textAt = (patch: string, range: LineRange | null) =>
-	range &&
-	parsePatch(patch)
-		[range.hunk].lines.slice(range.from, range.to + 1)
+const placeIn = (before: string, after: string, picked: LineRange) => {
+	const { lines, changed } = followLines(before, after, picked)!;
+	const text = parsePatch(after)
+		[lines.hunk].lines.slice(lines.from, lines.to + 1)
 		.map((line) => line.text);
+	return { text, changed };
+};
 
 const line = (at: number) => ({ hunk: 0, from: at, to: at });
 
 describe('followLines', () => {
 	it('finds a line that moved down', () => {
 		const after = added('new', 'new', 'a', 'b', 'c');
-		expect(textAt(after, followLines(added('a', 'b', 'c'), after, line(1)))).toEqual(['b']);
+		expect(placeIn(added('a', 'b', 'c'), after, line(1))).toEqual({ text: ['b'], changed: false });
 	});
 
 	it('tells equal lines apart by the lines around them', () => {
 		const before = added('if a {', '}', 'if b {', '}');
 		const after = added('if new {', '}', 'if a {', '}', 'if b {', '}');
-		expect(followLines(before, after, line(1))).toEqual(line(3));
-		expect(followLines(before, after, line(3))).toEqual(line(5));
+		expect(followLines(before, after, line(1))?.lines).toEqual(line(3));
+		expect(followLines(before, after, line(3))?.lines).toEqual(line(5));
 	});
 
 	it('goes to the line that replaced a changed line', () => {
 		const after = added('new', 'a', 'better b', 'c');
-		expect(textAt(after, followLines(added('a', 'b', 'c'), after, line(1)))).toEqual(['better b']);
+		expect(placeIn(added('a', 'b', 'c'), after, line(1))).toEqual({
+			text: ['better b'],
+			changed: true
+		});
+	});
+
+	it('stays near a line that is gone, and says so', () => {
+		expect(placeIn(added('a', 'b', 'c'), added('a', 'c'), line(1))).toEqual({
+			text: ['c'],
+			changed: true
+		});
 	});
 
 	it('keeps a range together', () => {
 		const after = added('new', 'a', 'b', 'c', 'd');
-		const range = followLines(added('a', 'b', 'c', 'd'), after, { hunk: 0, from: 1, to: 2 });
-		expect(textAt(after, range)).toEqual(['b', 'c']);
+		expect(placeIn(added('a', 'b', 'c', 'd'), after, { hunk: 0, from: 1, to: 2 })).toEqual({
+			text: ['b', 'c'],
+			changed: false
+		});
 	});
 
 	it('follows a line into another part of the diff', () => {
 		const before = '@@ -10,2 +10,3 @@\n ten\n+picked\n eleven';
 		const after = '@@ -1 +1,2 @@\n one\n+early\n@@ -10,2 +11,3 @@\n ten\n+picked\n eleven';
-		expect(followLines(before, after, line(1))).toEqual({ hunk: 1, from: 1, to: 1 });
+		expect(followLines(before, after, line(1))?.lines).toEqual({ hunk: 1, from: 1, to: 1 });
 	});
 
 	it('has no place when the file has no diff any more', () => {

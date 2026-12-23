@@ -12,17 +12,16 @@
 	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
-		keys,
 		pullCommitsQuery,
 		pullCompareQuery,
 		pullFilesQuery,
 		pullViewedQuery,
-		queryClient,
 		reviewThreadsQuery
 	} from '$lib/queries';
 	import { refreshItemDetails } from '$lib/peek-cache';
 	import { refreshThreads, shownThreads } from '$lib/review-threads';
 	import { ago } from '$lib/time';
+	import { setFileViewed, shownViewedFiles } from '$lib/viewed-files';
 	import { goto } from '$app/navigation';
 	import {
 		PULL_FILES_MAX_PAGES,
@@ -45,8 +44,7 @@
 		type LineRange,
 		type ReviewRange,
 		type PullFile,
-		type ReviewThread,
-		type ViewedFiles
+		type ReviewThread
 	} from '$lib/shared/diff';
 	import {
 		gitHubDiffFileHash,
@@ -225,7 +223,7 @@
 	const shownCommit = $derived(allQ.data?.head);
 	const commentingAllowed = $derived(canComment && !showingSinceReview && !!shownCommit);
 
-	type Selection = LineRange & { file: PullFile };
+	type Selection = LineRange & { file: PullFile; changed?: boolean };
 	let selection = $state.raw<Selection | null>(null);
 	const sameDiff = (a: PullFile, b: PullFile) => a.filename === b.filename && a.patch === b.patch;
 	const selectionIn = (file: PullFile) =>
@@ -258,9 +256,9 @@
 		selectionDetails(file, parsePatch(file.patch ?? '')[lines.hunk], lines)?.draftKey;
 
 	function followInto(file: PullFile, picked: Selection) {
-		const lines = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
-		if (!lines) return;
-		const followed = { file, ...lines };
+		const place = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
+		if (!place) return;
+		const followed = { file, ...place.lines, changed: picked.changed || place.changed };
 		const from = draftKeyOf(picked);
 		const to = draftKeyOf(followed);
 		if (from && to) moveDraft(from, to);
@@ -287,31 +285,19 @@
 	}
 
 	const viewedQ = createQuery(() => pullViewedQuery(repo, number));
-	const viewed = $derived<ViewedFiles>(viewedQ.data?.viewed ?? {});
+	const viewed = $derived(shownViewedFiles({ repo, number }, viewedQ.data?.viewed));
 	const isViewed = (file: PullFile) => viewed[file.filename] === 'VIEWED';
 	const viewedCount = $derived(shownFiles.filter(isViewed).length);
 	const viewedShare = $derived(viewedCount / (shownFiles.length || 1));
 
-	function setViewedEntry(filename: string, state: ViewedFiles[string] | undefined) {
-		queryClient.setQueryData<{ viewed: ViewedFiles }>(keys.pullViewed(repo, number), (old) => {
-			const next = { ...old?.viewed };
-			if (state === undefined) delete next[filename];
-			else next[filename] = state;
-			return { ...old, viewed: next };
-		});
-	}
-
 	async function toggleViewed(file: PullFile) {
 		const name = file.filename;
-		const viewedBefore = viewed[name];
 		const foldBefore = foldChoices.get(name);
 		const nowViewed = !isViewed(file);
-		setViewedEntry(name, nowViewed ? 'VIEWED' : undefined);
 		setFolded(file, nowViewed);
 		try {
-			await api.setFileViewed(pullRequestId, name, nowViewed);
+			await setFileViewed({ repo, number }, pullRequestId, name, nowViewed);
 		} catch (err) {
-			setViewedEntry(name, viewedBefore);
 			if (foldBefore === undefined) foldChoices.delete(name);
 			else foldChoices.set(name, foldBefore);
 			toast.error((err as Error).message, { description: file.filename });
@@ -819,6 +805,7 @@
 											draftKey={details.draftKey}
 											firstLine={details.firstLine}
 											selectedText={details.selectedText}
+											linesChanged={!!selection?.changed}
 											hasPendingReview={!!pendingReview}
 											onsubmit={(body, single) => addComment(details.target, body, single)}
 											oncancel={() => (selection = null)}

@@ -277,7 +277,7 @@ export const isCommitOid = (value: unknown): value is string =>
 
 export type FileViewedState = 'VIEWED' | 'DISMISSED';
 
-export type ViewedFiles = Record<string, FileViewedState>;
+export type ViewedFiles = Partial<Record<string, FileViewedState>>;
 
 export type CompareStatus = 'ahead' | 'behind' | 'diverged' | 'identical';
 

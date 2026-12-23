@@ -30,7 +30,7 @@
 	import {
 		inSavedView,
 		inViewPopulation,
-		inYourViews,
+		isTracked,
 		viewPopulation,
 		savedViewSections
 	} from '$lib/shared/view-projection';
@@ -922,7 +922,7 @@
 
 {#snippet peekFooter(i: DashItem)}
 	{#if !selectedInSight.length}
-		{#if inYourViews(i)}<SnoozeButton items={[i]} {actions} />{/if}
+		{#if isTracked(i)}<SnoozeButton items={[i]} {actions} />{/if}
 		<IconButton
 			icon={Link}
 			label="Copy link"

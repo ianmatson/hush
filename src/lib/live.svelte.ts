@@ -19,12 +19,13 @@ import { SESSION_ENDED_CODE } from '$lib/shared/session';
 const PING_EVERY = 30_000;
 const MAX_BACKOFF = 60_000;
 
-function showItems(patch: ItemsPatch | null) {
+export async function showItems(patch: ItemsPatch | null) {
 	const shown = queryClient.getQueryData<ItemsResponse>(keys.items);
 	const loading = queryClient.isFetching({ queryKey: keys.items }) > 0;
-	if (!patch || !shown || loading || !patchFits(shown, patch))
-		return queryClient.invalidateQueries({ queryKey: keys.items });
-	queryClient.setQueryData(keys.items, patchedItems(shown, patch));
+	if (patch && shown && !loading && patchFits(shown, patch))
+		return queryClient.setQueryData(keys.items, patchedItems(shown, patch));
+	await queryClient.cancelQueries({ queryKey: keys.items });
+	return queryClient.invalidateQueries({ queryKey: keys.items });
 }
 
 function apply(m: LiveMessage) {

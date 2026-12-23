@@ -1,7 +1,7 @@
 import type { SwipeSide } from '$lib/components/app/swipe-row.svelte';
 import { toggleSnooze, type ItemActions } from '$lib/item-toggles';
 import type { DashItem } from '$lib/shared/types';
-import { inYourViews } from '$lib/shared/view-projection';
+import { isTracked } from '$lib/shared/view-projection';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
 import BellOff from '@lucide/svelte/icons/bell-off';
@@ -33,4 +33,4 @@ const SIDES: Record<string, (i: DashItem, actions: ItemActions) => SwipeSide> = 
 };
 
 export const swipeSide = (action: string | undefined, i: DashItem, actions: ItemActions) =>
-	(inYourViews(i) && SIDES[action ?? '']?.(i, actions)) || null;
+	(isTracked(i) && SIDES[action ?? '']?.(i, actions)) || null;

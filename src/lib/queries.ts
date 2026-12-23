@@ -143,6 +143,8 @@ const afterNextPoll = (extra: number) => (): number | false => {
 
 async function fetchMe() {
 	const me = await api.me();
+	const known = queryClient.getQueryData<MeDTO>(keys.me);
+	if (known && known.login !== me.login) leaveTo('/v');
 	return { ...me, settings: withUnsavedSettings(me.settings) };
 }
 
@@ -362,12 +364,16 @@ export const fileLinesQuery = (repo: string, number: number, blob: string) =>
 		refetchOnWindowFocus: false
 	});
 
+const MERGE_STATE_READ_MS = 3 * SECOND_MS;
+const OPEN_ITEM_READ_MS = 4 * MINUTE_MS;
+
 export const reviewThreadsQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.reviewThreads(repo, number),
 		queryFn: () => api.reviewThreads(repo, number),
 		staleTime: MINUTE_MS,
-		gcTime: 10 * MINUTE_MS
+		gcTime: 10 * MINUTE_MS,
+		refetchInterval: OPEN_ITEM_READ_MS
 	});
 
 export const pullViewedQuery = (repo: string, number: number) =>
@@ -375,11 +381,9 @@ export const pullViewedQuery = (repo: string, number: number) =>
 		queryKey: keys.pullViewed(repo, number),
 		queryFn: () => api.viewedFiles(repo, number),
 		staleTime: MINUTE_MS,
-		gcTime: 10 * MINUTE_MS
+		gcTime: 10 * MINUTE_MS,
+		refetchInterval: OPEN_ITEM_READ_MS
 	});
-
-const MERGE_STATE_READ_MS = 3 * SECOND_MS;
-const OPEN_ITEM_READ_MS = 4 * MINUTE_MS;
 
 export const peekQuery = (repo: string, number: number) =>
 	queryOptions({

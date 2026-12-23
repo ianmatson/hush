@@ -4,7 +4,7 @@
 	import { clearDraft, loadDraft, saveDraft } from '$lib/drafts';
 	import { reloadPeek } from '$lib/peek-cache';
 	import { withProgress } from '$lib/progress-toast';
-	import { keys, queryClient } from '$lib/queries';
+	import { keys, queryClient, refetchLists } from '$lib/queries';
 	import type { PendingReview, ReviewEvent, ReviewThreads } from '$lib/shared/diff';
 	import { counted } from '$lib/shared/text';
 	import { Button } from '$lib/components/ui/button';
@@ -43,6 +43,7 @@
 		);
 		void queryClient.invalidateQueries({ queryKey: threads });
 		void reloadPeek(repo, number);
+		void refetchLists();
 	}
 
 	async function finish(

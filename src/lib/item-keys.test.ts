@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNTIL_NEW_ACTIVITY } from './shared/item-snooze';
-import { SEARCH_VIEW_ID } from './shared/item-views';
 import type { DashItem } from './shared/types';
 
 vi.mock('svelte-sonner', () => ({ toast: vi.fn() }));
@@ -18,7 +17,7 @@ const item = (id: string, extra: Partial<DashItem> = {}) =>
 		retainedIn: [],
 		...extra
 	}) as DashItem;
-const onlyFound = item('found', { views: [SEARCH_VIEW_ID] });
+const onlyFound = item('found', { untracked: true });
 
 const actions = {
 	copyLinks: vi.fn(),
@@ -63,11 +62,5 @@ describe('itemKeys', () => {
 		expect(actions.setRead).not.toHaveBeenCalled();
 		expect(toast).toHaveBeenCalledTimes(3);
 		expect(toast).toHaveBeenCalledWith('Not in your views', expect.anything());
-	});
-
-	it('works on a found item that is also in one of your views', () => {
-		press('dash.mute', item('a', { views: ['mine', SEARCH_VIEW_ID] }));
-		press('dash.mute', item('b', { views: [SEARCH_VIEW_ID], retainedIn: ['mine'] }));
-		expect(actions.toggleMute.mock.calls).toEqual([[['a']], [['b']]]);
 	});
 });

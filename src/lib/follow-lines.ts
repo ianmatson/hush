@@ -25,18 +25,29 @@ function rowFollower(old: Row[], now: Row[]) {
 	};
 }
 
+function textIn(rows: Row[], { hunk, from, to }: LineRange): string {
+	const [first, last] = [Math.min(from, to), Math.max(from, to)];
+	return rows
+		.filter((row) => row.hunk === hunk && row.at >= first && row.at <= last)
+		.map((row) => row.line.text)
+		.join('\n');
+}
+
 export function followLines(
 	before: string,
 	after: string,
-	{ hunk, from, to }: LineRange
-): LineRange | null {
-	const old = rowsOf(before);
-	const follow = rowFollower(old, rowsOf(after));
-	const rowNow = (at: number) => follow(old.findIndex((row) => row.hunk === hunk && row.at === at));
-	const start = rowNow(from);
-	const end = rowNow(to);
+	picked: LineRange
+): { lines: LineRange; changed: boolean } | null {
+	const [old, now] = [rowsOf(before), rowsOf(after)];
+	const follow = rowFollower(old, now);
+	const rowNow = (at: number) =>
+		follow(old.findIndex((row) => row.hunk === picked.hunk && row.at === at));
+	const start = rowNow(picked.from);
+	const end = rowNow(picked.to);
 	if (!start || !end) return null;
-	return { hunk: end.hunk, from: start.hunk === end.hunk ? start.at : end.at, to: end.at };
+	const from = start.hunk === end.hunk ? start.at : end.at;
+	const lines = { hunk: end.hunk, from, to: end.at };
+	return { lines, changed: textIn(old, picked) !== textIn(now, lines) };
 }
 
 const elementIdsOf = (path: string, { oldLine, newLine }: DiffLine) => [

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SEARCH_VIEW_ID } from './shared/item-views';
 import type { DashItem, ItemView } from './shared/types';
 import type { ListContext } from './item-commands';
 
@@ -7,7 +6,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 const { listCommands, listMenu } = await import('./item-commands');
 
-const item = (id: string, views: string[]) =>
+const item = (id: string, over: Partial<DashItem> = {}) =>
 	({
 		id,
 		kind: 'pr',
@@ -21,11 +20,10 @@ const item = (id: string, views: string[]) =>
 		muted: false,
 		unread: false,
 		categories: [],
-		views,
-		retainedIn: []
+		...over
 	}) as unknown as DashItem;
 
-const items = [item('yours', ['mine', SEARCH_VIEW_ID]), item('found', [SEARCH_VIEW_ID])];
+const items = [item('yours'), item('found', { untracked: true })];
 
 const mine: ItemView = {
 	id: 'mine',

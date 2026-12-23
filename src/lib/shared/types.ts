@@ -331,6 +331,7 @@ export interface DashItem extends TurnedItem {
 	retained: boolean;
 	views: string[];
 	retainedIn: string[];
+	untracked?: true;
 }
 
 export interface DashProjectStatus {
