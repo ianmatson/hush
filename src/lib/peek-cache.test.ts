@@ -33,8 +33,8 @@ describe('refreshOutdatedPeeks', () => {
 	const version = {
 		updatedAt: '2026-10-01T00:00:00Z',
 		ci: 'PENDING',
-		reviewDecision: 'REVIEW_REQUIRED',
-		mergeable: 'MERGEABLE'
+		mergeable: 'MERGEABLE',
+		openThreads: 1
 	} as const;
 	const opened = (number: number, over: Partial<Fingerprint> = {}) =>
 		queryClient.setQueryData(keys.peek('acme/web', number), {
@@ -43,19 +43,18 @@ describe('refreshOutdatedPeeks', () => {
 			fingerprint: { id: `node-${number}`, ...version, ...over }
 		} as PeekDTO);
 	const row = (number: number, over: Partial<DashItem> = {}) =>
-		({ itemId: `node-${number}`, ...version, reviewDecision: null, ...over }) as DashItem;
+		({ itemId: `node-${number}`, ...version, ...over }) as DashItem;
 	const outdated = (number: number) => isInvalidated(keys.peek('acme/web', number));
 
 	it('reads an item again when the list has a newer version of it', () => {
-		opened(7);
-		opened(8);
-		opened(9);
+		for (const number of [6, 7, 8, 9]) opened(number);
 		refreshOutdatedPeeks([
+			row(6, { openThreads: 0 }),
 			row(7, { updatedAt: '2026-10-01T00:01:00Z' }),
 			row(8, { ci: 'SUCCESS' }),
 			row(9)
 		]);
-		expect([7, 8, 9].map(outdated)).toEqual([true, true, false]);
+		expect([6, 7, 8, 9].map(outdated)).toEqual([true, true, true, false]);
 	});
 
 	it('keeps an item that it read after the list, and one that is in no list', () => {

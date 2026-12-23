@@ -111,8 +111,8 @@ export function facts(number: number, over: Partial<SubjectFacts> = {}): Subject
 }
 
 export const fingerprint = (id: string, over: Partial<Fingerprint> = {}): Fingerprint => {
-	const { updatedAt, ci, reviewDecision, mergeable } = facts(1);
-	return { id, updatedAt, ci, reviewDecision, mergeable, ...over };
+	const { updatedAt, ci, mergeable, openThreads } = facts(1);
+	return { id, updatedAt, ci, mergeable, openThreads, ...over };
 };
 
 export const sighting = (ids: string[], truncated = false): SourceSighting => ({

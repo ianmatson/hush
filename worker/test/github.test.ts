@@ -94,32 +94,35 @@ describe('readSearches', () => {
 		id: 'PR_1',
 		updatedAt: '2026-09-02T00:00:00Z',
 		mergeable: 'MERGEABLE',
-		reviewDecision: 'APPROVED',
-		statusCheckRollup: { state: 'SUCCESS' }
+		statusCheckRollup: { state: 'SUCCESS' },
+		reviewThreads: { nodes: [{ isResolved: true }, { isResolved: false }] }
 	};
 	const fingerprint = {
 		id: 'PR_1',
 		updatedAt: '2026-09-02T00:00:00Z',
 		ci: 'SUCCESS',
-		reviewDecision: 'APPROVED',
-		mergeable: 'MERGEABLE'
+		mergeable: 'MERGEABLE',
+		openThreads: 1
 	};
-	const answers = (answer: (request: { query: string }) => Response | Promise<Response>) => {
+	type Asked = { query: string; variables: Record<string, string> };
+	const answers = (answer: (request: Asked) => Response | Promise<Response>) => {
 		const fetch = vi.fn(async (_url: string, init?: RequestInit) => answer(body(init)));
 		vi.stubGlobal('fetch', fetch);
 		return fetch;
 	};
 	const searchesIn = (query: string) => (query.match(/search\(/g) ?? []).length;
 
-	it('asks for a fingerprint of each item, and not for its details', async () => {
+	it('asks for what changes without the update time, and not for what GitHub computes slowly', async () => {
 		const sent: string[] = [];
-		answers(({ query }) => {
+		answers(({ query, variables }) => {
 			sent.push(query);
-			return Response.json({ data: { s0: { nodes: [node] }, s1: { nodes: [] } } });
+			return Response.json({
+				data: { s0: { nodes: variables.q0.includes('mine') ? [node] : [] } }
+			});
 		});
 		const reads = await readSearches('t', [search('mine'), search('reviewed')]);
-		expect(sent).toHaveLength(1);
-		expect(sent[0]).not.toMatch(/reviewThreads|comments/);
+		expect(sent.map(searchesIn)).toEqual([1, 1]);
+		expect(sent[0]).not.toMatch(/reviewDecision|comments/);
 		expect(reads.get('mine')).toEqual({
 			outcome: 'ok',
 			window: { candidates: [fingerprint], truncated: false }
@@ -135,10 +138,10 @@ describe('readSearches', () => {
 		});
 		await readSearches('t', [search('mine')], undefined, 'id');
 		expect(sent[0]).toContain('updatedAt');
-		expect(sent[0]).not.toMatch(/statusCheckRollup|mergeable|reviewDecision/);
+		expect(sent[0]).not.toMatch(/statusCheckRollup|mergeable|reviewThreads/);
 	});
 
-	it('sends 3 searches in a request, and marks a full page as truncated', async () => {
+	it('sends 3 plain searches in a request, and marks a full page as truncated', async () => {
 		const page = Array.from({ length: 100 }, (_, k) => ({ ...node, id: `PR_${k}` }));
 		const fetch = answers(({ query }) =>
 			Response.json({
@@ -147,7 +150,7 @@ describe('readSearches', () => {
 				)
 			})
 		);
-		const reads = await readSearches('t', ['a', 'b', 'c', 'd'].map(search));
+		const reads = await readSearches('t', ['a', 'b', 'c', 'd'].map(search), undefined, 'id');
 		expect(fetch).toHaveBeenCalledTimes(2);
 		expect([...reads.keys()].sort()).toEqual(['a', 'b', 'c', 'd']);
 		expect(reads.get('d')).toMatchObject({ window: { truncated: true } });
@@ -160,7 +163,7 @@ describe('readSearches', () => {
 				errors: [{ message: 'Search timed out', path: ['s1'] }]
 			})
 		);
-		const reads = await readSearches('t', [search('a'), search('b')]);
+		const reads = await readSearches('t', [search('a'), search('b')], undefined, 'id');
 		expect(reads.get('a')).toMatchObject({ outcome: 'ok' });
 		expect(reads.get('b')).toEqual({ outcome: 'failed', error: 'Search timed out' });
 	});
@@ -195,7 +198,8 @@ describe('readSearches', () => {
 				? new Response('', { status: 502 })
 				: Response.json({ data: { s0: { nodes: [] } } });
 		});
-		const reads = await readSearches('t', ['a', 'b', 'c', 'd', 'e', 'f'].map(search));
+		const six = ['a', 'b', 'c', 'd', 'e', 'f'].map(search);
+		const reads = await readSearches('t', six, undefined, 'id');
 		expect([...reads.values()].every((read) => read.outcome === 'ok')).toBe(true);
 		expect(sizes.filter((n) => n === 1)).toHaveLength(6);
 	});
@@ -366,8 +370,8 @@ describe('the two parts of a peek', () => {
 		state: 'OPEN',
 		headRefName: 'ian/feature',
 		baseRefName: 'main',
-		reviewDecision: 'APPROVED',
 		mergeable: 'MERGEABLE',
+		reviewThreads: { nodes: [{ isResolved: false }] },
 		repository: { nameWithOwner: 'o/r', viewerPermission: 'WRITE' }
 	};
 	const suite = (conclusion: string, workflowRun: { databaseId: number } | null) => ({
@@ -430,8 +434,8 @@ describe('the two parts of a peek', () => {
 			id: 'PR_1',
 			updatedAt: EARLIER,
 			ci: 'SUCCESS',
-			reviewDecision: 'APPROVED',
-			mergeable: 'MERGEABLE'
+			mergeable: 'MERGEABLE',
+			openThreads: 1
 		});
 	});
 

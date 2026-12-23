@@ -88,9 +88,9 @@ describe('changedSince', () => {
 		expect(changedSince(stored, seen())).toBe(false);
 	});
 
-	it('sees CI, the review decision, and a conflict, which do not change the update time', () => {
+	it('sees CI, a resolved thread, and a conflict, which do not change the update time', () => {
 		expect(changedSince(stored, seen({ ci: 'FAILURE' }))).toBe(true);
-		expect(changedSince(stored, seen({ reviewDecision: 'APPROVED' }))).toBe(true);
+		expect(changedSince(facts(1, { openThreads: 2 }), seen({ openThreads: 1 }))).toBe(true);
 		expect(changedSince(stored, seen({ mergeable: 'CONFLICTING' }))).toBe(true);
 		expect(changedSince(facts(1, { mergeable: 'CONFLICTING' }), seen())).toBe(true);
 	});

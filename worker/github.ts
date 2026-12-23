@@ -559,15 +559,16 @@ async function inRequests<T>(
 	await Promise.all(chunks.map(ask));
 }
 
-const SEARCH_CHUNK = 3;
 const DETAILS_CHUNK = 8;
 const COUNTS_CHUNK = 10;
 
 export type SightingDetail = 'fingerprint' | 'id';
 
+const SEARCHES_PER_REQUEST: Record<SightingDetail, number> = { fingerprint: 1, id: 3 };
+
 export const SIGHTING_FIELDS: Record<SightingDetail, string> = {
 	fingerprint: `__typename
-  ... on PullRequest { id updatedAt mergeable reviewDecision statusCheckRollup { state } }
+  ... on PullRequest { id updatedAt mergeable statusCheckRollup { state } ${THREAD_STATES} }
   ... on Issue { id updatedAt }`,
 	id: `__typename
   ... on PullRequest { id updatedAt }
@@ -578,8 +579,8 @@ const fingerprintOf = (n: Node): Fingerprint => ({
 	id: n.id,
 	updatedAt: n.updatedAt,
 	ci: n.statusCheckRollup?.state ?? null,
-	reviewDecision: n.reviewDecision ?? null,
-	mergeable: n.mergeable ?? null
+	mergeable: n.mergeable ?? null,
+	openThreads: openThreadsOf(n)
 });
 
 export const sightingOf = (
@@ -603,7 +604,7 @@ export async function readSearches(
 		token,
 		specs,
 		{
-			size: SEARCH_CHUNK,
+			size: SEARCHES_PER_REQUEST[detail],
 			build: (chunk) => ({
 				query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
 					.map(

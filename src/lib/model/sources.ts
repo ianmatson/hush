@@ -6,7 +6,7 @@ export const STALE_SOURCE_LIMIT_MS = HOUR_MS;
 
 export type Fingerprint = Pick<
 	SubjectFacts,
-	'id' | 'updatedAt' | 'ci' | 'reviewDecision' | 'mergeable'
+	'id' | 'updatedAt' | 'ci' | 'mergeable' | 'openThreads'
 >;
 
 export interface SourceSighting {
@@ -26,7 +26,7 @@ export function changedSince(known: Version, seen: Version): boolean {
 	if (newerBy !== 0) return newerBy > 0;
 	return (
 		seen.ci !== known.ci ||
-		seen.reviewDecision !== known.reviewDecision ||
+		seen.openThreads !== known.openThreads ||
 		(seen.mergeable !== 'UNKNOWN' &&
 			(seen.mergeable === 'CONFLICTING') !== (known.mergeable === 'CONFLICTING'))
 	);

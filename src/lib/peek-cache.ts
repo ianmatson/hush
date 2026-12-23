@@ -32,13 +32,10 @@ export function refreshItemDetails(repo: string, number: number) {
 	);
 }
 
-const isOutdated = ({ fingerprint }: PeekDTO, row: DashItem) =>
-	changedSince(fingerprint, { ...row, reviewDecision: fingerprint.reviewDecision });
-
 export function refreshOutdatedPeeks(rows: DashItem[]) {
 	const listed = new Map(rows.map((row) => [row.itemId, row]));
 	for (const [, peek] of queryClient.getQueriesData<PeekDTO>({ queryKey: keys.peeks })) {
 		const row = peek && listed.get(peek.fingerprint.id);
-		if (row && isOutdated(peek, row)) void refreshItemDetails(peek.repo, peek.number);
+		if (row && changedSince(peek.fingerprint, row)) void refreshItemDetails(peek.repo, peek.number);
 	}
 }

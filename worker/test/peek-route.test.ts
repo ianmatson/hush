@@ -30,8 +30,8 @@ describe('peek', () => {
 			id: 'PR_1',
 			updatedAt: '2026-12-01T10:00:00Z',
 			ci: null,
-			reviewDecision: null,
-			mergeable: null
+			mergeable: null,
+			openThreads: 0
 		};
 		const peek = { kind: 'pr', number: 1, title: 'Fix', fingerprint } as PeekDTO;
 		vi.mocked(fetchPeek).mockResolvedValue(peek);

@@ -103,8 +103,8 @@ export class FakeReaders implements Readers {
 	private fingerprintIn(id: ItemId) {
 		const facts = this.facts.get(id);
 		if (!facts) return {};
-		const { updatedAt, ci, reviewDecision, mergeable } = facts;
-		return { updatedAt, ci, reviewDecision, mergeable };
+		const { updatedAt, ci, mergeable, openThreads } = facts;
+		return { updatedAt, ci, mergeable, openThreads };
 	}
 
 	teamsResult: TeamDTO[] | null = [];
