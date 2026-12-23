@@ -10,7 +10,6 @@ export interface ViewSummary {
 	health: SourceHealth[];
 	skipped: string | null;
 	hidden: HiddenGroup[];
-	nextBoundary: number | null;
 }
 
 export interface ItemsResponse {
@@ -46,8 +45,7 @@ export function presentItems(input: PresentInput): ItemsResponse {
 			id: view.view.id,
 			health: result.membership.health,
 			skipped: view.skipped,
-			hidden: countHidden(result.membership.hidden.values()),
-			nextBoundary: result.nextBoundary
+			hidden: countHidden(result.membership.hidden.values())
 		});
 		for (const row of result.rows) {
 			const known = rows.get(row.itemId) ?? { ...row, views: [], retainedIn: [] };
@@ -65,6 +63,3 @@ export function presentItems(input: PresentInput): ItemsResponse {
 		teams: input.teams
 	};
 }
-
-export const rowInView = (row: ViewRow, viewId: string) =>
-	row.views.includes(viewId) || row.retainedIn.includes(viewId);

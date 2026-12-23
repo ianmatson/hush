@@ -23,7 +23,7 @@ export async function renderFeed(env: Env, token: string): Promise<Response> {
     <title>${escapeHtml(e.title)}</title>
     <link href="${escapeHtml(e.link)}"/>
     <updated>${escapeHtml(e.updated)}</updated>
-    <author><name>${escapeHtml(e.author)}</name></author>${e.category ? `\n    <category term="${escapeHtml(e.category)}"/>` : ''}
+    <author><name>${escapeHtml(e.author)}</name></author>
     <summary>${escapeHtml(e.summary)}</summary>
   </entry>`
 		)

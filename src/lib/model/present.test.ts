@@ -12,7 +12,7 @@ const health = (over: Partial<SourceHealth> = {}): SourceHealth => ({
 	...over
 });
 const answer = (...health: SourceHealth[]): { views: ViewSummary[] } => ({
-	views: [{ id: 'mine', health, skipped: null, hidden: [], nextBoundary: null }]
+	views: [{ id: 'mine', health, skipped: null, hidden: [] }]
 });
 
 describe('awaitsFirstRead', () => {
