@@ -227,7 +227,7 @@ Select many items to snooze, mute, mark as read, or copy them together.
 
 ## Refresh
 
-Hush runs the searches of your views about every minute while it is on your screen, and less often when you are away (see [Limits](/docs/limits)). A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. To run every search now, press {{key:list.refresh}}, or choose “Updated …” at the left of the toolbar. If a search drops a closed item before Hush reads it again, the item can leave at once, without its 24 hours in Merged and closed.
+Hush runs the searches of your views about every minute while it is on your screen, and less often when you are away (see [Limits](/docs/limits)). A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. To run every search now, press {{key:list.refresh}}, or choose “Updated …” at the left of the toolbar.
 
 A refresh is fast, also for large accounts. Each search asks for up to 100 items, and for each one only what shows that it changed: its update time, CI, merge conflicts, and open review threads. Then Hush reads the full details only of the items that are new or changed. GitHub does not show a few rare changes this way, such as new rules for a branch: these can take up to 6 hours to reach a row. An open item always shows what GitHub says now.
 

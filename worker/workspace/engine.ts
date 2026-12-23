@@ -45,6 +45,7 @@ import {
 	pausedIfIdle,
 	pausedUntil,
 	PROJECTS_EVERY_MS,
+	readAgainNow,
 	readsDone,
 	readsFailed,
 	requestReads,
@@ -393,16 +394,12 @@ export class WorkspaceEngine {
 
 	refreshBoards(now: number) {
 		const boards = [...this.data.sources.values()].filter((s) => s.spec.adapter === 'board');
-		const unread = Object.fromEntries(boards.map((board) => [board.spec.id, 0]));
-		this.saveSync({
-			...this.sync,
-			sourceReadAt: { ...this.sync.sourceReadAt, ...unread },
-			projectsDue: now
-		});
+		const ids = boards.map((board) => board.spec.id);
+		this.saveSync(readAgainNow(this.sync, ids, now));
 	}
 
 	refreshEverything(now: number) {
-		this.saveSync({ ...this.sync, discoverAt: now, projectsDue: now });
+		this.saveSync(readAgainNow(this.sync, this.data.sources.keys(), now));
 	}
 
 	refreshTeamsSoon(now: number) {
@@ -489,18 +486,28 @@ export class WorkspaceEngine {
 		return null;
 	}
 
-	private departedOpenMembers(reads: Map<string, SourceRead>): ItemId[] {
+	private departedOpenMembers(reads: Map<string, SourceRead>): Map<string, ItemId[]> {
 		const members = new Set([...this.data.views.values()].flatMap((state) => state.members));
-		const departed = new Set<ItemId>();
-		for (const [id, read] of reads) {
-			if (read.outcome !== 'ok') continue;
-			const now = new Set(read.window.candidates.map((candidate) => candidate.id));
-			for (const candidate of this.data.sources.get(id)?.window?.candidates ?? [])
-				if (!now.has(candidate.id) && members.has(candidate.id)) departed.add(candidate.id);
-		}
-		return [...departed]
-			.filter((id) => this.data.items.get(id)?.facts.state === 'open')
-			.slice(0, MAX_DEPARTURE_READS);
+		const isOpenMember = (id: ItemId) =>
+			members.has(id) && this.data.items.get(id)?.facts.state === 'open';
+		return new Map(
+			[...reads].map(([sourceId, read]) => {
+				if (read.outcome !== 'ok') return [sourceId, []];
+				const found = new Set(read.window.candidates.map(({ id }) => id));
+				const before = this.data.sources.get(sourceId)?.window?.candidates ?? [];
+				const departed = before.filter(({ id }) => !found.has(id) && isOpenMember(id));
+				return [sourceId, departed.map(({ id }) => id)];
+			})
+		);
+	}
+
+	private keeping(ids: ItemId[], read: SourceRead): SourceRead {
+		if (read.outcome !== 'ok') return read;
+		const kept = ids.flatMap((id) => this.data.items.get(id)?.facts ?? []);
+		return {
+			...read,
+			window: { ...read.window, candidates: [...read.window.candidates, ...kept] }
+		};
 	}
 
 	private needsRead(seen: Fingerprint, now: number) {
@@ -517,22 +524,26 @@ export class WorkspaceEngine {
 		if (!this.settled(run)) return;
 		const limited = run.budget.retryAt !== null;
 		const reads = new Map([...answers].filter(([, read]) => !limited || read.outcome !== 'failed'));
-		const departed = this.departedOpenMembers(reads);
+		const departedBySource = this.departedOpenMembers(reads);
+		const departed = [...new Set([...departedBySource.values()].flat())];
 		const probedAt = run.clock();
 		const probe =
 			departed.length && this.mayCallGithub(run)
-				? await this.deps.readers.items(departed, run.budget)
+				? await this.deps.readers.items(departed.slice(0, MAX_DEPARTURE_READS), run.budget)
 				: null;
 		if (!this.settled(run)) return;
 		const now = run.clock();
+		const justRead = new Set(probe?.read.map((facts) => facts.id));
+		const explained = new Set([...justRead, ...(probe?.inaccessible ?? [])]);
+		const unexplainedIn = (sourceId: string) =>
+			(departedBySource.get(sourceId) ?? []).filter((id) => !explained.has(id));
 		const inputs: Input[] = [...reads].map(([sourceId, read]) => ({
 			kind: 'source',
 			sourceId,
-			read
+			read: this.keeping(unexplainedIn(sourceId), read)
 		}));
 		this.sync = this.afterSourceReads(reads, startedAt, now);
 		if (probe) inputs.push(this.acceptItems(probe, probedAt, now));
-		const justRead = new Set(probe?.read.map((facts) => facts.id));
 		const changed = [...reads.values()]
 			.flatMap((read) => (read.outcome === 'ok' ? read.window.candidates : []))
 			.filter((seen) => !justRead.has(seen.id) && this.needsRead(seen, now))

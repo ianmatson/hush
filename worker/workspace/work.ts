@@ -36,6 +36,8 @@ export const ANALYSIS_BATCH = 12;
 export const ANALYSIS_RETRY_MS = 5 * MINUTE_MS;
 export const ROUTES_RETRY_MS = 5 * MINUTE_MS;
 
+const NEVER = 0;
+
 export type Lifecycle = 'active' | 'paused' | 'stopped';
 export type Resource = 'github' | 'ai';
 
@@ -136,18 +138,18 @@ function wantedPulseGap(sync: Sync, now: number): number {
 	return isActive(sync, now) ? PULSE_ACTIVE_MS : PULSE_IDLE_MS;
 }
 
-function pulseGap(sync: Sync, now: number): number {
-	const points = Object.keys(sync.sourceReadAt).length;
-	const affordable = (points / PULSE_POINTS_A_MINUTE) * MINUTE_MS;
-	return Math.max(wantedPulseGap(sync, now), affordable);
-}
+const affordablePulseGap = (sync: Sync) =>
+	(Object.keys(sync.sourceReadAt).length / PULSE_POINTS_A_MINUTE) * MINUTE_MS;
 
 function sourcesDue(sync: Sync, now: number): (readonly [id: string, due: number])[] {
-	const gap = pulseGap(sync, now);
+	const gap = wantedPulseGap(sync, now);
+	const shortestGap = affordablePulseGap(sync);
+	const longestGap = Math.max(PULSE_IDLE_MS, shortestGap);
 	const slowed = slowedUntil(sync, now) ?? 0;
 	return Object.entries(sync.sourceReadAt).map(([id, readAt]) => {
-		const due = Math.min(Math.max(readAt + gap, slowed), readAt + PULSE_IDLE_MS);
-		return [id, readAt < sync.discoverAt ? Math.min(due, sync.discoverAt) : due];
+		const discovery = readAt < sync.discoverAt ? sync.discoverAt : Infinity;
+		const due = Math.max(Math.min(readAt + gap, discovery), readAt + shortestGap, slowed);
+		return [id, Math.min(due, readAt + longestGap)];
 	});
 }
 
@@ -196,7 +198,7 @@ export function nextWake(sync: Sync, interest: ReadonlySet<ItemId>, now: number)
 export function sourcesToRead(sync: Sync, now: number): string[] {
 	const due = sourcesDue(sync, now).sort(([, a], [, b]) => a - b);
 	if (!due.length || due[0][1] > now) return [];
-	const readTogether = now + pulseGap(sync, now) / 2;
+	const readTogether = now + Math.max(wantedPulseGap(sync, now), affordablePulseGap(sync)) / 2;
 	return due
 		.filter(([, at]) => at <= readTogether)
 		.slice(0, SOURCE_BATCH)
@@ -223,7 +225,7 @@ export const isDue = (at: number | null, now: number) => at !== null && at <= no
 
 export function withSources(sync: Sync, sourceIds: Iterable<string>): Sync {
 	const sourceReadAt = Object.fromEntries(
-		[...new Set(sourceIds)].map((id) => [id, sync.sourceReadAt[id] ?? 0])
+		[...new Set(sourceIds)].map((id) => [id, sync.sourceReadAt[id] ?? NEVER])
 	);
 	return { ...sync, sourceReadAt };
 }
@@ -293,6 +295,11 @@ export function sourcesRead(sync: Sync, ids: Iterable<string>, startedAt: number
 	for (const id of ids) if (id in sourceReadAt) sourceReadAt[id] = startedAt;
 	return { ...sync, sourceReadAt };
 }
+
+export const readAgainNow = (sync: Sync, sourceIds: Iterable<string>, now: number): Sync => ({
+	...sourcesRead(sync, sourceIds, NEVER),
+	projectsDue: now
+});
 
 export function discoverSoon(sync: Sync, now: number): Sync {
 	if (sync.discoverAt > now) return sync;

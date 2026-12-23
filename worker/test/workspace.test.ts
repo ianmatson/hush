@@ -13,9 +13,11 @@ import {
 } from '../workspace/engine';
 import type { Input } from '../workspace/commit';
 import {
+	discoverSoon,
 	initialSync,
 	nextPulse,
 	slowedUntil,
+	DISCOVERY_DELAY_MS,
 	PAUSE_AFTER_NO_PUSH_MS,
 	PROJECTS_EVERY_MS,
 	PULSE_ACTIVE_MS,
@@ -132,14 +134,40 @@ describe('Workspace', () => {
 		expect(nextPulse(h.workspace.schedule, h.clock())).toBe(h.clock() + PULSE_IDLE_MS);
 	});
 
+	const inSightWith = (searches: number, now: number) => ({
+		...initialSync(now),
+		visibleUntil: now + HOUR_MS,
+		sourceReadAt: Object.fromEntries(Array.from({ length: searches }, (_, k) => [k, now]))
+	});
+
 	it('spends at most ten points a minute on its searches', () => {
 		const now = 1_000_000;
-		const pulseAfter = (searches: number) => {
-			const sourceReadAt = Object.fromEntries(Array.from({ length: searches }, (_, k) => [k, now]));
-			const sync = { ...initialSync(now), visibleUntil: now + HOUR_MS, sourceReadAt };
-			return (nextPulse(sync, now) ?? 0) - now;
-		};
+		const pulseAfter = (searches: number) =>
+			(nextPulse(inSightWith(searches, now), now) ?? 0) - now;
 		expect([3, 10, 20, 60].map(pulseAfter)).toEqual([1, 1, 2, 6].map((n) => n * MINUTE_MS));
+	});
+
+	it('keeps to its budget and to a low quota when a webhook asks for the searches', () => {
+		const now = 1_000_000;
+		const asked = (searches: number) => discoverSoon(inSightWith(searches, now), now);
+		expect(nextPulse(asked(1), now)).toBe(now + DISCOVERY_DELAY_MS);
+		expect(nextPulse(asked(20), now)).toBe(now + 2 * MINUTE_MS);
+		const quota = { remaining: 400, limit: 5000, resetAt: now + 5 * MINUTE_MS };
+		expect(nextPulse({ ...asked(1), quota }, now)).toBe(quota.resetAt);
+	});
+
+	it('searches at once when a person asks for it, also with a low quota', async () => {
+		const h = started();
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 400, limit: 5000, resetAt: h.clock() + HOUR_MS };
+		};
+		await h.workspace.run(h.clock);
+		await h.workspace.run(h.clock);
+		expect(h.readers.sourceCalls).toBe(1);
+		h.workspace.refreshEverything(h.clock());
+		await h.workspace.run(h.clock);
+		expect(h.readers.sourceCalls).toBe(2);
 	});
 
 	it('goes back to the usual pace when the quota comes back', async () => {
@@ -200,6 +228,23 @@ describe('Workspace', () => {
 			})
 		);
 		h.readers.sourceResults.push(answerSearch([]));
+		await h.workspace.run(h.clock);
+		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: [], retained: ['PR_1'] });
+	});
+
+	it('keeps a member that left a search until it can read why', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		h.advance(PULSE_IDLE_MS);
+		h.readers.facts.delete('PR_1');
+		h.readers.sourceResults.push(answerSearch([]));
+		await h.workspace.run(h.clock);
+		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: ['PR_1'], retained: [] });
+		h.advance(PULSE_IDLE_MS);
+		const closedAt = new Date(h.clock()).toISOString();
+		h.readers.facts.set('PR_1', facts(1, { state: 'merged', closedAt, updatedAt: closedAt }));
 		await h.workspace.run(h.clock);
 		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: [], retained: ['PR_1'] });
 	});
