@@ -25,7 +25,7 @@
 	const EXAMPLE: Record<QueryPlace, string> = {
 		rule: 'repo:acme/* label:bug -author:bots',
 		section: 'repo:acme/* label:bug -author:bots',
-		search: 'is:open review-requested:@me'
+		search: 'is:open author:@me'
 	};
 	const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 	const NONE = -1;
