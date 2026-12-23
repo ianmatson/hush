@@ -117,8 +117,8 @@ export const keys = {
 	searchItems: (...q: string[]) => ['search-items', ...q] as const
 };
 
-export async function readAgain(queryKey: QueryKey) {
-	await queryClient.cancelQueries({ queryKey });
+export function readAgain(queryKey: QueryKey) {
+	void queryClient.cancelQueries({ queryKey }, { silent: true });
 	return queryClient.invalidateQueries({ queryKey, refetchType: 'all' });
 }
 

@@ -14,16 +14,15 @@ export function pendingChanges<Shown>(refresh: (item: ItemRef) => Promise<unknow
 		pending.set(keyOf(item), [...changesOf(item), change]);
 	}
 
-	function forget(item: ItemRef, changes: Change<Shown>[]) {
-		const left = changesOf(item).filter((change) => !changes.includes(change));
-		if (left.length) pending.set(keyOf(item), left);
-		else pending.delete(keyOf(item));
+	function takeBack(item: ItemRef, refused: Change<Shown>) {
+		const left = changesOf(item).filter((change) => change !== refused);
+		pending.set(keyOf(item), left);
 	}
 
 	const write = itemWriteQueue(async (item) => {
 		const written = changesOf(item);
 		await refresh(item).catch(() => undefined);
-		forget(item, written);
+		if (changesOf(item) === written) pending.delete(keyOf(item));
 	});
 
 	return {
@@ -35,7 +34,7 @@ export function pendingChanges<Shown>(refresh: (item: ItemRef) => Promise<unknow
 			try {
 				await write(item, send);
 			} catch (err) {
-				forget(item, [change]);
+				takeBack(item, change);
 				throw err;
 			}
 		},

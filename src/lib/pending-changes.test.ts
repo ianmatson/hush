@@ -68,6 +68,25 @@ describe('changes on their way to GitHub', () => {
 		expect(changes.over(WEB, ['first', 'second'])).toEqual(['first', 'second']);
 	});
 
+	it('made in a quick series stay until the refresh after the last one', async () => {
+		const refreshes: PromiseWithResolvers<void>[] = [];
+		const changes = pendingChanges<string[]>(() => {
+			refreshes.push(Promise.withResolvers<void>());
+			return refreshes[refreshes.length - 1].promise;
+		});
+		for (const word of ['first', 'second', 'third']) {
+			await changes.showFirst(WEB, add(word), async () => {});
+			await flush();
+		}
+		refreshes[0].resolve();
+		refreshes[1].resolve();
+		await flush();
+		expect(changes.over(WEB, [])).toEqual(['first', 'second', 'third']);
+		refreshes[2].resolve();
+		await flush();
+		expect(changes.over(WEB, [])).toEqual([]);
+	});
+
 	it('belong to one item', () => {
 		const { changes } = setup();
 		void changes.showFirst(WEB, add('new'), () => new Promise(() => {}));
