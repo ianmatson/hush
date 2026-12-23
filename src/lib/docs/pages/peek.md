@@ -66,7 +66,7 @@ The review comments on the diff show in the Files tab, under the line that they 
 
 Comment on the diff in the Files tab, as on GitHub:
 
-1. Click a line number. To comment on several lines, drag over the line numbers, or Shift+click the last line. The lines must be in one hunk.
+1. Point at a line and click the **+** before the code, or click the line number. To comment on several lines, drag from there over the other lines, or Shift+click the last line. The lines must be in one hunk.
 2. Write in the box that opens under the lines. {{key:editor.send}} adds the comment to your review, and Escape closes the box. Hush keeps what you wrote in this browser until you send it.
 3. The **Suggest a change** button (on new lines only) adds a ` ```suggestion ` block with the selected lines. Change the lines in the block, and Hush shows the change under your text, as in the diff. The author can apply it on GitHub with one click.
 
