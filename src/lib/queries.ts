@@ -74,6 +74,9 @@ export const persistOptions = {
 	buster: 'v10'
 };
 
+const inRepo = <Rest extends unknown[]>(kind: string, repo: string, ...rest: Rest) =>
+	[kind, repo.toLowerCase(), ...rest] as const;
+
 export const keys = {
 	me: ['me'] as const,
 	items: ['items'] as const,
@@ -85,25 +88,25 @@ export const keys = {
 	pushDevices: ['push-devices'] as const,
 	slack: ['slack'] as const,
 	slackMentions: (repo: string, number: number, kind: DashKind) =>
-		['slack-mentions', repo, number, kind] as const,
+		inRepo('slack-mentions', repo, number, kind),
 	teams: ['teams'] as const,
-	peek: (repo: string, number: number) => ['peek', repo, number] as const,
-	pullFiles: (repo: string, number: number, head: string) =>
-		['pull-files', repo, number, head] as const,
+	peek: (repo: string, number: number) => inRepo('peek', repo, number),
+	pullFiles: (repo: string, number: number, ...head: string[]) =>
+		inRepo('pull-files', repo, number, ...head),
 	pullCompare: (repo: string, number: number, base: string, head: string) =>
-		['pull-compare', repo, number, base, head] as const,
-	pullViewed: (repo: string, number: number) => ['pull-viewed', repo, number] as const,
+		inRepo('pull-compare', repo, number, base, head),
+	pullViewed: (repo: string, number: number) => inRepo('pull-viewed', repo, number),
 	pullCommits: (repo: string, number: number, head: string) =>
-		['pull-commits', repo, number, head] as const,
-	commitDiff: (repo: string, sha: string) => ['commit-diff', repo, sha] as const,
-	fileLines: (repo: string, blob: string) => ['file-lines', repo, blob] as const,
-	reviewThreads: (repo: string, number: number) => ['review-threads', repo, number] as const,
-	projects: (repo: string, number: number) => ['projects', repo, number] as const,
+		inRepo('pull-commits', repo, number, head),
+	commitDiff: (repo: string, sha: string) => inRepo('commit-diff', repo, sha),
+	fileLines: (repo: string, blob: string) => inRepo('file-lines', repo, blob),
+	reviewThreads: (repo: string, number: number) => inRepo('review-threads', repo, number),
+	projects: (repo: string, number: number) => inRepo('projects', repo, number),
 	fieldOptions: (field: ItemField, repo: string, q: string) =>
-		['field-options', field, repo, q] as const,
+		inRepo('field-options', repo, field, q),
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
-		['suggest', repo, kind, query, from] as const,
+		inRepo('suggest', repo, kind, query, from),
 	searchCount: (q: string) => ['search-count', q] as const
 };
 

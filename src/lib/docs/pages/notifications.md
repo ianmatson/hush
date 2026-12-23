@@ -80,7 +80,7 @@ In settings.json this is [`quietHours`](/docs/settings#quiethours).
 
 ## Alert history
 
-The bell in the header lists your last 100 alerts from the last 30 days, by day, newest first, also those that waited during quiet hours. A dot marks the alerts that are new since you last opened the list.
+The bell in the header lists up to 100 alerts from the last 30 days, by day, newest first, also those that waited during quiet hours. A dot marks the alerts that are new since you last opened the list.
 
 Choose an alert to open the [full page](/docs/peek#full-page) of its pull request or issue.
 

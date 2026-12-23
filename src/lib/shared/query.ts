@@ -738,7 +738,7 @@ export function formatQuery(when: RuleMatch): string {
 		if (w.bots && when[w.bots] === false) parts.push(`-${w.key}:${BOTS_VALUE}`);
 	}
 	if (when.draft !== undefined) parts.push(`${when.draft ? '' : '-'}is:draft`);
-	for (const s of when.state ?? []) parts.push(`is:${s}`);
+	if (when.state?.length) parts.push(`is:${when.state.join(',')}`);
 	// Free words last, as people type them.
 	if (when.text) parts.push(...tokens(when.text).map(quote));
 	return parts.join(' ');

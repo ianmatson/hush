@@ -2,6 +2,7 @@ import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
 import { attempt } from '$lib/attempt';
 import { cachedSettings, keys, queryClient, updateCachedSettings } from '$lib/queries';
+import { pick } from '$lib/shared/pick';
 import type { PushFact } from '$lib/shared/push-facts';
 import {
 	settingsOverrides,
@@ -60,9 +61,6 @@ export async function applySettings(patch: SettingsPatch, replace = false): Prom
 	if (patch.dash || replace) void queryClient.invalidateQueries({ queryKey: keys.items });
 }
 
-const earlierValues = (settings: Settings, patch: SettingsPatch): SettingsPatch =>
-	Object.fromEntries(Object.keys(patch).map((key) => [key, settings[key as keyof Settings]]));
-
 export async function saveSettings(
 	patch: SettingsPatch,
 	message?: string,
@@ -70,7 +68,8 @@ export async function saveSettings(
 ): Promise<boolean> {
 	const settings = cachedSettings();
 	if (!settings) return false;
-	const before = replace ? settingsOverrides(settings) : earlierValues(settings, patch);
+	const changed = Object.keys(patch) as (keyof Settings)[];
+	const before = replace ? settingsOverrides(settings) : pick(settings, changed);
 	const saving = applySettings(patch, replace);
 	const step = undoable(async () => {
 		if (!(await attempt(() => applySettings(before, replace)))) return;

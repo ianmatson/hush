@@ -54,12 +54,13 @@
 
 	const SEEN_AFTER_MS = 1500;
 
-	const repo = $derived(`${page.params.owner}/${page.params.repo}`);
+	const repoInUrl = $derived(`${page.params.owner}/${page.params.repo}`);
 	const number = $derived(Number(page.params.number));
-	const itemKey = $derived(subjectKey(repo, number));
 
-	const q = createQuery(() => peekQuery(repo, number));
+	const q = createQuery(() => peekQuery(repoInUrl, number));
 	const me = createQuery(meQuery);
+	const repo = $derived(q.data?.repo ?? repoInUrl);
+	const itemKey = $derived(subjectKey(repo, number));
 
 	const pr = $derived(q.data?.kind === 'pr' ? q.data.pr : undefined);
 	const onFilesTab = $derived(page.params.tab === FILES_TAB && q.data?.kind !== 'issue');

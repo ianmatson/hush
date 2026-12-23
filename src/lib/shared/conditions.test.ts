@@ -36,7 +36,8 @@ describe('the conditions of a query', () => {
 		'from:bob author:bots',
 		'(label:bug) (label:urgent)',
 		'label:x OR (label:a (label:b))',
-		'is:pr is:draft'
+		'is:pr is:draft',
+		'is:open,merged label:bug'
 	])('keeps the meaning of %s', (query) => {
 		const back = roundTrip(query);
 		expect(parseExpr(back).errors).toEqual([]);

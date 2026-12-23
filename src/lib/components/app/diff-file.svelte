@@ -30,6 +30,7 @@
 		lineAnchors,
 		parsePatch,
 		placeThreads,
+		sharesSideWithEnds,
 		splitRows,
 		type DiffHunk,
 		type DiffLine,
@@ -114,6 +115,8 @@
 		picked.hunk === h &&
 		at >= Math.min(picked.from, picked.to) &&
 		at <= Math.max(picked.from, picked.to);
+	const isPickedHalf = (line: DiffLine, h: number, at: number) =>
+		!!picked && isPicked(h, at) && sharesSideWithEnds(hunks[h], picked, line);
 	const endsAt = (lines: LineRange, h: number, ats: (number | undefined)[]) =>
 		lines.hunk === h && ats.includes(Math.max(lines.from, lines.to));
 	const linesTo = (hunk: number, at: number, extend: boolean): LineRange => ({
@@ -460,7 +463,7 @@
 			id={numberCellId(number, diffSide)}
 			class={cn(
 				'group/line relative px-2 text-right align-top text-muted-foreground tabular-nums select-none',
-				isPicked(h, cell.at) || isTargetLine(number, diffSide)
+				isPickedHalf(cell.line, h, cell.at) || isTargetLine(number, diffSide)
 					? MARKED_NUMBER_TONE
 					: cell.line.kind === 'context'
 						? ''

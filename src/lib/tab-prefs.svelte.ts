@@ -1,3 +1,4 @@
+import { pick } from '$lib/shared/pick';
 import { loadPrefs, savePrefs, TAB_STATUS_KEY, type TabStatusPrefs } from '$lib/tab-status';
 import { undoable } from '$lib/undo.svelte';
 
@@ -13,9 +14,9 @@ export const tabPrefs = {
 		return prefs;
 	},
 	change(patch: Partial<TabStatusPrefs>) {
-		const before = prefs;
-		show({ ...before, ...patch });
-		return undoable(() => show(before));
+		const before = pick(prefs, Object.keys(patch) as (keyof TabStatusPrefs)[]);
+		show({ ...prefs, ...patch });
+		return undoable(() => show({ ...prefs, ...before }));
 	},
 	followOtherTabs() {
 		const reload = (e: StorageEvent) => {

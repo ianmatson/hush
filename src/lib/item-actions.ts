@@ -5,6 +5,7 @@ import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
 import { pinsAfter, type CategoryPin } from '$lib/shared/categories';
 import { groupedBy } from '$lib/shared/grouped-by';
 import { UNTIL_NEW_ACTIVITY, snoozeLabel, type SnoozeChoice } from '$lib/shared/item-snooze';
+import { pick } from '$lib/shared/pick';
 import { lowerFirstWord } from '$lib/shared/text';
 import type { CategoryGroup, DashItem } from '$lib/shared/types';
 import { undoable } from '$lib/undo.svelte';
@@ -43,11 +44,8 @@ const PIN_FIELDS = ['categories', 'pinnedCategories'] as const satisfies (keyof 
 
 type ActionFields = readonly (keyof DashItem)[];
 
-const pickFields = (item: DashItem, fields: ActionFields): Partial<DashItem> =>
-	Object.fromEntries(fields.map((field) => [field, item[field]]));
-
 const fieldsById = (items: DashItem[], fields: ActionFields) =>
-	new Map(items.map((item) => [item.id, pickFields(item, fields)]));
+	new Map(items.map((item) => [item.id, pick(item, fields)]));
 
 const describe = (items: DashItem[]) =>
 	items.length === 1 ? items[0].title : `${items.length} items`;

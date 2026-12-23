@@ -18,6 +18,7 @@ import {
 	pullFilePageCount,
 	rangeSinceReview,
 	selectedNewText,
+	sharesSideWithEnds,
 	splitPath,
 	splitRows,
 	suggestionBlock,
@@ -378,9 +379,23 @@ describe('commentTarget', () => {
 describe('suggestions', () => {
 	const [hunk] = parsePatch(['@@ -1,3 +1,3 @@', ' a', '-b', '+B', ' c'].join('\n'));
 
-	it('takes the new text of a range without deleted lines', () => {
+	it('takes the new text of a range that starts and ends on new lines', () => {
 		expect(selectedNewText(hunk, 2, 3)).toBe('B\nc');
+		expect(selectedNewText(hunk, 3, 0)).toBe('a\nB\nc');
+		expect(selectedNewText(hunk, 1, 1)).toBe(null);
 		expect(selectedNewText(hunk, 1, 2)).toBe(null);
+		expect(selectedNewText(hunk, 0, 1)).toBe(null);
+	});
+
+	it('marks only the sides that a range starts or ends on in the split view', () => {
+		const marked = (from: number, to: number) =>
+			hunk.lines
+				.filter((line) => sharesSideWithEnds(hunk, { hunk: 0, from, to }, line))
+				.map((line) => line.text);
+		expect(marked(0, 2)).toEqual(['a', 'B', 'c']);
+		expect(marked(2, 0)).toEqual(['a', 'B', 'c']);
+		expect(marked(1, 1)).toEqual(['a', 'b', 'c']);
+		expect(marked(1, 2)).toEqual(['a', 'b', 'B', 'c']);
 	});
 
 	it('builds and reads a suggestion block', () => {

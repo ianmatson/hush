@@ -773,7 +773,7 @@
 										<LineCommentBox
 											label={details.label}
 											draftKey={details.draftKey}
-											selectedText={details.target.side === 'RIGHT' ? details.selectedText : null}
+											selectedText={details.selectedText}
 											hasPendingReview={!!pendingReview}
 											onsubmit={(body, single) => addComment(details.target, body, single)}
 											oncancel={() => (selection = null)}

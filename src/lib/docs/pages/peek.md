@@ -5,7 +5,7 @@ description: Read a pull request or issue without leaving Hush, and approve, com
 
 ## Open the peek
 
-The peek shows one pull request or issue next to your list. Click a row, or press {{key:list.peek}}. On a wide screen, the peek is a panel on the right that grows with the screen, the list stays visible, and the peek follows the cursor as you move with {{key:list.next}} and {{key:list.prev}}. On a phone, the peek is a sheet that covers the list. To open the full page on a click, set **Settings → Appearance → Lists → Click opens** to **Full page**.
+The peek shows one pull request or issue next to your list. Click a row, or press {{key:list.peek}}. On a wide screen, the peek is a panel on the right that grows with the screen, the list stays visible, and the peek follows the cursor as you move with {{key:list.next}} and {{key:list.prev}}. On a phone or in a narrow window, the peek is a sheet that covers the list, and the keys that select items or change the list wait until you close it. To open the full page on a click, set **Settings → Appearance → Lists → Click opens** to **Full page**.
 
 - {{key:list.peek}} or {{key:list.escape}} closes it. On a phone, drag it down.
 - The arrows at the top go to the previous and the next item of the list.
@@ -122,7 +122,7 @@ When the peek opens an item, Hush marks it as read. This stays in Hush: it does 
 
 The bar at the bottom of the peek has two parts:
 
-1. The buttons of the view: **Snooze** and **Copy link**.
+1. The buttons of the view: **Snooze** and **Copy link**. While you have a selection next to the peek, its own bar has them.
 2. The **actions on GitHub**: a main button, and **More** for the rest, in three groups: the review, the merge, and the state. On the full page, More is the **…** button at the right end of the bar.
 
 The main button is the action that fits what the item asks of you: **Approve** for a review, **Re-run failed jobs** when CI fails on your PR, and **Merge** when it is ready. To reply, use the comment box at the end of the conversation (there is no Comment button in the bar).

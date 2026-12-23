@@ -88,6 +88,6 @@
 		{canDeleteBranch}
 		{p}
 		notice={stackNotice}
-		onconfirm={() => send('merge')}
+		onconfirm={() => askedToMerge && send('merge')}
 	/>
 {/if}

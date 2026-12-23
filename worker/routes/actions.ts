@@ -209,7 +209,7 @@ const app = routes()
 				if (plan.kind === 'link') failure = await linkStack(token, repo, plan.chainBottomFirst);
 				if (failure) break;
 				if (plan.kind === 'link' || plan.kind === 'stack') {
-					const merge = await mergeStackThrough(token, repo, number, b.method);
+					const merge = await mergeStackThrough(token, repo, refs, b.method);
 					if ('error' in merge) failure = merge;
 					else stillMerging = merge.stillMerging;
 					break;

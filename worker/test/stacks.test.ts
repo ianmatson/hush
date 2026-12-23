@@ -97,6 +97,22 @@ describe('readStack', () => {
 });
 
 describe('mergeStackThrough', () => {
+	const pr = { number: 1, headOid: 'a'.repeat(40) };
+
+	it('merges only the commit that you saw', async () => {
+		const calls = gitHub(() => ({ body: { status: 'merged' } }));
+		await mergeStackThrough('t', 'acme/web', pr, 'SQUASH');
+		expect(JSON.parse(String(calls[0].init.body))).toMatchObject({
+			sha: pr.headOid,
+			merge_method: 'squash'
+		});
+	});
+
+	it('does not call a place in the merge queue a merge', async () => {
+		gitHub(() => ({ body: { status: 'enqueued' } }));
+		expect(await mergeStackThrough('t', 'acme/web', pr, 'SQUASH')).toEqual({ stillMerging: true });
+	});
+
 	it('waits for the merge GitHub runs in the background', async () => {
 		vi.useFakeTimers();
 		let polls = 0;
@@ -111,7 +127,7 @@ describe('mergeStackThrough', () => {
 						: { status: 'failed', details: { message: 'Conflicts.' } }
 			};
 		});
-		const result = mergeStackThrough('t', 'acme/web', 1, 'SQUASH');
+		const result = mergeStackThrough('t', 'acme/web', pr, 'SQUASH');
 		await vi.runAllTimersAsync();
 		expect(await result).toEqual({ error: 'Conflicts.', status: 422 });
 		vi.useRealTimers();
@@ -124,7 +140,7 @@ describe('mergeStackThrough', () => {
 				? { body: { status: 'pending' } }
 				: { status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }
 		);
-		const result = mergeStackThrough('t', 'acme/web', 1, 'SQUASH');
+		const result = mergeStackThrough('t', 'acme/web', pr, 'SQUASH');
 		await vi.runAllTimersAsync();
 		expect(await result).toEqual({ stillMerging: true });
 		vi.useRealTimers();
@@ -137,7 +153,7 @@ describe('mergeStackThrough', () => {
 				? { body: { status: 'merged' } }
 				: { status: 202, body: { status: 'pending', details: { uuid: 'u1' } } }
 		);
-		const result = mergeStackThrough('t', 'acme/web', 1, 'SQUASH');
+		const result = mergeStackThrough('t', 'acme/web', pr, 'SQUASH');
 		await vi.runAllTimersAsync();
 		expect(await result).toEqual({ stillMerging: false });
 		vi.useRealTimers();

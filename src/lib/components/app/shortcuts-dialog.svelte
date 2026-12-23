@@ -32,26 +32,28 @@
 		<div
 			bind:this={scroller}
 			tabindex="-1"
-			class="-mx-5 -mb-5 gap-10 overflow-y-auto overscroll-contain px-5 pb-1 outline-none sm:columns-2 lg:columns-3"
+			class="-mx-5 -mb-5 overflow-y-auto overscroll-contain px-5 outline-none"
 		>
-			{#each shortcutGroups() as group (group.heading)}
-				<section class="mb-5 break-inside-avoid" aria-label={group.heading}>
-					<h3 class="mb-1 text-2xs font-medium text-muted-foreground">{group.heading}</h3>
-					<dl>
-						{#each group.shortcuts as { label, keys } (label)}
-							<div class="flex min-h-7 items-center gap-4 text-ui">
-								<dt class="min-w-0 flex-1">{label}</dt>
-								<dd class="flex items-center gap-1.5">
-									{#each keys as chord, k (chord)}
-										{#if k}<span class="text-xs text-muted-foreground/60">or</span>{/if}
-										<Keys text={chord} />
-									{/each}
-								</dd>
-							</div>
-						{/each}
-					</dl>
-				</section>
-			{/each}
+			<div class="gap-10 sm:columns-2 lg:columns-3">
+				{#each shortcutGroups() as group (group.heading)}
+					<section class="break-inside-avoid pb-5" aria-label={group.heading}>
+						<h3 class="mb-1 text-2xs font-medium text-muted-foreground">{group.heading}</h3>
+						<dl>
+							{#each group.shortcuts as { label, keys } (label)}
+								<div class="flex min-h-7 items-center gap-4 text-ui">
+									<dt class="min-w-0 flex-1">{label}</dt>
+									<dd class="flex items-center gap-1.5">
+										{#each keys as chord, k (chord)}
+											{#if k}<span class="text-xs text-muted-foreground/60">or</span>{/if}
+											<Keys text={chord} />
+										{/each}
+									</dd>
+								</div>
+							{/each}
+						</dl>
+					</section>
+				{/each}
+			</div>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

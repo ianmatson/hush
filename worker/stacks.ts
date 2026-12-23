@@ -151,12 +151,16 @@ export type StackMergeResult = WriteFailure | { stillMerging: boolean };
 export async function mergeStackThrough(
 	token: string,
 	repo: string,
-	number: number,
+	{ number, headOid }: Pick<MergeRefs, 'number' | 'headOid'>,
 	method: MergeMethod
 ): Promise<StackMergeResult> {
 	const res = await gh(token, `/repos/${repo}/pulls/${number}/merge-async`, {
 		method: 'PUT',
-		body: JSON.stringify({ merge_method: method.toLowerCase(), merge_action: 'default' })
+		body: JSON.stringify({
+			sha: headOid,
+			merge_method: method.toLowerCase(),
+			merge_action: 'default'
+		})
 	});
 	if (!res.ok) return restWriteFailure(res);
 	let result = (await res.json().catch(() => ({}))) as AsyncMergeResult;
@@ -168,5 +172,5 @@ export async function mergeStackThrough(
 	}
 	if (result.status === 'failed')
 		return refusedWrite(result.details?.message ?? 'GitHub could not merge it.');
-	return { stillMerging: result.status === 'pending' };
+	return { stillMerging: result.status !== 'merged' };
 }

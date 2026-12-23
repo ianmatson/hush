@@ -183,18 +183,22 @@
 	});
 
 	function linkGroup(text: string): PaletteGroup | null {
-		const path = inAppPathForGitHubUrl(text);
-		const link = path && parseGitHubItemUrl(text);
+		const url = URL.canParse(text) ? text : `https://${text}`;
+		const path = inAppPathForGitHubUrl(url);
+		const link = path && parseGitHubItemUrl(url);
 		if (!link) return null;
 		const name = `${link.repo} #${link.number}`;
-		const known = items.data?.rows.find((i) => i.repo === link.repo && i.number === link.number);
+		const repo = link.repo.toLowerCase();
+		const known = items.data?.rows.find(
+			(i) => i.repo.toLowerCase() === repo && i.number === link.number
+		);
 		const command = {
 			key: 'link',
 			label: known?.title ?? name,
 			detail: known && name,
 			icon: known ? stateIcon(known) : iconOfState(link.kind, 'open'),
 			tone: known && stateTone(known),
-			url: text,
+			url,
 			run: () => goto(path)
 		};
 		return { heading: 'Open in Hush', commands: [command] };

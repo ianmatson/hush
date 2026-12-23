@@ -30,6 +30,17 @@ describe('refetchUnlessLive', () => {
 	});
 });
 
+describe('keys', () => {
+	it('find an item under each spelling of its repository, as GitHub does', () => {
+		expect(keys.peek('posthog/posthog', 7)).toEqual(keys.peek('PostHog/posthog', 7));
+	});
+
+	it('find the files of a pull request at every commit', () => {
+		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'abc123'), []);
+		expect(queryClient.getQueriesData({ queryKey: keys.pullFiles('acme/web', 7) })).toHaveLength(1);
+	});
+});
+
 describe('suggestQuery', () => {
 	it('keeps answers for different source repos apart', () => {
 		const fromWeb = suggestQuery('acme/api', 'ref', '12', 'acme/web').queryKey;

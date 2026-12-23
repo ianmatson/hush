@@ -35,7 +35,7 @@
 
 	const count = $derived(counted(pending.comments, 'comment'));
 
-	function showFinished() {
+	function showFinished(repo: string, number: number) {
 		const threads = keys.reviewThreads(repo, number);
 		queryClient.setQueryData<ReviewThreads>(
 			threads,
@@ -50,12 +50,12 @@
 		[doing, done]: [string, string],
 		work: () => Promise<unknown>
 	) {
-		const { id } = pending;
+		const reviewed = { id: pending.id, repo, number };
 		busy = how;
 		const finished = await withProgress(doing, done, async () => {
 			await work();
-			clearDraft(`review:${id}`);
-			showFinished();
+			clearDraft(`review:${reviewed.id}`);
+			showFinished(reviewed.repo, reviewed.number);
 		});
 		busy = null;
 		if (finished) open = false;

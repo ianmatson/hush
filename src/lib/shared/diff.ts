@@ -586,6 +586,13 @@ export interface LineRange {
 	to: number;
 }
 
+export function sharesSideWithEnds(hunk: DiffHunk, { from, to }: LineRange, line: DiffLine) {
+	const side = lineSide(line)?.side;
+	return (
+		line.kind === 'context' || [from, to].some((end) => lineSide(hunk.lines[end])?.side === side)
+	);
+}
+
 export function commentTarget(
 	path: string,
 	hunk: DiffHunk,
@@ -609,8 +616,9 @@ export function commentTarget(
 
 export function selectedNewText(hunk: DiffHunk, fromIndex: number, toIndex: number): string | null {
 	const lines = hunk.lines.slice(Math.min(fromIndex, toIndex), Math.max(fromIndex, toIndex) + 1);
-	if (lines.some((l) => l.kind === 'del' || l.kind === 'note')) return null;
-	return lines.map((l) => l.text).join('\n');
+	const newLines = lines.filter((line) => lineSide(line)?.side === 'RIGHT');
+	const endsOnNewLines = newLines.at(0) === lines.at(0) && newLines.at(-1) === lines.at(-1);
+	return endsOnNewLines ? newLines.map((line) => line.text).join('\n') : null;
 }
 
 const SUGGESTION_FENCE = '```suggestion';

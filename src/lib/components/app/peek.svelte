@@ -68,7 +68,7 @@
 	{#snippet footer()}
 		{#if target}
 			{#if target.item}{@render page?.footer(target.item)}{/if}
-			<div class="ml-auto">
+			<div class="ml-auto min-h-control">
 				<GhActions
 					repo={target.repo}
 					number={target.number}

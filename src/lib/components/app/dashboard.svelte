@@ -613,21 +613,23 @@
 		runCommand(e, VIEW_SCOPES, {
 			'list.next': () => move(1),
 			'list.prev': () => move(-1),
-			'list.extendNext': () => move(1, true),
-			'list.extendPrev': () => move(-1, true),
-			'list.select': () => row && sel.toggle(row.id),
-			'list.selectAll': () => sel.all(order),
 			'list.peek': () => (peekOpen ? peek.close() : row && take()),
 			'list.escape': () => (selectedInSight.length ? sel.clear() : peek.close()),
 			'list.refresh': refresh,
-			'dash.showSnoozed': () => (showSnoozed = !showSnoozed),
 			'dash.stackUp': () => stepStack(1),
 			'dash.stackDown': () => stepStack(-1),
-			'dash.kind': () =>
-				options.length > 1 && show(options[(options.indexOf(showing) + 1) % options.length]),
-			...Object.fromEntries(
-				views.slice(0, 9).map(({ id }, n) => [`dash.view.${n + 1}`, () => goto(`/v/${id}`)])
-			),
+			...(!peekCoversTheList && {
+				'list.extendNext': () => move(1, true),
+				'list.extendPrev': () => move(-1, true),
+				'list.select': () => row && sel.toggle(row.id),
+				'list.selectAll': () => sel.all(order),
+				'dash.showSnoozed': () => (showSnoozed = !showSnoozed),
+				'dash.kind': () =>
+					options.length > 1 && show(options[(options.indexOf(showing) + 1) % options.length]),
+				...Object.fromEntries(
+					views.slice(0, 9).map(({ id }, n) => [`dash.view.${n + 1}`, () => goto(`/v/${id}`)])
+				)
+			}),
 			...(inView && {
 				'list.open': () => openInView(itemInView?.actionUrl ?? inView.url),
 				'list.openGitHub': () => openInView(inView.url),
@@ -900,13 +902,15 @@
 {/snippet}
 
 {#snippet peekFooter(i: DashItem)}
-	<SnoozeButton items={[i]} {actions} />
-	<IconButton
-		icon={Link}
-		label="Copy link"
-		command="list.copy"
-		onclick={() => copyItemLinks([i.id])}
-	/>
+	{#if !selectedInSight.length}
+		<SnoozeButton items={[i]} {actions} />
+		<IconButton
+			icon={Link}
+			label="Copy link"
+			command="list.copy"
+			onclick={() => copyItemLinks([i.id])}
+		/>
+	{/if}
 {/snippet}
 
 <Peek />
