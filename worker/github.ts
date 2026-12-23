@@ -275,8 +275,9 @@ export async function revokeGrant(
 		},
 		body: JSON.stringify({ access_token: token })
 	}).catch(() => null);
-	if (!res?.ok) console.error('grant revoke failed', res?.status ?? 'no answer');
-	return !!res && res.status < 500;
+	if (res?.ok || res?.status === 404) return true;
+	console.error('grant revoke failed', res?.status ?? 'no answer');
+	return false;
 }
 
 export function rateLimitRetryAt(headers: Headers, now = Date.now()): number | undefined {

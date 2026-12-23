@@ -178,8 +178,8 @@ describe('deleting the account', () => {
 		expect(h.users()).toEqual([]);
 	});
 
-	it('deletes nothing while GitHub does not answer', async () => {
-		h.github.revokeStatus = 502;
+	it.each([502, 429, 401])('deletes nothing when GitHub answers %i', async (status) => {
+		h.github.revokeStatus = status;
 		expect((await deleteAccount()).status).toBe(502);
 		expect(h.workspace.stop).not.toHaveBeenCalled();
 		expect(h.users()).toEqual([{ id: 1 }]);

@@ -299,7 +299,7 @@ const app = routes()
 		const token = await appToken(c.env, u);
 		if (token && !(await revokeGrant(c.env, token)))
 			return c.json(
-				{ error: 'GitHub did not answer, so Hush deleted nothing. Try again in a moment.' },
+				{ error: "GitHub did not end Hush's access, so nothing is deleted. Try again soon." },
 				502
 			);
 		await authorization(c.env)?.revokeAll(u.id);
