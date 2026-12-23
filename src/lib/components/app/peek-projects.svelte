@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { api } from '$lib/api';
 	import { attempt } from '$lib/attempt';
-	import { keys, projectsQuery, queryClient, refetchUnlessLive } from '$lib/queries';
+	import { addToBoard, removeFromBoard, setBoardStatus, shownBoardItems } from '$lib/board-edits';
+	import { projectsQuery } from '$lib/queries';
 	import { MARK_DOT } from '$lib/marks';
 	import { cn } from '$lib/utils';
 	import {
 		statusColor,
 		statusOf,
-		type ProjectEdit,
 		type ProjectItemDTO,
 		type ProjectStatusOption
 	} from '$lib/shared/projects';
@@ -28,14 +27,14 @@
 	const NO_STATUS = 'none';
 	const q = createQuery(() => projectsQuery(repo, number));
 	const editable = $derived(q.data?.access === 'edit');
-	const items = $derived(q.data?.items ?? []);
+	const items = $derived(shownBoardItems({ repo, number }, q.data?.items ?? []));
 	const first = $derived(items[0]);
 	const firstStatus = $derived(first ? statusOf(first.status) : null);
 
 	let open = $state(false);
 	let search = $state('');
 	let openItemId = $state<string | null>(null);
-	let saving = $state(false);
+	let adding = $state(false);
 	let searchInput = $state<HTMLInputElement | null>(null);
 	let highlighted = $state('');
 
@@ -83,46 +82,31 @@
 		searchInput?.focus({ preventScroll: true });
 	}
 
-	async function edit(change: ProjectEdit, done: string) {
-		saving = true;
-		if (await attempt(() => api.editProject(change), done)) {
-			await queryClient.invalidateQueries({ queryKey: keys.projects(repo, number) });
-			refetchUnlessLive(keys.items);
-		}
-		saving = false;
-	}
-
-	function setStatus(item: ProjectItemDTO, optionId: string) {
+	function setStatus(item: ProjectItemDTO, optionId: string | null) {
 		show(null);
-		if (!item.status || optionId === (item.status.optionId ?? NO_STATUS)) return;
-		const option = item.status.options.find((o) => o.id === optionId);
-		void edit(
-			{
-				action: 'status',
-				projectId: item.project.id,
-				itemId: item.id,
-				fieldId: item.status.fieldId,
-				optionId: option ? option.id : null
-			},
-			`${item.project.title}: ${option?.name ?? 'No status'}`
-		);
+		const { status } = item;
+		if (!status || optionId === status.optionId) return;
+		void attempt(() => setBoardStatus({ repo, number }, item, status.fieldId, optionId));
 	}
 
-	function add(projectId: string) {
+	async function add(projectId: string) {
 		const target = q.data?.others.find((p) => p.id === projectId);
-		if (!target || !q.data?.contentId) return;
+		const contentId = q.data?.contentId;
+		if (!target || !contentId) return;
 		search = '';
-		void edit(
-			{ action: 'add', projectId: target.id, contentId: q.data.contentId },
+		adding = true;
+		await attempt(
+			() => addToBoard({ repo, number }, target.id, contentId),
 			`Added to ${target.title}`
 		);
+		adding = false;
 	}
 
 	function remove(item: ProjectItemDTO) {
 		if (!confirm(`Remove from ${item.project.title}? Its fields on the project are lost.`)) return;
 		show(null);
-		void edit(
-			{ action: 'remove', projectId: item.project.id, itemId: item.id },
+		void attempt(
+			() => removeFromBoard({ repo, number }, item),
 			`Removed from ${item.project.title}`
 		);
 	}
@@ -224,8 +208,8 @@
 											value={NO_STATUS}
 											data-checked={current === NO_STATUS}
 											aria-checked={current === NO_STATUS}
-											disabled={!editable || saving}
-											onSelect={() => setStatus(openItem, NO_STATUS)}
+											disabled={!editable}
+											onSelect={() => setStatus(openItem, null)}
 										>
 											{@render dot(null)}No status
 										</Command.Item>
@@ -235,7 +219,7 @@
 											value={o.id}
 											data-checked={current === o.id}
 											aria-checked={current === o.id}
-											disabled={!editable || saving}
+											disabled={!editable}
 											onSelect={() => setStatus(openItem, o.id)}
 										>
 											{@render dot(o)}<span class="truncate">{o.name}</span>
@@ -252,7 +236,6 @@
 									<Command.Item
 										value="remove"
 										class="text-destructive data-selected:text-destructive"
-										disabled={saving}
 										onSelect={() => remove(openItem)}>Remove from project</Command.Item
 									>
 								</Command.Group>
@@ -277,7 +260,7 @@
 							{#if shownOthers.length}
 								<Command.Group heading="Add to a project" value="others">
 									{#each shownOthers as other (other.id)}
-										<Command.Item value={other.id} disabled={saving} onSelect={() => add(other.id)}>
+										<Command.Item value={other.id} disabled={adding} onSelect={() => add(other.id)}>
 											<SquareKanban class="text-muted-foreground" />
 											<span class="truncate">{other.title}</span>
 										</Command.Item>

@@ -14,6 +14,7 @@
 	let {
 		repo,
 		number,
+		base,
 		head,
 		changedFiles,
 		additions,
@@ -22,6 +23,7 @@
 	}: {
 		repo: string;
 		number: number;
+		base: string;
 		head: string;
 		changedFiles: number;
 		additions: number;
@@ -31,7 +33,7 @@
 
 	let open = $state(false);
 	const q = createQuery(() => ({
-		...pullFilesQuery(repo, number, head, changedFiles),
+		...pullFilesQuery(repo, number, { base, head, changedFiles }),
 		enabled: open
 	}));
 	const filesPath = $derived(`${itemPagePath(repo, number, 'pr')}/${FILES_TAB}`);

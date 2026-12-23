@@ -74,6 +74,13 @@ export function getUser(env: Env, id: number) {
 		.first<UserRow>();
 }
 
+export async function isSignedIn(env: Env, session: string): Promise<boolean> {
+	const found = await env.DB.prepare('SELECT 1 FROM sessions WHERE id_hash = ?')
+		.bind(session)
+		.first();
+	return found !== null;
+}
+
 /** What each stored token is bound to (see encryptSecret): the user, and the column. */
 export const tokenContext = (userId: number, which: 'token' | 'app_token') =>
 	`user:${userId}:${which}`;

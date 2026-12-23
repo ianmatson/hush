@@ -1,6 +1,6 @@
 import { GH_ACTIONS, MERGE_LABEL } from '$lib/shared/actions';
 import { KEEP_CLOSED_HOURS } from '$lib/shared/closed-items';
-import { MAX_QUERIES, MAX_TEAMS_PER_SECTION } from '$lib/shared/dashboard';
+import { MAX_SEARCH_TEAMS } from '$lib/shared/dashboard';
 import {
 	DEFAULT_VIEWS,
 	MAX_SEARCH_CHARS,
@@ -27,6 +27,7 @@ import { DEFAULT_MENUS, MAX_MENU_ITEMS, MENU_ITEMS, SEP, type MenuKind } from '$
 import {
 	IS_VALUES,
 	MAX_CONDITION_CHARS,
+	MAX_SEARCH_CHOICES,
 	WORDS,
 	wordWorksIn,
 	type QueryWord
@@ -51,18 +52,18 @@ import { DEFAULT_ROWS, ROW_PARTS } from '$lib/shared/row-parts';
 import { DEFAULT_TABLE_COLUMNS, ROW_LAYOUTS, TABLE_COLUMNS } from '$lib/shared/row-layout';
 import {
 	ALERT_HISTORY_MS,
-	DISCOVERY_GAP_MS,
 	MAX_INDIVIDUAL_PUSHES,
 	MAX_ANALYSIS_QUEUE,
-	NOTIFICATIONS_ACTIVE_MS,
-	NOTIFICATIONS_IDLE_MS,
 	PAUSE_AFTER_NO_PUSH_MS,
 	PAUSE_AFTER_WITH_PUSH_MS,
-	SOURCE_EVERY_MS,
+	PULSE_ACTIVE_MS,
+	PULSE_IDLE_MS,
+	PULSE_IN_USE_MS,
+	SAFETY_READ_EVERY_MS,
 	TEAMS_EVERY_MS
 } from '../../../worker/workspace/work';
+import { FOCUS_LASTS_MS } from '$lib/shared/presence';
 import {
-	APP_FOCUS_LASTS_MS,
 	DIGEST_MINUTES,
 	LIMIT_COUNT,
 	LIMIT_MINUTES,
@@ -139,7 +140,7 @@ A snooze that ends always alerts you.
 	},
 	pushDigestMinutes: {
 		type: 'number or null',
-		body: `Send alerts together: what comes in waits, and one alert lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${NOTIFICATIONS_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each alert goes at once.
+		body: `Send alerts together: what comes in waits, and one alert lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${PULSE_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each alert goes at once.
 
 \`\`\`json settings
 { "pushDigestMinutes": 60 }
@@ -155,7 +156,7 @@ A snooze that ends always alerts you.
 	},
 	pushWhileOpen: {
 		type: 'boolean',
-		body: `Off (default): while you use Hush on any device, what is new shows only in Hush. Hush counts as in use when its tab or app has focus and you used it in the last ${APP_FOCUS_LASTS_MS / MINUTE_MS} minutes. On: alerts go at all times.`
+		body: `Off (default): while you use Hush on any device, what is new shows only in Hush. Hush counts as in use when its tab or app has focus and you used it in the last ${FOCUS_LASTS_MS / MINUTE_MS} minutes. On: alerts go at all times.`
 	},
 	'alertChannels.push': {
 		type: 'boolean',
@@ -200,15 +201,15 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 
 - \`id\`: 1 to 40 lower-case letters, digits, or dashes. Unique. The view's page (\`/v/<id>\`) and feed use it.
 - \`name\`: up to ${MAX_NAME_CHARS} characters. The tab label.
-- \`searches\`: up to ${MAX_VIEW_SEARCHES} searches in the [query language](/docs/query-language#in-a-views-search), 1 to ${MAX_SEARCH_CHARS} characters each. Hush sends the GitHub words to GitHub and checks the Hush words on the results. \`@me\` is you. \`@team\` runs the search once for each team you track. A search with \`is:pr\` (or a PR-only word such as \`review-requested:\`) finds pull requests; with \`is:issue\`, issues; with neither, both. Hush adds \`archived:false\` unless the search says \`archived:\`.
+- \`searches\`: up to ${MAX_VIEW_SEARCHES} searches in the [query language](/docs/query-language#in-a-views-search), 1 to ${MAX_SEARCH_CHARS} characters each. Hush sends the GitHub words to GitHub and checks the Hush words on the results. \`@me\` is you. \`@team\` runs the search once for each team you track, and with a minus it leaves out all of them. A search with \`is:pr\` (or a PR-only word such as \`review-requested:\`) finds pull requests; with \`is:issue\`, issues; with neither, both. Hush adds \`archived:false\` unless the search says \`archived:\`.
 - \`pushNew\` (optional, \`false\` when left out): alert you when a pull request or issue comes in. Items that you opened do not.
-- \`keepClosed\` (optional, \`true\` when left out): an item that is merged or closed stays in the view for ${KEEP_CLOSED_HOURS} hours, in a **Merged and closed** section at the end. \`false\` takes it out at once. See [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). The **Display** button on the view changes it.
+- \`hide\` (optional, nothing when left out): what the view leaves out of what its searches find, as a list. \`"closed"\`: an item that is merged or closed, at once (else it stays for ${KEEP_CLOSED_HOURS} hours, in a [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed) section at the end). \`"bots"\`: what bots open, unless it asks for your review or is assigned to you. \`"drafts"\`: draft pull requests of others. See [What a view hides](/docs/views#what-a-view-hides). The **Display** button on the view changes it.
 - \`groupBy\`: how the view puts its list into sections: \`"none"\`, \`"role"\` (your role), \`"status"\`, \`"repo"\`, \`"author"\`, \`"label"\`, \`"assignee"\`, \`"custom"\` (the view's own \`sections\`), \`"category:<group id>"\`, or \`"project:<owner>/<number>"\` (the Status of a GitHub project, such as \`"project:acme/7"\`). See [Group by](/docs/pull-requests-and-issues#group-by). The **Display** button on the view changes it.
 - \`sort\` (optional, whose turn when left out): how the view orders the items in each section, \`{ "by", "dir", "turnFirst" }\`. \`by\` is ${SORT_BY_ORDER.map((by) => `\`"${by}"\` (${SORT_BY[by].label.toLowerCase()})`).join(', ')}. \`dir\` is \`"asc"\` or \`"desc"\`. \`turnFirst\`: \`true\` keeps your turn, then your team's, then theirs, and sorts each part. See [Sort](/docs/pull-requests-and-issues#sort). The **Display** button on the view changes it.
 - \`sections\` (optional): up to ${MAX_VIEW_SECTIONS} custom sections, each \`{ "name", "rule" }\`: a unique name of up to ${MAX_NAME_CHARS} characters, and a rule in the [query language](/docs/query-language). An item goes into the first section whose rule matches, then **Everything else**. \`"groupBy": "custom"\` needs at least one. See [Custom sections](/docs/pull-requests-and-issues#custom-sections).
 A view needs at least one search, and you keep at least one view.
 
-Hush runs each search about every ${SOURCE_EVERY_MS / MINUTE_MS} minutes while it checks GitHub. A notification about a PR or issue that Hush does not track yet runs them again, at most every ${DISCOVERY_GAP_MS / MINUTE_MS} minutes. An item that no search finds any more leaves the view, and Hush stops watching it. When you change \`views\`, the items that no view finds now stop at once.
+Hush runs each search about every minute while you use it, every ${PULSE_ACTIVE_MS / MINUTE_MS} minutes with push on, and every ${PULSE_IDLE_MS / MINUTE_MS} minutes when idle. An item that no search finds any more leaves the view, and Hush stops watching it. When you change \`views\`, the items that no view finds now stop at once.
 
 A change to \`views\` replaces the whole list. To add a view, write the defaults below and your new one.
 
@@ -218,7 +219,9 @@ A change to \`views\` replaces the whole list. To add a view, write the defaults
     {
       "id": "mine",
       "name": "Mine",
-      "searches": ["is:open involves:@me", "is:pr is:open review-requested:@me"], "groupBy": "role"
+      "searches": ["is:open involves:@me", "is:pr is:open review-requested:@me"],
+      "groupBy": "role",
+      "hide": ["bots", "drafts"]
     },
     {
       "id": "website",
@@ -296,7 +299,7 @@ ${table(
 	},
 	'dash.excludedTeams': {
 		type: 'array of strings',
-		body: `Teams that \`@team\` searches skip, as \`"org/team"\` slugs. Hush finds your teams on GitHub (again every ${TEAMS_EVERY_MS / HOUR_MS} hours); turn off big ones, such as “everyone”, to cut noise. A search runs for the first ${MAX_TEAMS_PER_SECTION} teams at most, and all views together run up to ${MAX_QUERIES} searches for each type.
+		body: `Teams that \`@team\` searches skip, as \`"org/team"\` slugs. Hush finds your teams on GitHub (again every ${TEAMS_EVERY_MS / HOUR_MS} hours); turn off big ones, such as “everyone”, to cut noise. A search runs for the first ${MAX_SEARCH_TEAMS} teams at most.
 
 \`\`\`json settings
 { "dash": { "excludedTeams": ["acme/everyone", "acme/contractors"] } }
@@ -305,14 +308,6 @@ ${table(
 	'dash.staleDays': {
 		type: 'whole number, 1 to 60',
 		body: `An item whose turn started more than this many days ago is **stale**: it shows how long it waited (“waiting 5d”) in amber. Items that wait on nobody are never stale.`
-	},
-	'dash.hideOthersDrafts': {
-		type: 'boolean',
-		body: `Leave out draft PRs that someone else opened. Your own drafts always show (in Other).`
-	},
-	'dash.hideBots': {
-		type: 'boolean',
-		body: `Leave out PRs and issues that bots opened, unless your review is requested from you by name.`
 	},
 	'menus.dash': {
 		type: 'array of menu item ids',
@@ -543,25 +538,27 @@ function limitsReference(): string {
 			? `${ms / DAY_MS} days`
 			: ms >= HOUR_MS
 				? `${ms / HOUR_MS} hours`
-				: `${ms / MINUTE_MS} minutes`;
+				: ms === MINUTE_MS
+					? 'minute'
+					: `${ms / MINUTE_MS} minutes`;
 	return table(
 		['What', 'Limit'],
 		[
 			[
-				'Poll for new notifications, when Hush is open or push is on',
-				`every ${dur(NOTIFICATIONS_ACTIVE_MS)}`
+				'The searches of your views, while you use Hush',
+				`run every ${dur(PULSE_IN_USE_MS)}; refresh any time`
 			],
 			[
-				'Poll when idle (no open tab for 15 minutes, no push devices)',
-				`every ${dur(NOTIFICATIONS_IDLE_MS)}`
+				'The searches, when you used Hush in the last 15 minutes or push is on',
+				`run every ${dur(PULSE_ACTIVE_MS)}`
 			],
 			[
-				'The searches of your views',
-				`run every ${dur(SOURCE_EVERY_MS)} while Hush polls; refresh any time`
+				'The searches when idle, or when your GitHub quota is almost used',
+				`run every ${dur(PULSE_IDLE_MS)}`
 			],
 			[
-				'Searches run again for a notification about an untracked PR or issue',
-				`at most every ${dur(DISCOVERY_GAP_MS)}`
+				'An item that did not change in any search result',
+				`read again every ${dur(SAFETY_READ_EVERY_MS)}`
 			],
 			['Your teams', `looked up again every ${dur(TEAMS_EVERY_MS)}`],
 			[
@@ -573,7 +570,7 @@ function limitsReference(): string {
 			['Alert history (the bell)', dur(ALERT_HISTORY_MS)],
 			['Views', String(MAX_VIEWS)],
 			['Searches in a view', String(MAX_VIEW_SEARCHES)],
-			['GitHub searches for pull requests, and for issues', String(MAX_QUERIES)],
+			['Choices in all the searches of a view', String(MAX_SEARCH_CHOICES)],
 			['Items per menu', String(MAX_MENU_ITEMS)],
 			['Keys per command', String(MAX_KEYS_PER_COMMAND)],
 			['Push devices', String(MAX_PUSH_DEVICES)],
@@ -628,6 +625,7 @@ export const VALUES: Record<string, string> = {
 	'max-views': String(MAX_VIEWS),
 	'max-view-searches': String(MAX_VIEW_SEARCHES),
 	'max-search-chars': String(MAX_SEARCH_CHARS),
+	'max-search-choices': String(MAX_SEARCH_CHOICES),
 	'max-view-sections': String(MAX_VIEW_SECTIONS),
 	'max-category-groups': String(MAX_CATEGORY_GROUPS),
 	'max-categories': String(MAX_CATEGORIES),

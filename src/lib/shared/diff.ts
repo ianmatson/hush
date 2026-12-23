@@ -277,7 +277,7 @@ export const isCommitOid = (value: unknown): value is string =>
 
 export type FileViewedState = 'VIEWED' | 'DISMISSED';
 
-export type ViewedFiles = Record<string, FileViewedState>;
+export type ViewedFiles = Partial<Record<string, FileViewedState>>;
 
 export type CompareStatus = 'ahead' | 'behind' | 'diverged' | 'identical';
 
@@ -513,6 +513,23 @@ export interface ReviewThread {
 	excerpt: DiffLine[];
 	comments: ThreadComment[];
 	totalComments: number;
+}
+
+export function withComment(thread: ReviewThread, comment: ThreadComment): ReviewThread {
+	const known = thread.comments.some(({ id }) => id === comment.id);
+	return known
+		? { ...thread, comments: thread.comments.map((c) => (c.id === comment.id ? comment : c)) }
+		: {
+				...thread,
+				comments: [...thread.comments, comment],
+				totalComments: thread.totalComments + 1
+			};
+}
+
+export function withoutComment(thread: ReviewThread, commentId: string): ReviewThread {
+	const comments = thread.comments.filter(({ id }) => id !== commentId);
+	const removed = thread.comments.length - comments.length;
+	return { ...thread, comments, totalComments: thread.totalComments - removed };
 }
 
 const threadAnchor = (side: 'LEFT' | 'RIGHT', line: number) => `${side}:${line}`;

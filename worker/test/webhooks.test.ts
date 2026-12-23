@@ -48,6 +48,43 @@ describe('routeKeysOf', () => {
 		expect(routeKeysOf('issues', { action: 'opened', repository: { id: 5 } })).toEqual([]);
 	});
 
+	it('routes a new item, a review request, and an assignment also to the people they concern', () => {
+		const repository = { id: 5, owner: { login: 'PostHog' } };
+		const pull_request = {
+			number: 1,
+			user: { id: 10 },
+			assignees: [{ id: 11 }],
+			requested_reviewers: [{ id: 12 }],
+			requested_teams: [{ slug: 'website' }]
+		};
+		expect(routeKeysOf('pull_request', { action: 'opened', repository, pull_request })).toEqual([
+			'5#1',
+			'@10',
+			'@11',
+			'@12',
+			'@posthog/website'
+		]);
+		expect(
+			routeKeysOf('pull_request', {
+				action: 'review_requested',
+				repository,
+				pull_request,
+				requested_reviewer: { id: 12 }
+			})
+		).toEqual(['5#1', '@12']);
+		expect(
+			routeKeysOf('issues', {
+				action: 'assigned',
+				repository,
+				issue: { number: 2 },
+				assignee: { id: 11 }
+			})
+		).toEqual(['5#2', '@11']);
+		expect(routeKeysOf('pull_request', { action: 'labeled', repository, pull_request })).toEqual([
+			'5#1'
+		]);
+	});
+
 	it('removes duplicates and keeps at most the per-delivery limit', () => {
 		const pull_requests = Array.from({ length: 80 }, (_, n) => ({ number: n % 70 }));
 		const keys = routeKeysOf('check_suite', {

@@ -1,8 +1,9 @@
 import { allCategories } from '../shared/categories';
 import { changesSince, snapshotOf } from '../shared/changes';
 import { stillKept, KEEP_CLOSED_MS, closedTimeOf } from '../shared/closed-items';
-import { finishItem, keepItem, sortItems } from '../shared/dashboard';
+import { finishItem, sortItems } from '../shared/dashboard';
 import { DAY_MS } from '../shared/durations';
+import { hiddenAs, hides } from '../shared/hideable';
 import { isUnread, type SnoozeChoice } from '../shared/item-snooze';
 import { requestedByName, sameLogin } from '../shared/logins';
 import { snoozeOutcome } from '../shared/snooze';
@@ -168,7 +169,6 @@ export function createEvaluator(ctx: EvaluationContext) {
 		if (facts.kind !== clause.kind) return false;
 		if (clause.openOnly && facts.state !== 'open') return false;
 		if (!passesTeams(clause, facts, ctx.me)) return false;
-		if (!clause.onBoard && !keepItem(derived.facts, ctx.me, ctx.dash)) return false;
 		return queryTri(
 			clause.local,
 			derived.ruleFacts,
@@ -182,6 +182,7 @@ export function createEvaluator(ctx: EvaluationContext) {
 		const members = new Set<ItemId>();
 		const settledMembers = new Set<ItemId>();
 		const waiting = new Set<ItemId>();
+		const hidden: Membership['hidden'] = new Map();
 		const validBindings = new Set<string>();
 		const acceptedBy = new Map<string, Set<ItemId>>();
 		const accept = (binding: string, id: ItemId) => {
@@ -201,11 +202,15 @@ export function createEvaluator(ctx: EvaluationContext) {
 					continue;
 				}
 				const strict = clauseTri(clause, item, 'strict');
-				if (strict === true) {
+				if (strict === false) continue;
+				const as = hiddenAs(derive(item).facts, ctx.me, clause.hidden);
+				if (as.length) {
+					if (strict) hidden.set(id, { kind: clause.kind, as });
+				} else if (strict) {
 					members.add(id);
 					settledMembers.add(id);
 					accept(clause.binding, id);
-				} else if (strict === null) {
+				} else {
 					waiting.add(id);
 					if (clauseTri(clause, item, 'lenient') === true) {
 						members.add(id);
@@ -214,15 +219,16 @@ export function createEvaluator(ctx: EvaluationContext) {
 				}
 			}
 		}
+		for (const id of members) hidden.delete(id);
 		const unsettled = new Set([...waiting].filter((id) => !settledMembers.has(id)));
 		const health = [...new Set(view.clauses.map((clause) => clause.sourceId))].map((id) =>
 			sourceHealth(ctx.sources.get(id), id, ctx.now)
 		);
-		return { candidates, members, unsettled, validBindings, acceptedBy, health };
+		return { candidates, members, hidden, unsettled, validBindings, acceptedBy, health };
 	}
 
 	const retainedIn = (view: CompiledView, state: ViewState | null, members: Set<ItemId>) =>
-		view.view.keepClosed === false || state?.scope !== view.scope
+		hides(view.view, 'closed') || state?.scope !== view.scope
 			? []
 			: state.retained.filter((id) => {
 					const item = ctx.items.get(id);

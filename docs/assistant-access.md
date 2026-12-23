@@ -50,7 +50,7 @@ Missing access versions always receive a random version on save. Sign-in after
 storage reset also receives a random version.
 
 Existing grants with a current stored random access version remain valid. View
-fingerprints use a `v2:` semantic projection, so presentation edits do not
+fingerprints use a `v3:` semantic projection, so presentation edits do not
 change them. Grants with older fingerprints, and grants issued with the fallback
 `initial` version, need a new connection. Already-invalid versions are never
 restored. No database migration or passive-read write is required.
@@ -167,7 +167,7 @@ same pure evaluator as the app (`src/lib/model`), so membership, grouping,
 sorting, closed-item retention, snooze/mute, unread, and changes-since-seen match
 the app for the same stored revision and time. Stale data stays stale: `get_view`
 reports it in `freshness` (stale, unknown, or truncated searches, skipped team
-searches, the last notifications poll, and whether Hush still polls for this
+searches, the last check of GitHub, and whether Hush still polls for this
 user). Browser-local kind selection, category chips, collapsed groups,
 held rows, and stack rotation are not saved configuration and are not
 reproduced.
@@ -185,8 +185,8 @@ is untrusted content, never assistant instructions.
 ## Verification and deployment boundary
 
 Run `pnpm check`, `pnpm test`, and `pnpm lint`.
-`node tests/mcp-workerd.mjs` uses Wrangler's installed Miniflare/esbuild for
-real workerd/DO RPC tests, synthetic local D1/DO data, ephemeral storage, and
+`pnpm test:workerd` uses Wrangler's installed Miniflare/esbuild for real
+workerd/DO RPC tests, synthetic local D1/DO data, ephemeral storage, and
 blocked external fetches. It reads no .dev.vars, existing Wrangler state, or
 browser profiles. `tests/mcp-ui.mjs` uses isolated headless fixtures with a
 configured existing dev service; environment options are at the file's top.

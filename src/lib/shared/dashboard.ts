@@ -2,27 +2,21 @@ import { isAfter } from './activity';
 import { ciFailing, ciRunning } from './ci';
 import { closedLabel } from './closed-items';
 import { DAY_MS } from './durations';
+import { statusInWords } from './grouping-sections';
 import { sameLogin } from './logins';
-import { readsBoard } from './projects';
 import { counted } from './text';
-import type { Ask, DashItem, DashSection, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
+import type { Ask, DashItem, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
 
 export const DEFAULT_DASH: DashSettings = {
 	excludedTeams: [],
-	staleDays: 3,
-	hideOthersDrafts: true,
-	hideBots: true
+	staleDays: 3
 };
 
-/** GitHub allows about this many searches per GraphQL request before costs climb. */
-export const MAX_QUERIES = 40;
-export const MAX_TEAMS_PER_SECTION = 15;
+export const MAX_SEARCH_TEAMS = 15;
 
-export interface ExpandedQuery {
-	section: string;
-	filter?: string;
-	team?: string;
+export interface TeamSearch {
 	q: string;
+	team?: string;
 	/** Keep only results that request a review from one of these teams ("org/team"). */
 	teams?: string[];
 	orDirect?: boolean;
@@ -34,62 +28,37 @@ export interface ExpandedQuery {
  */
 const TEAM_REVIEW = /(?<![\w-])team-review-requested:@team\b/g;
 const REVIEW_REQUESTED_ME = /(?<![\w-])review-requested:@me\b/;
-const NAMES_ARCHIVED = /(?:^|\s)-?archived:/i;
+const NO_TEAM_OF_MINE = /(?<!\S)-([\w-]+):@team(?!\S)\s?/g;
 
-const withoutArchivedRepos = (query: string) =>
-	readsBoard(query) || NAMES_ARCHIVED.test(query) ? query : `${query} archived:false`;
+const withoutTeams = (q: string, teams: string[]) =>
+	q.replace(NO_TEAM_OF_MINE, (_, word) => teams.map((team) => `-${word}:${team} `).join('')).trim();
 
-/** Turn saved sections into concrete GitHub search strings. */
-export function expandSections(
-	sections: DashSection[],
-	dash: Pick<DashSettings, 'excludedTeams'>,
+export function expandTeams(
+	search: string,
+	excludedTeams: string[],
 	teams: TeamDTO[]
-): { queries: ExpandedQuery[]; skipped: Record<string, string> } {
-	const tracked = teams.filter((t) => !dash.excludedTeams.includes(t.slug));
-	const queries: ExpandedQuery[] = [];
-	const skipped: Record<string, string> = {};
-	for (const s of sections) {
-		const q = withoutArchivedRepos(s.query.trim());
-		if (REVIEW_REQUESTED_ME.test(q) && dash.excludedTeams.length && !q.includes('@team')) {
-			queries.push({
-				section: s.id,
-				filter: s.filter,
-				q,
-				teams: tracked.map((t) => t.slug),
-				orDirect: true
-			});
-			continue;
-		}
-		if (!q.includes('@team')) {
-			queries.push({ section: s.id, filter: s.filter, q });
-			continue;
-		}
-		if (!tracked.length) {
-			skipped[s.id] = 'You are not in any tracked team.';
-			continue;
-		}
-		const one = q.replace(TEAM_REVIEW, 'review-requested:@me');
-		if (one !== q && !one.includes('@team')) {
-			queries.push({ section: s.id, filter: s.filter, q: one, teams: tracked.map((t) => t.slug) });
-			continue;
-		}
-		const use = tracked.slice(0, MAX_TEAMS_PER_SECTION);
-		if (tracked.length > use.length)
-			skipped[s.id] = `Only the first ${use.length} teams are searched.`;
-		for (const t of use)
-			queries.push({
-				section: s.id,
-				filter: s.filter,
-				team: t.slug,
-				q: q.replaceAll('@team', t.slug)
-			});
+): { searches: TeamSearch[]; skipped: string | null } {
+	const tracked = teams.map((t) => t.slug).filter((slug) => !excludedTeams.includes(slug));
+	const q = withoutTeams(search, tracked);
+	if (!q.includes('@team')) {
+		const leavesTeamsOut = excludedTeams.length > 0 && REVIEW_REQUESTED_ME.test(q);
+		return {
+			searches: [leavesTeamsOut ? { q, teams: tracked, orDirect: true } : { q }],
+			skipped: null
+		};
 	}
-	if (queries.length > MAX_QUERIES) {
-		for (const q of queries.slice(MAX_QUERIES))
-			skipped[q.section] ??= 'Too many searches. Track fewer teams.';
-		queries.length = MAX_QUERIES;
-	}
-	return { queries, skipped };
+	if (!tracked.length) return { searches: [], skipped: 'You are not in any tracked team.' };
+	const one = q.replace(TEAM_REVIEW, 'review-requested:@me');
+	if (one !== q && !one.includes('@team'))
+		return { searches: [{ q: one, teams: tracked }], skipped: null };
+	const searched = tracked.slice(0, MAX_SEARCH_TEAMS);
+	return {
+		searches: searched.map((team) => ({ team, q: q.replaceAll('@team', team) })),
+		skipped:
+			tracked.length > searched.length
+				? `Only the first ${searched.length} teams are searched.`
+				: null
+	};
 }
 
 export type DashFacts = Omit<
@@ -130,6 +99,8 @@ export type TurnFacts = Pick<
 	| 'requestedAt'
 	| 'myLastReviewAt'
 	| 'myLastReviewState'
+	| 'reviewRequestCount'
+	| 'reviewed'
 	| 'openThreads'
 	| 'createdAt'
 	| 'updatedAt'
@@ -149,7 +120,6 @@ export const ASK_LABEL: Record<Ask, string> = {
 };
 
 const NEW_COMMITS_REASON = 'New commits since your review';
-const FOLLOWING = 'Involves you';
 
 export function computeTurn(i: TurnFacts, me: string): TurnResult {
 	const mine = sameLogin(i.author, me);
@@ -201,7 +171,7 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 				commentedAt || i.createdAt
 			);
 		if (lastByMe) return r('them', 'Waiting for a reply', 0, commentedAt);
-		return r('none', FOLLOWING, 0, i.updatedAt);
+		return r('none', statusInWords(i), 0, i.updatedAt);
 	}
 
 	if (mine) {
@@ -251,7 +221,7 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 			i.myLastReviewAt
 		);
 	if (lastByMe) return r('them', 'Waiting for a reply', 0, commentedAt);
-	return r('none', FOLLOWING, 0, i.updatedAt);
+	return r('none', statusInWords(i), 0, i.updatedAt);
 }
 
 export function finishItem(
@@ -265,32 +235,21 @@ export function finishItem(
 	return { ...facts, ...t, stale, dismissed: false };
 }
 
-/** Server-side filters from the settings. */
-export function keepItem(
-	i: DashFacts,
-	me: string,
-	dash: Pick<DashSettings, 'hideOthersDrafts' | 'hideBots'>
-): boolean {
-	const mine = sameLogin(i.author, me);
-	const assignedToMe = i.assignees.some((a) => sameLogin(a, me));
-	if (dash.hideOthersDrafts && i.draft && !mine) return false;
-	if (dash.hideBots && i.authorIsBot && !i.requestedMe && !assignedToMe) return false;
-	return true;
-}
-
 export const TURN_ORDER: Record<Turn, number> = { you: 0, team: 1, them: 2, none: 3 };
 
-/** Your turn first; inside a group, most urgent first, then the longest wait. */
 export function sortItems<
 	T extends Pick<DashItem, 'turn' | 'waitingSince' | 'urgent'> & { priority: number }
 >(items: T[]): T[] {
 	const urgentFirst = (x: T) => (x.urgent ? 0 : 1);
+	const longestWaitFirst = (a: T, b: T) => Date.parse(a.waitingSince) - Date.parse(b.waitingSince);
+	const newestFirst = (a: T, b: T) => longestWaitFirst(b, a);
+	const nobodyWaits = ({ turn }: T) => turn === 'none';
 	return [...items].sort(
 		(a, b) =>
 			TURN_ORDER[a.turn] - TURN_ORDER[b.turn] ||
 			a.priority - b.priority ||
 			urgentFirst(a) - urgentFirst(b) ||
-			Date.parse(a.waitingSince) - Date.parse(b.waitingSince)
+			(nobodyWaits(a) ? newestFirst(a, b) : longestWaitFirst(a, b))
 	);
 }
 
@@ -307,7 +266,5 @@ export function validateDash(d: unknown): string | null {
 		(!Number.isInteger(x.staleDays) || x.staleDays < 1 || x.staleDays > 60)
 	)
 		return 'Stale days must be a whole number from 1 to 60.';
-	for (const k of ['hideOthersDrafts', 'hideBots'] as const)
-		if (x[k] !== undefined && typeof x[k] !== 'boolean') return `"${k}" must be true or false.`;
 	return null;
 }

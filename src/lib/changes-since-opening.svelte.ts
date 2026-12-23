@@ -1,36 +1,21 @@
-import { withChangesSinceOpening } from './shared/changes';
-import type { Change, DashItem } from './shared/types';
+import { untrack } from 'svelte';
+import { changesDuring, visitWith, type OpenItem, type Visit } from './shared/changes';
 
-type OpenedItem = Pick<DashItem, 'id' | 'changes' | 'seenAt'>;
-
-export interface ShownChanges {
-	changes: Change[];
-	seenAt: number | null;
-}
-
-export function changesSinceOpening(openItem: () => OpenedItem | null | undefined) {
-	let atOpening = $state<{ id: string; changes: Change[]; seenAt: number | null } | null>(null);
-
+export function changesSinceOpening(openItem: () => OpenItem | null | undefined) {
+	let visit = $state.raw<Visit | null>(null);
 	$effect.pre(() => {
 		const item = openItem();
-		if (!item) {
-			atOpening = null;
-			return;
-		}
-		if (atOpening?.id === item.id) return;
-		atOpening = { id: item.id, changes: item.changes ?? [], seenAt: item.seenAt ?? null };
+		visit = item
+			? visitWith(
+					item,
+					untrack(() => visit)
+				)
+			: null;
 	});
-
-	const shown = $derived.by((): ShownChanges => {
-		const item = openItem();
-		const now = item?.changes ?? [];
-		if (!item || atOpening?.id !== item.id) return { changes: now, seenAt: item?.seenAt ?? null };
-		return {
-			changes: withChangesSinceOpening(atOpening.changes, now),
-			seenAt: atOpening.seenAt
-		};
+	const shown = $derived({
+		changes: visit ? changesDuring(visit) : [],
+		seenAt: visit?.seenBefore ?? null
 	});
-
 	return {
 		get current() {
 			return shown;

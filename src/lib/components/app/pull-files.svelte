@@ -8,20 +8,20 @@
 	import { withProgress } from '$lib/progress-toast';
 	import { api } from '$lib/api';
 	import { moveDraft } from '$lib/drafts';
-	import { followLines } from '$lib/follow-lines';
+	import { followLineElement, followLines } from '$lib/follow-lines';
 	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
-		keys,
 		pullCommitsQuery,
 		pullCompareQuery,
 		pullFilesQuery,
 		pullViewedQuery,
-		queryClient,
 		reviewThreadsQuery
 	} from '$lib/queries';
-	import { refreshItemDetails } from '$lib/recheck';
+	import { refreshItemDetails } from '$lib/peek-cache';
+	import { refreshThreads, shownThreads } from '$lib/review-threads';
 	import { ago } from '$lib/time';
+	import { setFileViewed, shownViewedFiles } from '$lib/viewed-files';
 	import { goto } from '$app/navigation';
 	import {
 		PULL_FILES_MAX_PAGES,
@@ -44,8 +44,7 @@
 		type LineRange,
 		type ReviewRange,
 		type PullFile,
-		type ReviewThread,
-		type ViewedFiles
+		type ReviewThread
 	} from '$lib/shared/diff';
 	import {
 		gitHubDiffFileHash,
@@ -84,6 +83,7 @@
 		number,
 		title,
 		pullRequestId,
+		base,
 		head,
 		lastReview,
 		canComment,
@@ -95,6 +95,7 @@
 		number: number;
 		title: string;
 		pullRequestId: string;
+		base: string;
 		head: string;
 		lastReview: { oid: string; at: string } | null;
 		canComment: boolean;
@@ -116,9 +117,9 @@
 	let layout = $state<Layout>(savedLayout());
 	const split = $derived(layout === 'split' && wideScreen.current);
 	function setLayout(next: Layout) {
-		const line = lineInView();
+		const place = placeInView();
 		void keepInPlace(
-			() => (line ? document.getElementById(line) : null),
+			() => place && document.getElementById(place.id),
 			() => (layout = next)
 		);
 		localStorage.setItem(LAYOUT_KEY, next);
@@ -142,7 +143,7 @@
 
 	const COMMIT_PARAM = 'commit';
 
-	const allQ = createQuery(() => pullFilesQuery(repo, number, head, changedFiles));
+	const allQ = createQuery(() => pullFilesQuery(repo, number, { base, head, changedFiles }));
 	const commitsQ = createQuery(() => ({
 		...pullCommitsQuery(repo, number, head),
 		enabled: sinceReview
@@ -213,18 +214,16 @@
 	const threadsOfFile = $derived(
 		showingSinceReview
 			? new Map<string, ReviewThread[]>()
-			: threadsByPath(threadsQ.data?.threads ?? [])
+			: threadsByPath(shownThreads({ repo, number }, threadsQ.data?.threads))
 	);
 	const fileThreads = (file: PullFile) => threadsOfFile.get(file.filename) ?? NO_THREADS;
 	const openThreadsOf = (file: PullFile) => fileThreads(file).filter((t) => !t.resolved).length;
-	const refreshThreads = () =>
-		queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
 
 	const pendingReview = $derived(threadsQ.data?.pendingReview ?? null);
 	const shownCommit = $derived(allQ.data?.head);
 	const commentingAllowed = $derived(canComment && !showingSinceReview && !!shownCommit);
 
-	type Selection = LineRange & { file: PullFile };
+	type Selection = LineRange & { file: PullFile; changed?: boolean };
 	let selection = $state.raw<Selection | null>(null);
 	const sameDiff = (a: PullFile, b: PullFile) => a.filename === b.filename && a.patch === b.patch;
 	const selectionIn = (file: PullFile) =>
@@ -257,9 +256,9 @@
 		selectionDetails(file, parsePatch(file.patch ?? '')[lines.hunk], lines)?.draftKey;
 
 	function followInto(file: PullFile, picked: Selection) {
-		const lines = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
-		if (!lines) return;
-		const followed = { file, ...lines };
+		const place = followLines(picked.file.patch ?? '', file.patch ?? '', picked);
+		if (!place) return;
+		const followed = { file, ...place.lines, changed: picked.changed || place.changed };
 		const from = draftKeyOf(picked);
 		const to = draftKeyOf(followed);
 		if (from && to) moveDraft(from, to);
@@ -276,7 +275,7 @@
 				single
 			);
 			if (selection === submitted) selection = null;
-			await refreshThreads();
+			await refreshThreads({ repo, number });
 		};
 		const added = await (single
 			? withProgress('Posting comment…', 'Comment posted', add)
@@ -286,31 +285,19 @@
 	}
 
 	const viewedQ = createQuery(() => pullViewedQuery(repo, number));
-	const viewed = $derived<ViewedFiles>(viewedQ.data?.viewed ?? {});
+	const viewed = $derived(shownViewedFiles({ repo, number }, viewedQ.data?.viewed));
 	const isViewed = (file: PullFile) => viewed[file.filename] === 'VIEWED';
 	const viewedCount = $derived(shownFiles.filter(isViewed).length);
 	const viewedShare = $derived(viewedCount / (shownFiles.length || 1));
 
-	function setViewedEntry(filename: string, state: ViewedFiles[string] | undefined) {
-		queryClient.setQueryData<{ viewed: ViewedFiles }>(keys.pullViewed(repo, number), (old) => {
-			const next = { ...old?.viewed };
-			if (state === undefined) delete next[filename];
-			else next[filename] = state;
-			return { ...old, viewed: next };
-		});
-	}
-
 	async function toggleViewed(file: PullFile) {
 		const name = file.filename;
-		const viewedBefore = viewed[name];
 		const foldBefore = foldChoices.get(name);
 		const nowViewed = !isViewed(file);
-		setViewedEntry(name, nowViewed ? 'VIEWED' : undefined);
 		setFolded(file, nowViewed);
 		try {
-			await api.setFileViewed(pullRequestId, name, nowViewed);
+			await setFileViewed({ repo, number }, pullRequestId, name, nowViewed);
 		} catch (err) {
-			setViewedEntry(name, viewedBefore);
 			if (foldBefore === undefined) foldChoices.delete(name);
 			else foldChoices.set(name, foldBefore);
 			toast.error((err as Error).message, { description: file.filename });
@@ -397,6 +384,7 @@
 
 	const CURRENT_FILE_OFFSET_PX = 80;
 	const STICKY_FILE_HEADER_PX = 100;
+	const LINE_OR_THREAD = `[data-filename] :is(td[id], [id^="${threadElementId('')}"])`;
 	const PAGE_END_SLACK_PX = 2;
 	let treeNav = $state<HTMLElement | null>(null);
 
@@ -413,10 +401,33 @@
 		return current;
 	}
 
-	function lineInView(): string | undefined {
-		const file = currentFile && document.getElementById(fileAnchor(currentFile.filename));
-		const lines = [...(file?.querySelectorAll('td[id]') ?? [])];
-		return lines.find((l) => l.getBoundingClientRect().top >= STICKY_FILE_HEADER_PX)?.id;
+	function placeInView() {
+		const places = [...document.querySelectorAll(LINE_OR_THREAD)];
+		const place = places.find((p) => p.getBoundingClientRect().bottom > STICKY_FILE_HEADER_PX);
+		const card = place?.closest<HTMLElement>('[data-filename]');
+		return place && { id: place.id, filename: card?.dataset.filename };
+	}
+
+	let listedFiles: PullFile[] = [];
+	$effect.pre(() => {
+		void threadsOfFile;
+		const listedBefore = listedFiles;
+		listedFiles = files;
+		untrack(() => holdPlace(listedBefore, files));
+	});
+
+	function holdPlace(before: PullFile[], after: PullFile[]) {
+		const place = window.scrollY > 0 ? placeInView() : undefined;
+		if (!place) return;
+		const [old, now] = [before, after].map((list) =>
+			list.find((file) => file.filename === place.filename)
+		);
+		const idNow = old && now ? followLineElement(place.id, old, now) : place.id;
+		let id = place.id;
+		void keepInPlace(
+			() => document.getElementById(id),
+			() => (id = idNow)
+		);
 	}
 
 	$effect(() => {
@@ -771,7 +782,6 @@
 							viewedState={viewed[file.filename]}
 							{split}
 							threads={fileThreads(file)}
-							onthreadschanged={refreshThreads}
 							selection={selectionIn(file)}
 							targetLine={targetLine?.filename === file.filename ? targetLine.line : null}
 							{targetThread}
@@ -795,6 +805,7 @@
 											draftKey={details.draftKey}
 											firstLine={details.firstLine}
 											selectedText={details.selectedText}
+											linesChanged={!!selection?.changed}
 											hasPendingReview={!!pendingReview}
 											onsubmit={(body, single) => addComment(details.target, body, single)}
 											oncancel={() => (selection = null)}

@@ -1,10 +1,5 @@
 import { MINUTE_MS } from './durations';
 
-export const APP_FOCUS_MESSAGE = 'focus';
-export const APP_BLUR_MESSAGE = 'blur';
-export const APP_FOCUS_LASTS_MS = 5 * MINUTE_MS;
-export const APP_ACTIVITY_REPORT_GAP_MS = MINUTE_MS;
-
 export type PushRepeat = 'once' | 'reason' | 'every';
 export type ClearNotifications = 'open' | 'item' | 'never';
 export interface PushLimit {

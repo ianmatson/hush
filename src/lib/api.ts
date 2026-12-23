@@ -8,6 +8,7 @@ import type { DashKind, MergeMethod, ReactionContent, Settings } from '$lib/shar
 import type { GhActionId } from '$lib/shared/actions';
 import type { ProjectEdit } from '$lib/shared/projects';
 import type { ItemFieldEdit } from '$lib/shared/item-fields';
+import type { ItemRef } from '$lib/shared/item-page';
 import type { SettingsPatch } from '$lib/shared/settings-schema';
 import type {
 	CommentTarget,
@@ -137,6 +138,7 @@ export const api = {
 			})
 		),
 	countSearch: (q: string) => ok(client.api.searches.count.$get({ query: { q } })),
+	searchItems: (q: string) => ok(client.api.searches.items.$get({ query: { q } })),
 	items: () => ok(client.api.items.$get()),
 	snoozeItems: (ids: string[], choice: SnoozeChoice) =>
 		ok(client.api.items.snooze.$post({ json: { ids, ...choice } })),
@@ -210,22 +212,24 @@ export const api = {
 		);
 		return result as ReviewThreads;
 	},
-	replyToThread: (threadId: string, body: string) =>
-		ok(client.api.diff.threads.reply.$post({ json: { threadId, body } })),
+	replyToThread: (item: ItemRef, threadId: string, body: string) =>
+		ok(client.api.diff.threads.reply.$post({ json: { ...item, threadId, body } })),
 	addLineComment: (
-		pull: { repo: string; number: number; pullRequestId: string; commitOid: string },
+		pull: ItemRef & { pullRequestId: string; commitOid: string },
 		target: CommentTarget,
 		body: string,
 		single: boolean
 	) => ok(client.api.diff.comment.$post({ json: { ...pull, ...target, body, single } })),
-	submitReview: (reviewId: string, event: ReviewEvent, body: string) =>
-		ok(client.api.diff.review.submit.$post({ json: { reviewId, event, body } })),
-	discardReview: (reviewId: string) =>
-		ok(client.api.diff.review.discard.$post({ json: { reviewId } })),
-	editReviewComment: (commentId: string, body: string | null) =>
-		ok(client.api.diff.comment.edit.$post({ json: { commentId, body } })),
-	setThreadResolved: (threadId: string, resolved: boolean) =>
-		ok(client.api.diff.threads.resolve.$post({ json: { threadId, resolved } })),
+	submitReview: (item: ItemRef, reviewId: string, event: ReviewEvent, body: string) =>
+		ok(client.api.diff.review.submit.$post({ json: { ...item, reviewId, event, body } })),
+	discardReview: (item: ItemRef, reviewId: string) =>
+		ok(client.api.diff.review.discard.$post({ json: { ...item, reviewId } })),
+	editReviewComment: (item: ItemRef, commentId: string, body: string) =>
+		ok(client.api.diff.comment.edit.$post({ json: { ...item, commentId, body } })),
+	deleteReviewComment: (item: ItemRef, commentId: string) =>
+		ok(client.api.diff.comment.delete.$post({ json: { ...item, commentId } })),
+	setThreadResolved: (item: ItemRef, threadId: string, resolved: boolean) =>
+		ok(client.api.diff.threads.resolve.$post({ json: { ...item, threadId, resolved } })),
 	setFileViewed: (pullRequestId: string, path: string, viewed: boolean) =>
 		ok(client.api.diff.viewed.$post({ json: { pullRequestId, path, viewed } })),
 	projects: (repo: string, number: number) =>

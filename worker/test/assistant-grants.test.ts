@@ -58,7 +58,7 @@ describe('saved view grants', () => {
 		expect(JSON.stringify(page)).not.toContain('secret/repo');
 	});
 
-	it.each(['searches', 'groupBy', 'sections', 'keepClosed'] as const)(
+	it.each(['searches', 'groupBy', 'sections', 'hide'] as const)(
 		'fails closed after %s changes',
 		async (field) => {
 			const f = await fixture();
@@ -67,7 +67,7 @@ describe('saved view grants', () => {
 					searches: ['repo:another/repo'],
 					groupBy: 'project:secret/7',
 					sections: [{ name: 'New section', rule: 'is:pr' }],
-					keepClosed: false
+					hide: ['closed']
 				}[field]
 			});
 			f.saveSettings();

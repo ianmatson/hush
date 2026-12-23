@@ -75,6 +75,7 @@ try {
 				lastPollAt: null,
 				nextPollAt: null,
 				lastPollError: null,
+				slowedUntil: null,
 				scopes: ['notifications', 'repo', 'read:org', 'project'],
 				tokenSource: 'app',
 				smartDecisionsPaused: false,

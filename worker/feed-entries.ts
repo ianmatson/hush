@@ -6,7 +6,6 @@ export interface FeedEntry {
 	title: string;
 	link: string;
 	author: string;
-	category?: string;
 	summary: string;
 }
 

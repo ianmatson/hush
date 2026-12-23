@@ -14,6 +14,7 @@
 		draftKey,
 		firstLine,
 		selectedText,
+		linesChanged,
 		hasPendingReview,
 		onsubmit,
 		oncancel
@@ -22,6 +23,7 @@
 		draftKey: string;
 		firstLine: number;
 		selectedText: string | null;
+		linesChanged: boolean;
 		hasPendingReview: boolean;
 		onsubmit: (body: string, single: boolean) => Promise<boolean>;
 		oncancel: () => void;
@@ -62,6 +64,11 @@
 	{oncancel}
 >
 	{#snippet preview()}
+		{#if linesChanged}
+			<p class="mx-3 mb-2 text-xs text-pretty text-signal-warn" role="status">
+				A new commit changed the lines of this comment. Check its place before you post it.
+			</p>
+		{/if}
 		{#if suggestion !== null && selectedText !== null}
 			<figure aria-label="Suggested change" class="mx-3 mb-2">
 				<DiffExcerpt

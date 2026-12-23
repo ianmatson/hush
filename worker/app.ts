@@ -1,11 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { validator } from 'hono/validator';
 import type { Env, UserRow } from './db';
+import type { SessionLease } from './workspace/socket';
 
 export const SESSION_COOKIE = 'hush_sid';
 
-/** The signed-in user, and the hash of this browser's session id (sessions.id_hash). */
-export type Vars = { user: UserRow; session: string };
+/** The signed-in user, and this browser's session: the hash of its id, and when it ends. */
+export type Vars = { user: UserRow; session: SessionLease };
 export type AppEnv = { Bindings: Env; Variables: Vars };
 export type Ctx = Context<AppEnv>;
 

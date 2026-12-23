@@ -1,18 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/lib/shared/durations';
 import type { ItemView } from '../../src/lib/shared/types';
-import { ME, NOW, facts } from '../../src/lib/model/testing';
+import { ME, facts, sighting } from '../../src/lib/model/testing';
 import type { DecisionRequest } from '../../src/lib/shared/decisions';
 import {
 	DELIVERY_RETRY_MS,
 	MAX_DELIVERY_ATTEMPTS,
 	RUN_SEND_BUDGET,
 	WorkspaceEngine,
-	type Analyzed
+	type Analyzed,
+	type WorkspaceMoment
 } from '../workspace/engine';
 import type { Input } from '../workspace/commit';
-import { PAUSE_AFTER_NO_PUSH_MS, SOURCE_EVERY_MS } from '../workspace/work';
-import { configWith, harness, settingsWith, windowOf } from './workspace-fixtures';
+import {
+	discoverSoon,
+	initialSync,
+	nextPulse,
+	slowedUntil,
+	DISCOVERY_DELAY_MS,
+	PAUSE_AFTER_NO_PUSH_MS,
+	PROJECTS_EVERY_MS,
+	PULSE_ACTIVE_MS,
+	PULSE_IDLE_MS,
+	PULSE_IN_USE_MS,
+	SAFETY_READ_EVERY_MS,
+	TOKEN_REFUSED_LIMIT_MS,
+	TOKEN_REFUSED_RETRY_MS,
+	USED_WRITE_GAP_MS
+} from '../workspace/work';
+import { configWith, harness, settingsWith } from './workspace-fixtures';
 
 const views: ItemView[] = [
 	{
@@ -31,9 +47,7 @@ function started() {
 }
 
 const answerSearch = (ids: string[]) => (specs: { id: string }[]) =>
-	new Map(
-		specs.map((spec) => [spec.id, { outcome: 'ok' as const, window: windowOf(ids, NOW - HOUR_MS) }])
-	);
+	new Map(specs.map((spec) => [spec.id, { outcome: 'ok' as const, window: sighting(ids) }]));
 
 describe('Workspace', () => {
 	it('searches, reads what it found, and fills the view on the first run', async () => {
@@ -44,7 +58,7 @@ describe('Workspace', () => {
 		expect(h.readers.itemCalls).toEqual([['PR_1']]);
 		expect(h.workspace.snapshot.views.get('v')?.members).toEqual(['PR_1']);
 		expect(h.workspace.snapshot.items.get('PR_1')?.attention.seen).not.toBeNull();
-		expect(h.announced.at(-1)?.viewIds).toEqual(['v']);
+		expect(h.announced.at(-1)?.after.data.views.get('v')?.members).toEqual(['PR_1']);
 		expect(h.alarms.at(-1)).toBeGreaterThan(h.clock());
 	});
 
@@ -56,28 +70,22 @@ describe('Workspace', () => {
 		const reopened = WorkspaceEngine.open(h.deps, h.clock())!;
 		expect(reopened.snapshot.views.get('v')?.members).toEqual(['PR_1']);
 		expect(reopened.snapshot.items.get('PR_1')?.facts.title).toBe('Change 1');
-		expect(reopened.schedule.sourcesDue).toEqual(h.workspace.schedule.sourcesDue);
+		expect(reopened.schedule.sourceReadAt).toEqual(h.workspace.schedule.sourceReadAt);
 	});
 
-	it('reads a tracked item again for its notification, and alerts once', async () => {
+	it('reads a tracked item again when the search shows a change, and alerts once', async () => {
 		const h = started();
 		h.readers.facts.set('PR_1', facts(1));
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		h.advance(10 * MINUTE_MS);
-		const requested = facts(1, {
-			updatedAt: new Date(h.clock()).toISOString(),
-			reviewRequests: [{ name: ME, team: false }]
-		});
-		h.readers.facts.set('PR_1', requested);
-		h.readers.notificationResults.push({
-			status: 'ok',
-			threads: [
-				{ id: 't1', updatedAt: requested.updatedAt, repo: 'posthog/posthog', number: 1, kind: 'pr' }
-			],
-			lastModified: 'x',
-			pollIntervalMs: 60_000
-		});
+		h.advance(PULSE_IDLE_MS);
+		h.readers.facts.set(
+			'PR_1',
+			facts(1, {
+				updatedAt: new Date(h.clock()).toISOString(),
+				reviewRequests: [{ name: ME, team: false }]
+			})
+		);
 		await h.workspace.run(h.clock);
 		expect(h.sender.sent.map((m) => [m.tag, m.title])).toEqual([
 			['PostHog/posthog#1', 'Review requested']
@@ -86,47 +94,123 @@ describe('Workspace', () => {
 			reasons: ['review-requested'],
 			delivery: { status: 'sent' }
 		});
-		h.advance(10 * MINUTE_MS);
-		h.readers.notificationResults.push({
-			status: 'ok',
-			threads: [
-				{ id: 't1', updatedAt: requested.updatedAt, repo: 'posthog/posthog', number: 1, kind: 'pr' }
-			],
-			lastModified: 'y',
-			pollIntervalMs: 60_000
-		});
+		h.advance(PULSE_IDLE_MS);
 		const calls = h.readers.itemCalls.length;
 		await h.workspace.run(h.clock);
 		expect(h.readers.itemCalls.length).toBe(calls);
 		expect(h.sender.sent).toHaveLength(1);
 	});
 
-	it('brings searches forward for a notification about an item no view has, once per five minutes', async () => {
+	it('reads an item again when only its CI changed', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1, { ci: 'PENDING' }));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		const calls = h.readers.itemCalls.length;
+		h.advance(PULSE_IDLE_MS);
+		await h.workspace.run(h.clock);
+		expect(h.readers.itemCalls.length).toBe(calls);
+		h.readers.facts.set('PR_1', facts(1, { ci: 'FAILURE' }));
+		h.advance(PULSE_IDLE_MS);
+		await h.workspace.run(h.clock);
+		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
+	});
+
+	it('searches every minute in sight, every three minutes after a visit, and slower with a low quota', async () => {
 		const h = started();
 		h.readers.sourceResults.push(answerSearch([]));
 		await h.workspace.run(h.clock);
-		const due = Object.values(h.workspace.schedule.sourcesDue)[0];
-		expect(due).toBe(h.clock() + SOURCE_EVERY_MS);
-		h.advance(6 * MINUTE_MS);
-		h.readers.notificationResults.push({
-			status: 'ok',
-			threads: [
-				{
-					id: 't9',
-					updatedAt: new Date(h.clock()).toISOString(),
-					repo: 'posthog/posthog',
-					number: 9,
-					kind: 'pr'
-				}
-			],
-			lastModified: 'x',
-			pollIntervalMs: 60_000
-		});
-		h.readers.facts.set('PR_9', facts(9));
-		h.readers.sourceResults.push(answerSearch(['PR_9']));
+		const readAt = h.clock();
+		h.workspace.touch(h.clock());
+		expect(h.alarms.at(-1)).toBe(readAt + PULSE_ACTIVE_MS);
+		h.workspace.appPresent({ focusedUntil: 0, visibleUntil: h.clock() + HOUR_MS }, h.clock());
+		expect(h.alarms.at(-1)).toBe(readAt + PULSE_IN_USE_MS);
+		h.advance(PULSE_IN_USE_MS);
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 400, limit: 5000, resetAt: h.clock() + HOUR_MS };
+		};
+		await h.workspace.run(h.clock);
+		expect(h.readers.sourceCalls).toBe(2);
+		expect(nextPulse(h.workspace.schedule, h.clock())).toBe(h.clock() + PULSE_IDLE_MS);
+	});
+
+	const inSightWith = (searches: number, now: number) => ({
+		...initialSync(now),
+		visibleUntil: now + HOUR_MS,
+		sourceReadAt: Object.fromEntries(Array.from({ length: searches }, (_, k) => [k, now]))
+	});
+
+	it('spends at most ten points a minute on its searches', () => {
+		const now = 1_000_000;
+		const pulseAfter = (searches: number) =>
+			(nextPulse(inSightWith(searches, now), now) ?? 0) - now;
+		expect([3, 10, 20, 60].map(pulseAfter)).toEqual([1, 1, 2, 6].map((n) => n * MINUTE_MS));
+	});
+
+	it('keeps to its budget and to a low quota when a webhook asks for the searches', () => {
+		const now = 1_000_000;
+		const asked = (searches: number) => discoverSoon(inSightWith(searches, now), now);
+		expect(nextPulse(asked(1), now)).toBe(now + DISCOVERY_DELAY_MS);
+		expect(nextPulse(asked(20), now)).toBe(now + 2 * MINUTE_MS);
+		const quota = { remaining: 400, limit: 5000, resetAt: now + 5 * MINUTE_MS };
+		expect(nextPulse({ ...asked(1), quota }, now)).toBe(quota.resetAt);
+	});
+
+	it('searches at once when a person asks for it, also with a low quota', async () => {
+		const h = started();
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 400, limit: 5000, resetAt: h.clock() + HOUR_MS };
+		};
 		await h.workspace.run(h.clock);
 		await h.workspace.run(h.clock);
-		expect(h.workspace.snapshot.views.get('v')?.members).toEqual(['PR_9']);
+		expect(h.readers.sourceCalls).toBe(1);
+		h.workspace.refreshEverything(h.clock());
+		await h.workspace.run(h.clock);
+		expect(h.readers.sourceCalls).toBe(2);
+	});
+
+	it('goes back to the usual pace when the quota comes back', async () => {
+		const h = started();
+		const resetAt = h.clock() + 5 * MINUTE_MS;
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 400, limit: 5000, resetAt };
+		};
+		h.workspace.appPresent({ focusedUntil: 0, visibleUntil: h.clock() + HOUR_MS }, h.clock());
+		await h.workspace.run(h.clock);
+		const slowed = h.workspace.schedule;
+		expect(slowedUntil(slowed, h.clock())).toBe(resetAt);
+		expect(nextPulse(slowed, h.clock())).toBe(resetAt);
+		expect(slowedUntil(slowed, resetAt)).toBeNull();
+	});
+
+	it('reads an item again at once when somebody saw a newer version, and only then', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1, { ci: 'PENDING' }));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		const calls = h.readers.itemCalls.length;
+		await h.workspace.sighted(facts(1, { ci: 'PENDING' }), h.clock);
+		await h.workspace.sighted(facts(2), h.clock);
+		expect(h.readers.itemCalls.length).toBe(calls);
+		h.readers.facts.set('PR_1', facts(1, { ci: 'FAILURE' }));
+		await h.workspace.sighted(facts(1, { ci: 'FAILURE' }), h.clock);
+		expect(h.readers.itemCalls.slice(calls)).toEqual([['PR_1']]);
+		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
+	});
+
+	it('rechecks one item with no other GitHub work', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		h.advance(PULSE_IDLE_MS);
+		h.readers.facts.set('PR_1', facts(1, { reviewDecision: 'APPROVED' }));
+		await h.workspace.recheck('PR_1', h.clock);
+		expect(h.readers.sourceCalls).toBe(1);
+		expect(h.readers.itemCalls.at(-1)).toEqual(['PR_1']);
+		expect(h.workspace.snapshot.items.get('PR_1')?.facts.reviewDecision).toBe('APPROVED');
 	});
 
 	it('reads a member that left a search before committing the result, and keeps it if it closed', async () => {
@@ -134,7 +218,7 @@ describe('Workspace', () => {
 		h.readers.facts.set('PR_1', facts(1));
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		h.advance(SOURCE_EVERY_MS);
+		h.advance(PROJECTS_EVERY_MS);
 		h.readers.facts.set(
 			'PR_1',
 			facts(1, {
@@ -148,27 +232,72 @@ describe('Workspace', () => {
 		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: [], retained: ['PR_1'] });
 	});
 
+	it('keeps a member that left a search until it can read why', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		h.advance(PULSE_IDLE_MS);
+		h.readers.facts.delete('PR_1');
+		h.readers.sourceResults.push(answerSearch([]));
+		await h.workspace.run(h.clock);
+		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: ['PR_1'], retained: [] });
+		h.advance(PULSE_IDLE_MS);
+		const closedAt = new Date(h.clock()).toISOString();
+		h.readers.facts.set('PR_1', facts(1, { state: 'merged', closedAt, updatedAt: closedAt }));
+		await h.workspace.run(h.clock);
+		expect(h.workspace.snapshot.views.get('v')).toMatchObject({ members: [], retained: ['PR_1'] });
+	});
+
 	it('waits for the rate limit before it asks GitHub again', async () => {
 		const h = started();
 		const retryAt = h.clock() + HOUR_MS;
-		h.readers.notificationResults.push({ status: 'rate-limited', retryAt });
+		h.readers.beforeSourcesAnswer = (budget) => budget.limitUntil(retryAt);
 		await h.workspace.run(h.clock);
 		expect(h.alarms.at(-1)).toBeGreaterThanOrEqual(retryAt);
 	});
 
-	it('stops and reports a rejected token, with no further alarm', async () => {
+	const refuseTheToken = (h: ReturnType<typeof started>) => {
+		h.readers.beforeSourcesAnswer = (budget) => void (budget.unauthorized = true);
+	};
+
+	it('stops when GitHub keeps rejecting the token for ten minutes, with no further alarm', async () => {
 		const h = started();
-		h.readers.notificationResults.push({ status: 'unauthorized' });
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule).toMatchObject({
+			lifecycle: 'active',
+			lastError: expect.stringContaining('rejected the token')
+		});
+		expect(h.alarms.at(-1)).toBe(h.clock() + TOKEN_REFUSED_RETRY_MS);
+		expect(h.rejectedCount()).toBe(0);
+		h.advance(TOKEN_REFUSED_LIMIT_MS);
 		await h.workspace.run(h.clock);
 		expect(h.workspace.schedule.lifecycle).toBe('stopped');
 		expect(h.rejectedCount()).toBe(1);
 		expect(h.alarms.at(-1)).toBeNull();
 	});
 
+	it('goes on when GitHub accepts the token again', async () => {
+		const h = started();
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		h.advance(TOKEN_REFUSED_RETRY_MS);
+		h.readers.sourceResults.push(answerSearch([]));
+		h.readers.beforeSourcesAnswer = (budget) => {
+			budget.quota = { remaining: 4000, limit: 5000, resetAt: h.clock() + HOUR_MS };
+		};
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule).toMatchObject({ refusedSince: null, lastError: null });
+		h.advance(TOKEN_REFUSED_LIMIT_MS);
+		refuseTheToken(h);
+		await h.workspace.run(h.clock);
+		expect(h.workspace.schedule.lifecycle).toBe('active');
+	});
+
 	it('runs again after a new sign-in, and drops work of the old credential', async () => {
 		const h = started();
-		h.readers.notificationResults.push({ status: 'unauthorized' });
-		await h.workspace.run(h.clock);
+		h.workspace.stop('GitHub rejected the token.');
 		const stoppedAt = h.workspace.schedule.generation;
 		h.workspace.restart(h.clock());
 		expect(h.workspace.schedule).toMatchObject({ lifecycle: 'active', lastError: null });
@@ -190,7 +319,7 @@ describe('Workspace', () => {
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		h.readers.facts.set('PR_1', facts(1));
 		await h.workspace.run(h.clock);
-		h.advance(HOUR_MS + MINUTE_MS);
+		h.advance(SAFETY_READ_EVERY_MS);
 		h.readers.facts.set(
 			'PR_1',
 			facts(1, { title: 'Renamed', updatedAt: new Date(h.clock()).toISOString() })
@@ -209,6 +338,60 @@ describe('Workspace', () => {
 		h.workspace.touch(h.clock());
 		expect(h.workspace.schedule.lifecycle).toBe('active');
 		expect(h.alarms.at(-1)).not.toBeNull();
+	});
+
+	it('counts a reader without the app as use, and writes that at most once an hour', async () => {
+		const h = started();
+		await h.workspace.run(h.clock);
+		const writes = h.alarms.length;
+		h.advance(USED_WRITE_GAP_MS - 1);
+		h.workspace.used(h.clock());
+		expect(h.alarms.length).toBe(writes);
+		h.advance(1);
+		h.workspace.used(h.clock());
+		expect(h.workspace.schedule.lastActive).toBe(h.clock());
+		h.advance(PAUSE_AFTER_NO_PUSH_MS);
+		await h.workspace.run(h.clock);
+		h.workspace.used(h.clock());
+		expect(h.workspace.schedule.lifecycle).toBe('active');
+	});
+
+	it('announces a view whose search failed, even with the same members', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		h.advance(PULSE_IDLE_MS);
+		h.readers.sourceResults.push(
+			(specs) => new Map(specs.map((spec) => [spec.id, { outcome: 'failed', error: 'timeout' }]))
+		);
+		await h.workspace.run(h.clock);
+		const { before, after } = h.announced.at(-1)!;
+		const errorOf = ({ data }: WorkspaceMoment) => [...data.sources.values()][0].error;
+		expect([errorOf(before), errorOf(after)]).toEqual([null, 'timeout']);
+	});
+
+	it('announces what a passed time boundary changed while it slept', async () => {
+		const h = started();
+		h.readers.facts.set('PR_1', facts(1));
+		h.readers.sourceResults.push(answerSearch(['PR_1']));
+		await h.workspace.run(h.clock);
+		const until = h.clock() + HOUR_MS;
+		h.workspace.apply(
+			{
+				kind: 'snooze',
+				itemIds: ['PR_1'],
+				snooze: { kind: 'time', id: 's', at: h.clock(), until }
+			},
+			h.clock()
+		);
+		h.advance(2 * HOUR_MS);
+		const sleptSince = h.workspace.schedule.committedAt;
+		WorkspaceEngine.open(h.deps, h.clock());
+		const { before, after } = h.announced.at(-1)!;
+		expect([before.at, after.at]).toEqual([sleptSince, h.clock()]);
+		expect(before.data.items.get('PR_1')?.attention.snooze).not.toBeNull();
+		expect(after.data.items.get('PR_1')?.attention.snooze).toBeNull();
 	});
 
 	it('wakes for the next time boundary even with no GitHub work due', async () => {
@@ -339,7 +522,7 @@ describe('Workspace projects and teams', () => {
 			incomplete: new Set(),
 			definitions: [definition]
 		};
-		h.advance(SOURCE_EVERY_MS);
+		h.advance(PROJECTS_EVERY_MS);
 		await h.workspace.run(h.clock);
 		expect(h.workspace.snapshot.items.get('PR_1')?.project).toEqual({
 			state: 'known',
@@ -352,7 +535,7 @@ describe('Workspace projects and teams', () => {
 			incomplete: new Set(['PR_1']),
 			definitions: []
 		};
-		h.advance(SOURCE_EVERY_MS);
+		h.advance(PROJECTS_EVERY_MS);
 		await h.workspace.run(h.clock);
 		expect(h.workspace.snapshot.items.get('PR_1')?.project).toMatchObject({
 			state: 'known',
@@ -385,7 +568,7 @@ describe('Workspace failures', () => {
 		const h = started();
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		expect(h.workspace.schedule.reads['PR_1']).toMatchObject({
+		expect(h.workspace.schedule.pendingReads['PR_1']).toMatchObject({
 			attempts: 1,
 			notBefore: h.clock() + MINUTE_MS
 		});
@@ -394,27 +577,20 @@ describe('Workspace failures', () => {
 			h.advance(wait * MINUTE_MS);
 			await h.workspace.run(h.clock);
 		}
-		expect(h.workspace.schedule.reads['PR_1']).toBeUndefined();
+		expect(h.workspace.schedule.pendingReads['PR_1']).toBeUndefined();
 		expect(h.readers.itemCalls).toHaveLength(5);
 	});
 
-	it('stops calling GitHub in the same run after a rate limit', async () => {
-		const h = started();
-		h.readers.notificationResults.push({ status: 'rate-limited', retryAt: h.clock() + HOUR_MS });
-		await h.workspace.run(h.clock);
-		expect(h.readers.sourceCalls).toBe(0);
-	});
-
-	it('keeps a read that was asked for again while the first read ran', async () => {
+	it('stops calling GitHub in the same run after a rate limit, and keeps the search healthy', async () => {
 		const h = started();
 		h.readers.facts.set('PR_1', facts(1));
-		h.readers.sourceResults.push(answerSearch(['PR_1']));
-		h.readers.beforeItemsAnswer = () => {
-			h.readers.beforeItemsAnswer = null;
-			h.workspace.requestRead(['PR_1'], 'background', h.clock());
-		};
+		h.readers.sourceResults.push((specs) => {
+			return new Map(specs.map((spec) => [spec.id, { outcome: 'failed', error: 'limited' }]));
+		});
+		h.readers.beforeSourcesAnswer = (budget) => budget.limitUntil(h.clock() + HOUR_MS);
 		await h.workspace.run(h.clock);
-		expect(h.workspace.schedule.reads['PR_1']).toBeDefined();
+		expect(h.readers.itemCalls).toEqual([]);
+		expect([...h.workspace.snapshot.sources.values()][0].failedSince).toBeNull();
 	});
 
 	it('keeps memory equal to storage when a save fails', () => {
@@ -442,7 +618,7 @@ describe('Workspace failures', () => {
 		h.readers.facts.set('PR_1', facts(1));
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		h.advance(SOURCE_EVERY_MS);
+		h.advance(PROJECTS_EVERY_MS);
 		h.readers.facts.set('PR_1', facts(1, { title: 'Still open' }));
 		h.readers.sourceResults.push(answerSearch([]));
 		await h.workspace.run(h.clock);
@@ -479,7 +655,8 @@ describe('Workspace delivery', () => {
 	it('records an alert as skipped while Hush is open, and announces the history', async () => {
 		const h = withAlert();
 		await h.workspace.run(h.clock);
-		h.workspace.appFocused(h.clock() + MINUTE_MS, h.clock());
+		const until = h.clock() + MINUTE_MS;
+		h.workspace.appPresent({ focusedUntil: until, visibleUntil: until }, h.clock());
 		h.workspace.apply(reviewRequest(h), h.clock());
 		await h.workspace.run(h.clock);
 		expect(h.sender.sent).toEqual([]);
@@ -535,7 +712,7 @@ describe('Workspace delivery', () => {
 			attempts: 1,
 			retryAt: h.clock() + DELIVERY_RETRY_MS
 		});
-		expect(h.store.lastPushes().size).toBe(0);
+		expect(h.store.lastPushOf('PR_1')).toBeNull();
 		for (let attempt = 2; attempt <= MAX_DELIVERY_ATTEMPTS; attempt++) {
 			h.advance(DELIVERY_RETRY_MS * attempt);
 			await h.workspace.run(h.clock);
@@ -630,7 +807,7 @@ describe('Workspace storage and retries', () => {
 		h.readers.facts.set('PR_1', facts(1));
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		h.advance(HOUR_MS + MINUTE_MS);
+		h.advance(SAFETY_READ_EVERY_MS);
 		const writeState = h.store.writeState.bind(h.store);
 		let reopened: WorkspaceEngine | null = null;
 		h.readers.beforeItemsAnswer = () => {
@@ -650,19 +827,17 @@ describe('Workspace storage and retries', () => {
 });
 
 describe('Workspace step 3 fixes', () => {
-	it('stays quiet while it first fills, even after the first notification poll', async () => {
+	it('stays quiet while it first fills', async () => {
 		const h = started();
-		const requested = facts(1, {
-			reviewRequests: [{ name: ME, team: false }],
-			requestEvents: [{ at: new Date(h.clock() - MINUTE_MS).toISOString(), team: false, name: ME }]
-		});
-		h.readers.facts.set('PR_1', requested);
-		h.readers.notificationResults.push({
-			status: 'ok',
-			threads: [],
-			lastModified: 'x',
-			pollIntervalMs: 60_000
-		});
+		h.readers.facts.set(
+			'PR_1',
+			facts(1, {
+				reviewRequests: [{ name: ME, team: false }],
+				requestEvents: [
+					{ at: new Date(h.clock() - MINUTE_MS).toISOString(), team: false, name: ME }
+				]
+			})
+		);
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
 		expect(h.sender.sent).toEqual([]);
@@ -684,7 +859,7 @@ describe('Workspace step 3 fixes', () => {
 				new Map(specs.map((spec) => [spec.id, { outcome: 'failed' as const, error: 'timeout' }]))
 		);
 		await h.workspace.run(h.clock);
-		h.advance(SOURCE_EVERY_MS);
+		h.advance(PROJECTS_EVERY_MS);
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
 		expect(h.workspace.snapshot.views.get('v')?.members).toEqual(['PR_1']);
@@ -707,10 +882,7 @@ describe('Workspace step 3 fixes', () => {
 		h.readers.sourceResults.push(
 			(specs) =>
 				new Map(
-					specs.map((spec) => [
-						spec.id,
-						{ outcome: 'ok' as const, window: windowOf(['PR_1'], h.clock()) }
-					])
+					specs.map((spec) => [spec.id, { outcome: 'ok' as const, window: sighting(['PR_1']) }])
 				)
 		);
 		await h.workspace.run(h.clock);
@@ -738,7 +910,7 @@ describe('Workspace step 3 fixes', () => {
 		h.readers.sourceResults.push(answerSearch(ids));
 		for (let run = 0; run < 12; run++) {
 			await workspace.run(h.clock);
-			h.advance(SOURCE_EVERY_MS);
+			h.advance(PROJECTS_EVERY_MS);
 			h.readers.sourceResults.push(answerSearch(ids));
 		}
 		const asked = new Set(h.readers.projectCalls.flat());
@@ -754,6 +926,7 @@ describe('Workspace step 3 fixes', () => {
 		await workspace.run(h.clock);
 		expect(workspace.snapshot.items.get('PR_1')?.analysis).toBeNull();
 		expect(workspace.schedule.retryAt.ai).toBeGreaterThan(h.clock());
+		expect(workspace.schedule.lastError).toBeNull();
 	});
 
 	it('checks the token budget before each model request', async () => {
@@ -774,21 +947,6 @@ describe('Workspace step 3 fixes', () => {
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await workspace.run(h.clock);
 		expect(calls).toBe(1);
-	});
-
-	it('does not read an item with running CI again within five minutes', async () => {
-		const h = started();
-		h.readers.facts.set('PR_1', facts(1, { ci: 'PENDING' }));
-		h.readers.sourceResults.push(answerSearch(['PR_1']));
-		await h.workspace.run(h.clock);
-		const calls = h.readers.itemCalls.length;
-		h.advance(MINUTE_MS);
-		h.workspace.apply({ kind: 'time' }, h.clock());
-		await h.workspace.run(h.clock);
-		expect(h.readers.itemCalls.length).toBe(calls);
-		h.advance(5 * MINUTE_MS);
-		await h.workspace.run(h.clock);
-		expect(h.readers.itemCalls.length).toBe(calls + 1);
 	});
 });
 

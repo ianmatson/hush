@@ -51,13 +51,14 @@ The Files tab shows the changes of the pull request, file by file, as on GitHub.
 - Lock files and minified files start folded. When the pull request has more than one file, deleted files and files with more than 400 changed lines start folded too. Click the header of a file to open it.
 - GitHub shows no diff for binary files and very large files. Open them on GitHub with the link in their header.
 - GitHub lists up to 3,000 files of a pull request.
+- When someone pushes or comments while you read, the changes come in by themselves, and the line that you read stays in its place.
 
 #### Review comments
 
 The review comments on the diff show in the Files tab, under the line that they are about, as on GitHub. Comments on a whole file, outdated comments (on lines that changed since), and comments on lines that are not in the diff show at the top of their file. A file's header and its row in the tree show how many of its threads are open.
 
 - Resolved threads start closed. Click a thread's title to open or close it.
-- **Reply** answers in the thread ({{key:editor.send}} sends). **Resolve** and **Unresolve** change the thread on GitHub.
+- **Reply** answers in the thread ({{key:editor.send}} sends). **Resolve** closes the thread on GitHub. Choose **Resolved** to open it again.
 - A thread shows up to 50 comments. **More on GitHub** links to the rest.
 - The comments show only with **All changes**, not with **Since your review**: their line numbers belong to the whole diff.
 
@@ -113,13 +114,19 @@ The address of this view ends in `?since=review`.
 
   When you can triage in the repository (the Triage, Write, Maintain, or Admin role), a click on the assignees or the labels opens a list that changes them on GitHub: search, then choose a person or a label to add it, or a checked one to remove it. **Assignee** and **Label** add the first ones. On a pull request, the assignees show only when someone is assigned: the author usually owns a PR, so an assignee mostly names the person who owns a PR that a bot or an agent opened. A pull request or issue can have up to 10 assignees. GitHub does not assign people who cannot be assigned in the repository.
 
-- The description, then the comments and reviews, oldest first. Under each review are the threads that it started on the diff, as on GitHub: the file, the lines that the thread is about, and the comments with their replies. **Reply**, **Resolve**, and **Unresolve** work here too, and resolved threads start closed. Click the file to see the thread in the Files tab of the [full page](#the-files-tab).
+- The description, then the comments and reviews, oldest first. Under each review are the threads that it started on the diff, as on GitHub: the file, the lines that the thread is about, and the comments with their replies. **Reply** and **Resolve** work here too, and resolved threads start closed. Click the file to see the thread in the Files tab of the [full page](#the-files-tab).
 - The checkboxes of task lists in the description and in comments. When GitHub lets you change the text (you wrote it, or you can write to the repository), click a checkbox to check or uncheck it on GitHub. If the text changed on GitHub since the peek loaded it, Hush loads it again and does not save. If Hush cannot find the checkbox in the Markdown, change it on GitHub.
 - The reactions under the description and each comment, as on GitHub. Click one to add yours or to take it back; the smile button adds another.
 - **Mentioned in Slack**: the Slack icon at the right of the first row, with the number of messages in the PostHog Slack that link to the PR or issue. “20+” means that there are more messages to load. Click the icon to see the messages, newest first, with the channel, the author, and the time. Scroll down to load more. Click a message to open it in the Slack app. Only for members of the PostHog GitHub org: turn it on in **Settings → Account → Slack messages**. Hush searches Slack each time you open the peek and does not keep the results. The icon shows when the search is done, and only when there are messages.
 - A comment box at the end.
 
 When the peek opens an item, Hush marks it as read. This stays in Hush: it does not change your notifications on GitHub. Press {{key:dash.read}} to make the item unread again. See [Unread](/docs/pull-requests-and-issues#unread).
+
+### While an item is open
+
+An open item follows GitHub, in the peek and on its full page. A new comment, a new commit, or a finished check shows by itself: in seconds in an org with the [Hush GH app](/docs/github-access#instant-updates), and else within about a minute. What comes in while the item is in front of you counts as read.
+
+Your own changes show at once, such as a label, an assignee, a project status, or a resolved thread. If GitHub refuses a change, Hush takes it back and tells you why.
 
 ## The bottom bar
 

@@ -5,7 +5,6 @@
 	import { randomId, unusedName } from '$lib/draft-edits';
 	import { knownItemsQuery, meQuery } from '$lib/queries';
 	import { saveSettings } from '$lib/save-settings';
-	import { takeSearchParams } from '$lib/search-params';
 	import { createSettingsDraft } from '$lib/settings-draft.svelte';
 	import { CUSTOM_GROUP_BY, groupByLabel } from '$lib/shared/grouping';
 	import { DEFAULT_VIEWS, MAX_VIEWS, validateViews } from '$lib/shared/item-views';
@@ -17,8 +16,6 @@
 	import SettingsSection from './settings-section.svelte';
 	import UnsavedChanges from './unsaved-changes.svelte';
 	import ViewEditor from './view-editor.svelte';
-
-	const NEW_VIEW_PARAM = 'new';
 
 	const me = createQuery(meQuery);
 	const items = createQuery(knownItemsQuery);
@@ -47,14 +44,13 @@
 		return `${found} · By ${lowerFirstWord(groupByLabel(groupBy, groups, items.data?.projects))}`;
 	}
 
-	let list = $state<{ add: () => void; show: (view: ItemView) => void }>();
+	let list = $state<{ show: (view: ItemView) => void }>();
 	$effect(() => {
 		const { hash } = page.url;
 		if (!list) return;
 		untrack(() => {
 			const named = edits.draft?.find((view) => hash === `#view-${view.id}`);
-			if (takeSearchParams(NEW_VIEW_PARAM)[NEW_VIEW_PARAM]) list?.add();
-			else if (named) list?.show(named);
+			if (named) list?.show(named);
 		});
 	});
 </script>

@@ -1,4 +1,4 @@
-import { isGitHubName, parseRepoFullName } from '../../src/lib/shared/item-page';
+import { isGitHubName, isItemRef, type ItemRef } from '../../src/lib/shared/item-page';
 import type { PeekDTO, PeekTimelinePage } from '../../src/lib/shared/types';
 import { userToken } from '../db';
 import { fetchPeek, fetchPeekOlder, GitHubError } from '../github';
@@ -10,15 +10,11 @@ const NOT_FOUND = 'GitHub did not find this PR or issue. Maybe you have no acces
 // --- Quick check -----------------------------------------------------------
 
 const app = routes()
-	/** You came back from a PR or issue on GitHub: look at it again now, not in 15 minutes. */
-	.post('/api/recheck', json<{ repo: string; number: number }>(), async (c) => {
-		const u = c.get('user');
-		const body = c.req.valid('json') as { repo?: unknown; number?: unknown };
-		const target = parseRepoFullName(body.repo);
-		const number = Number(body.number);
-		if (!target || !Number.isInteger(number) || number < 1)
-			return c.json({ error: 'Not a PR or issue.' }, 400);
-		const result = await workspace(c.env, u.id).recheck(`${target.owner}/${target.name}`, number);
+	/** You came back from a PR or issue on GitHub: look at it again now. */
+	.post('/api/recheck', json<ItemRef>(), async (c) => {
+		const item = c.req.valid('json');
+		if (!isItemRef(item)) return c.json({ error: 'Not a PR or issue.' }, 400);
+		const result = await workspace(c.env, c.get('user').id).recheck(item.repo, item.number);
 		if ('error' in result) return c.json({ error: result.error }, 502);
 		return c.json(result);
 	})
@@ -31,17 +27,14 @@ const app = routes()
 		if (!isGitHubName(owner) || !isGitHubName(repo) || !Number.isInteger(number) || number < 1)
 			return c.json({ error: 'Not a PR or issue.' }, 400);
 		try {
-			const found = await fetchPeek(await userToken(c.env, u), u.login, owner, repo, number);
-			if (!found) return c.json({ error: NOT_FOUND }, 404);
-			if (found.subject)
-				c.executionCtx.waitUntil(
-					workspace(c.env, u.id)
-						.recheck(`${owner}/${repo}`, number, found.subject.id)
-						.catch((error: Error) => console.error('peek recheck failed', error.message))
-				);
-			return c.json(found.peek satisfies PeekDTO, 200, {
-				'Cache-Control': 'private, no-store'
-			});
+			const peek = await fetchPeek(await userToken(c.env, u), owner, repo, number);
+			if (!peek) return c.json({ error: NOT_FOUND }, 404);
+			c.executionCtx.waitUntil(
+				workspace(c.env, u.id)
+					.sighted(peek.fingerprint)
+					.catch((error: Error) => console.error('peeked item not compared', error.message))
+			);
+			return c.json(peek satisfies PeekDTO, 200, { 'Cache-Control': 'private, no-store' });
 		} catch (err) {
 			const status = err instanceof GitHubError && err.status === 401 ? 401 : 502;
 			return c.json({ error: (err as Error).message }, status);

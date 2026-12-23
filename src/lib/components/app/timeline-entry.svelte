@@ -3,8 +3,9 @@
 	import { api } from '$lib/api';
 	import { reloadPeek, updateEntry } from '$lib/peek-cache';
 	import { withProgress } from '$lib/progress-toast';
-	import { keys, queryClient, refetchUnlessLive, reviewThreadsQuery } from '$lib/queries';
+	import { keys, queryClient, refetchLists, reviewThreadsQuery } from '$lib/queries';
 	import { verdictOf } from '$lib/review-state';
+	import { shownThreads } from '$lib/review-threads';
 	import { reviewThreadPath } from '$lib/shared/in-app-links';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
 	import type { PeekEntry } from '$lib/shared/types';
@@ -24,12 +25,14 @@
 		enabled: isReview && !!entry.inline
 	}));
 	const threads = $derived(
-		(threadsQ.data?.threads ?? []).filter((thread) => thread.reviewId === entry.id)
+		shownThreads({ repo, number }, threadsQ.data?.threads).filter(
+			(thread) => thread.reviewId === entry.id
+		)
 	);
 
 	function show(saved: Partial<PeekEntry>) {
 		updateEntry(repo, number, entry.id, saved);
-		refetchUnlessLive(keys.items);
+		refetchLists();
 	}
 
 	const save = (text: string) =>
@@ -38,11 +41,6 @@
 			await queryClient.cancelQueries({ queryKey: keys.peek(repo, number) });
 			show(saved);
 		});
-
-	function refreshThreads() {
-		void reloadPeek(repo, number);
-		return queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
-	}
 </script>
 
 <Comment
@@ -82,8 +80,9 @@
 			<div class="mt-2 grid grid-cols-1 gap-2">
 				{#each threads as thread (thread.id)}
 					<ReviewThread
+						{repo}
+						{number}
 						{thread}
-						onchanged={refreshThreads}
 						diffHref={reviewThreadPath(repo, number, thread)}
 					/>
 				{/each}

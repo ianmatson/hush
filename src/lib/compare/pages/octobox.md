@@ -32,7 +32,7 @@ description: Octobox is a mature, self-hostable web inbox for GitHub notificatio
 
 **Hush** does not keep a notification inbox. It shows the open pull requests and issues that the searches of your [views](/docs/views) find, also when no notification came. Each view puts its items into sections with [Group by](/docs/pull-requests-and-issues#group-by), or into [custom sections](/docs/pull-requests-and-issues#custom-sections) with a rule each. Each row says [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is), and [categories](/docs/categories) sort your pull requests and issues.
 
-Hush reads your notifications only to learn quickly that an item changed. It never changes them on GitHub. Snooze, Mute, and Unread stay in Hush.
+Hush does not read or change your notifications on GitHub. Snooze, Mute, and Unread stay in Hush.
 
 ## Pull requests
 

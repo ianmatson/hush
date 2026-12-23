@@ -1,3 +1,4 @@
+import { countHidden, type HiddenGroup } from '../shared/hideable';
 import type { DashItem, DashProject, TeamDTO } from '../shared/types';
 import type { createEvaluator } from './evaluate';
 import type { CompiledView, ItemId, Row, SourceHealth, ViewState } from './types';
@@ -8,7 +9,7 @@ export interface ViewSummary {
 	id: string;
 	health: SourceHealth[];
 	skipped: string | null;
-	nextBoundary: number | null;
+	hidden: HiddenGroup[];
 }
 
 export interface ItemsResponse {
@@ -18,6 +19,11 @@ export interface ItemsResponse {
 	views: ViewSummary[];
 	projects: DashProject[];
 	teams: TeamDTO[];
+}
+
+export function awaitsFirstRead({ views }: Pick<ItemsResponse, 'views'>, id: string): boolean {
+	const health = views.find((view) => view.id === id)?.health;
+	return !health || health.some(({ unknown, error }) => unknown && !error);
 }
 
 export interface PresentInput {
@@ -39,7 +45,7 @@ export function presentItems(input: PresentInput): ItemsResponse {
 			id: view.view.id,
 			health: result.membership.health,
 			skipped: view.skipped,
-			nextBoundary: result.nextBoundary
+			hidden: countHidden(result.membership.hidden.values())
 		});
 		for (const row of result.rows) {
 			const known = rows.get(row.itemId) ?? { ...row, views: [], retainedIn: [] };
@@ -57,6 +63,3 @@ export function presentItems(input: PresentInput): ItemsResponse {
 		teams: input.teams
 	};
 }
-
-export const rowInView = (row: ViewRow, viewId: string) =>
-	row.views.includes(viewId) || row.retainedIn.includes(viewId);

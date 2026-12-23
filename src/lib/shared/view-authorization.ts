@@ -1,5 +1,7 @@
-import { keepsClosed } from './closed-items';
-import { compileExpr, splitSearch, type QueryExpr } from './query';
+import { hides } from './hideable';
+import { HIDEABLE } from './item-views';
+import { searchesUseCategories } from './item-views';
+import { compileExpr, usesCategories } from './query';
 import type { ItemView, Settings } from './types';
 
 const PRESENTATION_GROUPS = new Set([
@@ -16,24 +18,12 @@ function without(value: object, keys: string[]): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
 }
 
-function usesCategories(expr: QueryExpr): boolean {
-	switch (expr.kind) {
-		case 'match':
-			return !!expr.when.category?.length;
-		case 'not':
-			return usesCategories(expr.part);
-		case 'and':
-		case 'or':
-			return expr.parts.some(usesCategories);
-	}
-}
-
 export function viewAuthorization(view: ItemView) {
 	return {
 		...without(view, ['name', 'sort', 'pushNew', 'sections']),
 		id: view.id,
 		groupBy: PRESENTATION_GROUPS.has(view.groupBy) ? 'items' : view.groupBy,
-		keepClosed: keepsClosed(view),
+		hide: HIDEABLE.filter((kind) => hides(view, kind)),
 		sections: view.sections?.map((section) => without(section, ['name'])),
 		sort: view.sort ? without(view.sort, ['by', 'dir', 'turnFirst']) : {}
 	};
@@ -43,7 +33,7 @@ export function settingsAuthorization(settings: Settings) {
 	const categoryDependent = settings.views.some(
 		(view) =>
 			view.groupBy.startsWith('category:') ||
-			view.searches.some((search) => usesCategories(compileExpr(splitSearch(search).hush))) ||
+			searchesUseCategories(view) ||
 			view.sections?.some((section) => usesCategories(compileExpr(section.rule)))
 	);
 	return {
@@ -95,4 +85,4 @@ async function fingerprint(value: unknown): Promise<string> {
 }
 
 export const fingerprintView = async (view: ItemView) =>
-	`v2:${await fingerprint(viewAuthorization(view))}`;
+	`v3:${await fingerprint(viewAuthorization(view))}`;

@@ -35,7 +35,7 @@ description: Gitify puts GitHub notifications in your menu bar, for free. Hush i
 
 **Hush** does not list notifications. It shows the open pull requests and issues that the searches of your [views](/docs/views) find, also when no notification came. Each view puts its items into sections with [Group by](/docs/pull-requests-and-issues#group-by): your role, review status, repository, a category group, a project's Status column, or [custom sections](/docs/pull-requests-and-issues#custom-sections) with your own rules. Each row says [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is), from CI, reviews, review requests, conflicts, and comments.
 
-Hush reads your notifications only to learn quickly that an item changed. It never marks them read or done on GitHub.
+Hush does not read or change your notifications on GitHub.
 
 ## Pull requests
 
@@ -53,7 +53,7 @@ Hush reads your notifications only to learn quickly that an item changed. It nev
 
 **Gitify** supports several accounts at once, on GitHub.com, GitHub Enterprise Server, and GitHub Enterprise Cloud with data residency, plus other forges. You sign in with GitHub, a classic personal access token, or your own OAuth app. It runs on your computer and stores the token with the operating system's secure storage.
 
-**Hush** supports one github.com account. It runs on servers, so it can push to your phone when your computer is off, but it stores your encrypted token and the facts of your pull requests and issues (see [Privacy](/privacy)). An org that limits OAuth apps must approve Hush, or you can use [a custom token](/docs/github-access#custom-token). Both tools need a classic token or an OAuth token, because GitHub's Notifications API does not accept fine-grained tokens.
+**Hush** supports one github.com account. It runs on servers, so it can push to your phone when your computer is off, but it stores your encrypted token and the facts of your pull requests and issues (see [Privacy](/privacy)). An org that limits OAuth apps must approve Hush, or you can use [a custom token](/docs/github-access#custom-token). Use a classic token or an OAuth token with both: Gitify reads GitHub's Notifications API, which does not accept fine-grained tokens, and a fine-grained token shows Hush only one owner.
 
 ## Where Gitify is better
 

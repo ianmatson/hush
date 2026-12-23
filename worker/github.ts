@@ -3,6 +3,7 @@ import type {
 	CiState,
 	CloseReason,
 	DashKind,
+	DashLabel,
 	LastComment,
 	LinkedItem,
 	PeekDTO,
@@ -14,17 +15,19 @@ import type {
 } from '../src/lib/shared/types';
 import { newestFirst, SOURCE_RESULTS_MAX } from '../src/lib/shared/item-views';
 import { isBot } from '../src/lib/shared/bots';
-import { ciRunning, ciWord, latestRunOfEachCheck } from '../src/lib/shared/ci';
+import { ciWord, latestRunOfEachCheck } from '../src/lib/shared/ci';
 import { bodyExcerpt } from '../src/lib/shared/decisions';
-import { requestedByName, sameLogin } from '../src/lib/shared/logins';
+import { sameLogin } from '../src/lib/shared/logins';
 import { REACTION_FIELDS, reactionsOf } from '../src/lib/shared/reactions';
-import type { ExpandedQuery } from '../src/lib/shared/dashboard';
 import type { SubjectFacts, TeamMention } from '../src/lib/shared/subject';
 import { NO_STACK } from '../src/lib/shared/stack-merge';
 import { hushCanDeleteHeadBranch } from '../src/lib/shared/head-branch';
 import { hasWritePermission } from '../src/lib/shared/actions';
-import { HOUR_MS, SECOND_MS } from '../src/lib/shared/durations';
-import { readStack } from './stacks';
+import { SECOND_MS } from '../src/lib/shared/durations';
+import type { Fingerprint, SourceRead } from '../src/lib/model/sources';
+import type { SourceSpec } from '../src/lib/model/types';
+import type { GithubQuota } from './workspace/work';
+import { prRefsOf, readStack, type PrRefs, type PrRefsNode } from './stacks';
 
 const API = 'https://api.github.com';
 const UA = 'hush-notifications (+https://github.com)';
@@ -35,8 +38,11 @@ export interface GraphqlError {
 	path?: (string | number)[];
 }
 
-export function hasGraphqlErrorAt(errors: GraphqlError[], path: (string | number)[]): boolean {
-	return errors.some(
+export function graphqlErrorAt(
+	errors: GraphqlError[],
+	path: (string | number)[]
+): GraphqlError | undefined {
+	return errors.find(
 		(error) =>
 			!error.path?.length ||
 			path
@@ -44,6 +50,14 @@ export function hasGraphqlErrorAt(errors: GraphqlError[], path: (string | number
 				.every((part, i) => part === error.path![i])
 	);
 }
+
+export const hasGraphqlErrorAt = (errors: GraphqlError[], path: (string | number)[]) =>
+	!!graphqlErrorAt(errors, path);
+
+export const isNoAccess = ({ type }: GraphqlError) => type === 'NOT_FOUND' || type === 'FORBIDDEN';
+
+export const hidesOneItem = (error: GraphqlError) =>
+	isNoAccess(error) && !!error.path?.some((part) => typeof part === 'number');
 
 export class GitHubError extends Error {
 	constructor(
@@ -109,17 +123,28 @@ export interface GraphqlResult<T> {
 	errors: GraphqlError[];
 }
 
+function quotaOf(headers: Headers): GithubQuota | null {
+	const [remaining, limit, reset] = ['Remaining', 'Limit', 'Reset'].map((name) =>
+		Number(headers.get(`X-RateLimit-${name}`) ?? NaN)
+	);
+	return Number.isFinite(remaining + limit + reset)
+		? { remaining, limit, resetAt: reset * SECOND_MS }
+		: null;
+}
+
 export const NO_CALL_LEFT = 0;
 const RATE_LIMITED = 'RATE_LIMITED';
 const RATE_LIMITED_WAIT_MS = 60_000;
 
 export class CallBudget {
 	retryAt: number | null = null;
+	quota: GithubQuota | null = null;
+	unauthorized = false;
 
 	constructor(private remaining: number) {}
 
 	get open(): boolean {
-		return this.retryAt === null && this.remaining > 0;
+		return this.retryAt === null && !this.unauthorized && this.remaining > 0;
 	}
 
 	take(count = 1): boolean {
@@ -128,7 +153,9 @@ export class CallBudget {
 		return true;
 	}
 
-	noteLimit(res: Response) {
+	note(res: Response) {
+		if (res.status === 401) this.unauthorized = true;
+		this.quota = quotaOf(res.headers) ?? this.quota;
 		const at = rateLimitRetryAt(res.headers);
 		const refused = res.status === 403 || res.status === 429;
 		if (at !== undefined && (refused || res.headers.get('X-RateLimit-Remaining') === '0'))
@@ -153,7 +180,7 @@ export async function graphql<T = Node>(
 		method: 'POST',
 		body: JSON.stringify({ query, variables })
 	});
-	budget?.noteLimit(res);
+	budget?.note(res);
 	const answer = (await res.json().catch(() => null)) as {
 		data?: T | null;
 		errors?: GraphqlError[];
@@ -233,30 +260,24 @@ export async function getViewer(token: string): Promise<{ user: GhUser; scopes: 
 	return { user: (await res.json()) as GhUser, scopes };
 }
 
-export interface GhNotification {
-	id: string;
-	unread: boolean;
-	reason: string;
-	updated_at: string;
-	last_read_at: string | null;
-	subject: { title: string; url: string | null; latest_comment_url: string | null; type: string };
-	repository: { full_name: string; html_url: string; name: string; owner: { login: string } };
-}
-
-export function subjectNumber(n: {
-	subject: Pick<GhNotification['subject'], 'type' | 'url'>;
-}): number | null {
-	if (n.subject.type !== 'PullRequest' && n.subject.type !== 'Issue') return null;
-	const m = n.subject.url?.match(/\/(?:pulls|issues)\/(\d+)$/);
-	return m ? Number(m[1]) : null;
-}
-
-export interface NotificationsPage {
-	status: number;
-	items: GhNotification[];
-	lastModified: string | null;
-	pollInterval: number;
-	retryAt?: number;
+export async function revokeGrant(
+	app: { GITHUB_CLIENT_ID: string; GITHUB_CLIENT_SECRET: string },
+	token: string
+): Promise<boolean> {
+	const { GITHUB_CLIENT_ID: id, GITHUB_CLIENT_SECRET: secret } = app;
+	const res = await fetch(`${API}/applications/${id}/grant`, {
+		method: 'DELETE',
+		headers: {
+			Accept: 'application/vnd.github+json',
+			Authorization: `Basic ${btoa(`${id}:${secret}`)}`,
+			'Content-Type': 'application/json',
+			'User-Agent': UA
+		},
+		body: JSON.stringify({ access_token: token })
+	}).catch(() => null);
+	if (res?.ok || res?.status === 404) return true;
+	console.error('grant revoke failed', res?.status ?? 'no answer');
+	return false;
 }
 
 export function rateLimitRetryAt(headers: Headers, now = Date.now()): number | undefined {
@@ -270,52 +291,6 @@ export function rateLimitRetryAt(headers: Headers, now = Date.now()): number | u
 	const quotaUsedUp = headers.get('X-RateLimit-Remaining') === '0';
 	return quotaUsedUp && reset > 0 ? reset * SECOND_MS : undefined;
 }
-
-const MAX_NOTIFICATION_PAGES = 2;
-
-/**
- * Fetch the notification list. With `ifModifiedSince`, GitHub answers 304 when nothing changed,
- * and a 304 does not count against the rate limit.
- */
-export async function listNotifications(
-	token: string,
-	opts: { ifModifiedSince?: string | null },
-	budget?: CallBudget
-): Promise<NotificationsPage> {
-	let url: string | null = '/notifications?per_page=50';
-	const items: GhNotification[] = [];
-	let first: Response | null = null;
-	let laterFailure: Response | null = null;
-	for (let page = 0; url && page < MAX_NOTIFICATION_PAGES; page++) {
-		if (budget && !budget.take()) break;
-		const res = await gh(token, url, {
-			headers:
-				page === 0 && opts.ifModifiedSince ? { 'If-Modified-Since': opts.ifModifiedSince } : {}
-		});
-		budget?.noteLimit(res);
-		first ??= res;
-		if (res.status !== 200) {
-			if (page > 0) laterFailure = res;
-			break;
-		}
-		items.push(...((await res.json()) as GhNotification[]));
-		url = res.headers.get('Link')?.match(/<([^>]+)>;\s*rel="next"/)?.[1] ?? null;
-	}
-	const res = laterFailure ?? first!;
-	return {
-		status: res.status,
-		items: laterFailure ? [] : items,
-		lastModified: laterFailure ? null : res.headers.get('Last-Modified'),
-		pollInterval: Number(first!.headers.get('X-Poll-Interval') ?? 60) || 60,
-		retryAt: rateLimitRetryAt(res.headers)
-	};
-}
-
-// ---------------------------------------------------------------------------
-// PR and issue facts: one fragment set and one parser for every read (notification poll,
-// dashboard search, quick check, peek), so every view sees the same facts (see SubjectFacts).
-
-const CHUNK = 40;
 
 const MAX_STACK_LEVELS_BELOW = 3;
 const stackBelowFields = (depth: number): string =>
@@ -360,13 +335,6 @@ fragment I on Issue {
   comments(last: 2) { totalCount nodes { author { login __typename } bodyText url createdAt } }
   ${MENTION_EVENTS}
 }`;
-
-export interface SubjectRef {
-	key: string;
-	owner: string;
-	repo: string;
-	number: number;
-}
 
 type Node = Record<string, any>;
 
@@ -444,6 +412,12 @@ function teamMentionsOf(n: Node, recentComments: Node[], me: string): TeamMentio
 	return [...newestPerTeam].map(([team, at]) => ({ team, at }));
 }
 
+const labelsOf = (n: Node): DashLabel[] =>
+	(n.labels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color }));
+
+const openThreadsOf = (n: Node): number =>
+	(n.reviewThreads?.nodes ?? []).filter((t: Node) => t && t.isResolved === false).length;
+
 /** A PR or issue node (fragments P and I) as SubjectFacts. */
 export function toSubject(n: Node, me: string): SubjectFacts {
 	const pr = n.__typename === 'PullRequest';
@@ -471,7 +445,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		closedAt: n.closedAt ?? null,
 		closeReason: closeReasonOf(n),
 		draft: !!n.isDraft,
-		labels: (n.labels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
+		labels: labelsOf(n),
 		assignees: (n.assignees?.nodes ?? []).map((a: Node) => a.login),
 		comments: n.comments?.totalCount ?? 0,
 		commits: pr ? (n.commits?.totalCount ?? 0) : 0,
@@ -504,78 +478,16 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		verdicts: (n.verdicts?.nodes ?? [])
 			.filter((v: Node) => v?.author?.login && v.submittedAt)
 			.map((v: Node) => ({ by: v.author.login, at: v.submittedAt, state: v.state })),
-		openThreads: pr
-			? (n.reviewThreads?.nodes ?? []).filter((t: Node) => t && t.isResolved === false).length
-			: 0,
+		openThreads: openThreadsOf(n),
 		...(pr && { stackBelowNearestFirst: openPrsBelowInStack(n) })
-	};
-}
-
-export interface SubjectReads {
-	subjects: Map<string, SubjectFacts>;
-	deletedOrNoAccess: Set<string>;
-	githubDidNotAnswer: Set<string>;
-	errors: string[];
-}
-
-function subjectsQuery(me: string, chunk: SubjectRef[]) {
-	const variables: Record<string, string | number> = { me };
-	const decl: string[] = ['$me: String!'];
-	const body: string[] = [];
-	chunk.forEach((r, j) => {
-		variables[`o${j}`] = r.owner;
-		variables[`r${j}`] = r.repo;
-		variables[`n${j}`] = r.number;
-		decl.push(`$o${j}: String!, $r${j}: String!, $n${j}: Int!`);
-		body.push(
-			`t${j}: repository(owner: $o${j}, name: $r${j}) { issueOrPullRequest(number: $n${j}) { __typename ...P ...I } }`
-		);
-	});
-	return {
-		query: `query(${decl.join(', ')}) {\n${body.join('\n')}\n}\n${SUBJECT_FIELDS}`,
-		variables
 	};
 }
 
 const isDeletedOrNoAccess = (node: Node | null | undefined, errors: GraphqlError[]) =>
 	(node === null && !errors.length) ||
 	(errors.length > 0 &&
-		errors.every((error) => error.type === 'NOT_FOUND' || error.type === 'FORBIDDEN') &&
+		errors.every(isNoAccess) &&
 		errors.every((error) => !!error.path?.length && error.path.length <= 2));
-
-export async function fetchSubjects(
-	token: string,
-	refs: SubjectRef[],
-	me: string
-): Promise<SubjectReads> {
-	const subjects = new Map<string, SubjectFacts>();
-	const deletedOrNoAccess = new Set<string>();
-	const githubDidNotAnswer = new Set<string>();
-	const errors: string[] = [];
-	await inRequests(
-		token,
-		refs,
-		CHUNK,
-		(chunk) => subjectsQuery(me, chunk),
-		(chunk, data, graphqlErrors) =>
-			chunk.forEach((r, j) => {
-				const path = [`t${j}`, 'issueOrPullRequest'];
-				const node = data?.[`t${j}`]?.issueOrPullRequest;
-				const errorsHere = graphqlErrors.filter((error) => hasGraphqlErrorAt([error], path));
-				if (isDeletedOrNoAccess(node, errorsHere)) deletedOrNoAccess.add(r.key);
-				if (node?.id && !hasGraphqlErrorAt(graphqlErrors, path))
-					subjects.set(r.key, toSubject(node, me));
-			}),
-		errors,
-		(chunk) => chunk.forEach((r) => githubDidNotAnswer.add(r.key))
-	);
-	return {
-		subjects,
-		deletedOrNoAccess,
-		githubDidNotAnswer,
-		errors: [...new Set(errors)].slice(0, 3)
-	};
-}
 
 // ---------------------------------------------------------------------------
 // Teams and dashboard searches.
@@ -605,18 +517,21 @@ export async function fetchTeams(
 /** GitHub's answers when a request took too long (it stops after about 10 seconds). */
 const TIMED_OUT = new Set([502, 504]);
 
+interface BatchedRead<T> {
+	size: number;
+	build: (chunk: T[]) => { query: string; variables: Record<string, unknown> };
+	use: (chunk: T[], data: Record<string, Node | null> | undefined, errors: GraphqlError[]) => void;
+	failed: (chunk: T[], error: string) => void;
+}
+
 /**
  * Send items in GraphQL requests of `size`. A request that GitHub stopped (too slow) is sent
- * again in two halves, down to one item. `use` reads each answer; failures go to `errors`.
+ * again in two halves, down to one item. `use` reads each answer; `failed` gets the rest.
  */
 async function inRequests<T>(
 	token: string,
 	items: T[],
-	size: number,
-	build: (chunk: T[]) => { query: string; variables: Record<string, unknown> },
-	use: (chunk: T[], data: Record<string, Node | null> | undefined, errors: GraphqlError[]) => void,
-	errors: string[],
-	failed: (chunk: T[]) => void = () => {},
+	{ size, build, use, failed }: BatchedRead<T>,
 	budget?: CallBudget
 ): Promise<void> {
 	async function ask(chunk: T[]): Promise<void> {
@@ -627,163 +542,131 @@ async function inRequests<T>(
 			variables,
 			budget
 		).catch(() => null);
-		if (!result) {
-			failed(chunk);
-			return void errors.push('GitHub did not answer. Hush tries again on the next refresh.');
-		}
-		if (result.status === NO_CALL_LEFT) return failed(chunk);
-		if (TIMED_OUT.has(result.status) && chunk.length > 1 && budget?.open !== false) {
+		if (!result || result.status === NO_CALL_LEFT)
+			return failed(chunk, 'GitHub did not answer. Hush tries again on the next refresh.');
+		const tookTooLong = TIMED_OUT.has(result.status);
+		if (tookTooLong && chunk.length > 1 && budget?.open !== false) {
 			const half = Math.ceil(chunk.length / 2);
 			await ask(chunk.slice(0, half));
 			await ask(chunk.slice(half));
 			return;
 		}
-		if (!result.ok) {
-			failed(chunk);
-			return void errors.push(
-				TIMED_OUT.has(result.status)
-					? 'GitHub took too long to answer. Hush tries again on the next refresh.'
-					: githubStatusMessage(result.status)
-			);
-		}
-		for (const e of result.errors) errors.push(e.message);
+		if (tookTooLong)
+			return failed(chunk, 'GitHub took too long to answer. Hush tries again on the next refresh.');
+		if (!result.ok) return failed(chunk, githubStatusMessage(result.status));
 		use(chunk, result.data, result.errors);
 	}
 	const chunks: T[][] = [];
 	for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-	if (!budget) {
-		await Promise.all(chunks.map(ask));
-		return;
-	}
-	for (const chunk of chunks) await ask(chunk);
+	await Promise.all(chunks.map(ask));
 }
 
-/** Results for each dashboard search (it asks for no more). */
-const SEARCH_MAX = SOURCE_RESULTS_MAX;
-/** Short searches in one request: their answers are small. */
-const SEARCH_CHUNK = 10;
-/** Items with all their details in one request: these answers are big. */
-const DETAILS_CHUNK = 20;
+const DETAILS_CHUNK = 8;
+const COUNTS_CHUNK = 10;
 
-/** One result of a short search: enough to know if Hush must read it again. */
-export interface SearchHit {
-	query: ExpandedQuery;
-	/** The GraphQL node ID. */
-	id: string;
-	/** "owner/repo#123". */
-	key: string;
-	updatedAt: string;
-}
+export type SightingDetail = 'fingerprint' | 'id';
 
-const SHORT = `__typename
-  ... on PullRequest { id number updatedAt repository { nameWithOwner } }
-  ... on Issue { id number updatedAt repository { nameWithOwner } }`;
+const SEARCHES_PER_REQUEST: Record<SightingDetail, number> = { fingerprint: 1, id: 3 };
 
-/**
- * Step 1 of a dashboard refresh: run the searches, for IDs and update times only. Many fit in
- * one request; the details come after, only for what needs them (fetchDetails).
- */
-export async function searchShort(
+export const SIGHTING_FIELDS: Record<SightingDetail, string> = {
+	fingerprint: `__typename
+  ... on PullRequest { id updatedAt mergeable statusCheckRollup { state } ${THREAD_STATES} }
+  ... on Issue { id updatedAt }`,
+	id: `__typename
+  ... on PullRequest { id updatedAt }
+  ... on Issue { id updatedAt }`
+};
+
+const fingerprintOf = (n: Node): Fingerprint => ({
+	id: n.id,
+	updatedAt: n.updatedAt,
+	ci: n.statusCheckRollup?.state ?? null,
+	mergeable: n.mergeable ?? null,
+	openThreads: openThreadsOf(n)
+});
+
+export const sightingOf = (
+	nodes: (Node | null)[],
+	truncated: boolean,
+	error?: string
+): SourceRead => ({
+	outcome: 'ok',
+	window: { candidates: nodes.flatMap((n) => (n?.id ? [fingerprintOf(n)] : [])), truncated },
+	error
+});
+
+export async function readSearches(
 	token: string,
-	queries: ExpandedQuery[],
-	budget?: CallBudget
-): Promise<{
-	hits: SearchHit[];
-	errors: string[];
-	failedSections: Set<string>;
-	failedQueries: ExpandedQuery[];
-}> {
-	const errors: string[] = [];
-	const hits: SearchHit[] = [];
-	const failedSections = new Set<string>();
-	const failedQueries: ExpandedQuery[] = [];
+	specs: SourceSpec[],
+	budget?: CallBudget,
+	detail: SightingDetail = 'fingerprint'
+): Promise<Map<string, SourceRead>> {
+	const reads = new Map<string, SourceRead>();
 	await inRequests(
 		token,
-		queries,
-		SEARCH_CHUNK,
-		(chunk) => ({
-			query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
-				.map(
-					(_, j) =>
-						`s${j}: search(type: ISSUE, query: $q${j}, first: ${SEARCH_MAX}) { nodes { ${SHORT} } }`
-				)
-				.join('\n')}\n}`,
-			variables: Object.fromEntries(chunk.map((q, j) => [`q${j}`, newestFirst(q.q)]))
-		}),
-		(chunk, data, graphqlErrors) =>
-			chunk.forEach((q, j) => {
-				if (!data?.[`s${j}`] || hasGraphqlErrorAt(graphqlErrors, [`s${j}`])) {
-					failedSections.add(q.section);
-					failedQueries.push(q);
-					if (!graphqlErrors.length)
-						errors.push('GitHub did not return a view search. Hush tries again later.');
-					return;
-				}
-				for (const n of data?.[`s${j}`]?.nodes ?? [])
-					if (n?.id && n.repository?.nameWithOwner)
-						hits.push({
-							query: q,
-							id: n.id,
-							key: `${n.repository.nameWithOwner}#${n.number}`,
-							updatedAt: n.updatedAt
-						});
+		specs,
+		{
+			size: SEARCHES_PER_REQUEST[detail],
+			build: (chunk) => ({
+				query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
+					.map(
+						(_, j) =>
+							`s${j}: search(type: ISSUE, query: $q${j}, first: ${SOURCE_RESULTS_MAX}) { nodes { ${SIGHTING_FIELDS[detail]} } }`
+					)
+					.join('\n')}\n}`,
+				variables: Object.fromEntries(chunk.map((spec, j) => [`q${j}`, newestFirst(spec.query)]))
 			}),
-		errors,
-		(chunk) =>
-			chunk.forEach((query) => {
-				failedSections.add(query.section);
-				failedQueries.push(query);
-			}),
+			use: (chunk, data, errors) => {
+				const failures = errors.filter((error) => !hidesOneItem(error));
+				const hidden = errors.filter(hidesOneItem);
+				chunk.forEach(({ id }, j) => {
+					const nodes: (Node | null)[] | undefined = data?.[`s${j}`]?.nodes;
+					const failure = graphqlErrorAt(failures, [`s${j}`]);
+					const itemHidden = graphqlErrorAt(hidden, [`s${j}`]);
+					reads.set(
+						id,
+						nodes && !failure
+							? sightingOf(nodes, nodes.length >= SOURCE_RESULTS_MAX, itemHidden?.message)
+							: {
+									outcome: 'failed',
+									error:
+										failure?.message ?? 'GitHub did not return this search. Hush tries again later.'
+								}
+					);
+				});
+			},
+			failed: (chunk, error) =>
+				chunk.forEach(({ id }) => reads.set(id, { outcome: 'failed', error }))
+		},
 		budget
 	);
-	return { hits, errors: [...new Set(errors)].slice(0, 3), failedSections, failedQueries };
+	return reads;
 }
 
 export async function searchCounts(token: string, queries: string[]): Promise<(number | null)[]> {
-	if (!queries.length) return [];
-	const result = await graphql<Record<string, { issueCount: number } | null>>(
-		token,
-		`query(${queries.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${queries
-			.map((_, j) => `c${j}: search(type: ISSUE, query: $q${j}, first: 0) { issueCount }`)
-			.join('\n')}\n}`,
-		Object.fromEntries(queries.map((q, j) => [`q${j}`, q]))
-	);
-	if (!result.ok) throw new GitHubError(result.status, githubStatusMessage(result.status));
-	return queries.map((_, j) => result.data?.[`c${j}`]?.issueCount ?? null);
-}
-
-/** Step 2: the full facts of these PRs and issues (by node ID). Missing ones are left out. */
-export async function fetchDetails(
-	token: string,
-	me: string,
-	ids: string[]
-): Promise<{ subjects: Map<string, SubjectFacts>; errors: string[] }> {
-	const errors: string[] = [];
-	const subjects = new Map<string, SubjectFacts>();
-	await inRequests(
-		token,
-		ids,
-		DETAILS_CHUNK,
-		(chunk) => ({
-			query: `query($me: String!, $ids: [ID!]!) { nodes(ids: $ids) { __typename ...P ...I } }\n${SUBJECT_FIELDS}`,
-			variables: { me, ids: chunk }
+	const counts = new Map<string, number>();
+	await inRequests(token, [...new Set(queries)], {
+		size: COUNTS_CHUNK,
+		build: (chunk) => ({
+			query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
+				.map((_, j) => `c${j}: search(type: ISSUE, query: $q${j}, first: 0) { issueCount }`)
+				.join('\n')}\n}`,
+			variables: Object.fromEntries(chunk.map((q, j) => [`q${j}`, q]))
 		}),
-		(_, data, errors) => {
-			((data?.nodes as unknown as Node[] | undefined) ?? []).forEach((n, index) => {
-				if (n?.id && !hasGraphqlErrorAt(errors, ['nodes', index]))
-					subjects.set(n.id, toSubject(n, me));
-			});
-		},
-		errors
-	);
-	return { subjects, errors: [...new Set(errors)].slice(0, 3) };
+		use: (chunk, data) =>
+			chunk.forEach((q, j) => {
+				const count: number | undefined = data?.[`c${j}`]?.issueCount;
+				if (count !== undefined) counts.set(q, count);
+			}),
+		failed: () => {}
+	});
+	return queries.map((q) => counts.get(q) ?? null);
 }
 
 export interface ItemReads {
 	read: SubjectFacts[];
 	inaccessible: string[];
 	failed: string[];
-	errors: string[];
 }
 
 export async function fetchItems(
@@ -792,69 +675,32 @@ export async function fetchItems(
 	ids: string[],
 	budget?: CallBudget
 ): Promise<ItemReads> {
-	const read: SubjectFacts[] = [];
-	const inaccessible: string[] = [];
-	const failed = new Set<string>();
-	const errors: string[] = [];
+	const reads: ItemReads = { read: [], inaccessible: [], failed: [] };
 	await inRequests(
 		token,
 		ids,
-		DETAILS_CHUNK,
-		(chunk) => ({
-			query: `query($me: String!, $ids: [ID!]!) { nodes(ids: $ids) { __typename ...P ...I } }\n${SUBJECT_FIELDS}`,
-			variables: { me, ids: chunk }
-		}),
-		(chunk, data, graphqlErrors) => {
-			const nodes = (data?.nodes as unknown as (Node | null)[] | undefined) ?? [];
-			chunk.forEach((id, index) => {
-				const node = nodes[index];
-				const errorsHere = graphqlErrors.filter((error) =>
-					hasGraphqlErrorAt([error], ['nodes', index])
-				);
-				if (node?.id && !errorsHere.length) read.push(toSubject(node, me));
-				else if (data && isDeletedOrNoAccess(node, errorsHere)) inaccessible.push(id);
-				else failed.add(id);
-			});
+		{
+			size: DETAILS_CHUNK,
+			build: (chunk) => ({
+				query: `query($me: String!, $ids: [ID!]!) { nodes(ids: $ids) { __typename ...P ...I } }\n${SUBJECT_FIELDS}`,
+				variables: { me, ids: chunk }
+			}),
+			use: (chunk, data, errors) => {
+				const nodes = (data?.nodes as unknown as (Node | null)[] | undefined) ?? [];
+				chunk.forEach((id, index) => {
+					const node = nodes[index];
+					const errorsHere = errors.filter((error) => hasGraphqlErrorAt([error], ['nodes', index]));
+					if (node?.id && !errorsHere.length) reads.read.push(toSubject(node, me));
+					else if (data && isDeletedOrNoAccess(node, errorsHere)) reads.inaccessible.push(id);
+					else reads.failed.push(id);
+				});
+			},
+			failed: (chunk) => reads.failed.push(...chunk)
 		},
-		errors,
-		(chunk) => chunk.forEach((id) => failed.add(id)),
 		budget
 	);
-	return { read, inaccessible, failed: [...failed], errors: [...new Set(errors)].slice(0, 3) };
+	return reads;
 }
-
-/** Details of an item that did not change are read again after this long, as a safety net. */
-export const DETAILS_TTL = HOUR_MS;
-
-/**
- * Must the refresh read this item's details again? Yes when Hush has none, when it changed on
- * GitHub, when its CI still runs (a CI result does not change the PR's update time), when the
- * last read is old, or on a full refresh (the Refresh button).
- */
-export function needsDetails(
-	stored: SubjectFacts | undefined,
-	updatedAt: string,
-	readAt: number | undefined,
-	now: number,
-	full: boolean
-): boolean {
-	return (
-		full ||
-		!stored ||
-		stored.updatedAt !== updatedAt ||
-		ciRunning(stored.ci) ||
-		now - (readAt ?? 0) > DETAILS_TTL
-	);
-}
-
-/** A team search keeps only the PRs that request one of its teams (see expandSections). */
-export const forTeams = (q: ExpandedQuery, s: SubjectFacts, me: string) =>
-	!q.teams ||
-	s.reviewRequests.some((r) => r.team && q.teams!.some((t) => sameLogin(t, r.name))) ||
-	(!!q.orDirect && requestedByName(s.reviewRequests, me));
-
-// ---------------------------------------------------------------------------
-// Peek: one PR or issue with its description, checks, and latest comments. About 1 point.
 
 const PEEK_TIMELINE_PAGE = 25;
 const PEEK_LABELS = 100;
@@ -879,58 +725,68 @@ const peekTimeline = (
         nodes { __typename ${timeline.entries} }
       }`;
 
-const PEEK_OLDER_QUERY = `query($o: String!, $r: String!, $n: Int!, $before: String!) {
+const itemQuery = (fields: { pr: string; issue: string }, moreVariables = '') =>
+	`query($o: String!, $r: String!, $n: Int!${moreVariables}) {
   repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) {
     __typename
-    ... on PullRequest { ${peekTimeline(PR_TIMELINE, ', before: $before')} }
-    ... on Issue { ${peekTimeline(ISSUE_TIMELINE, ', before: $before')} }
+    ... on PullRequest { ${fields.pr} }
+    ... on Issue { ${fields.issue} }
   } }
 }`;
 
-// The peek also asks for fragments P and I, so each peek refreshes the stored facts too.
-const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
-  repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) {
-    __typename ...P ...I
-    ... on PullRequest {
-      id number title url state isDraft merged createdAt body bodyHTML additions deletions changedFiles
-      baseRefName headRefName headRefOid headRepository { nameWithOwner } reviewDecision mergeable mergeStateStatus locked
+const PEEK_OLDER_QUERY = itemQuery(
+	{
+		pr: peekTimeline(PR_TIMELINE, ', before: $before'),
+		issue: peekTimeline(ISSUE_TIMELINE, ', before: $before')
+	},
+	', $before: String!'
+);
+
+const PEEK_SHARED = `
+      id number title url state createdAt updatedAt authorAssociation body bodyHTML locked
       ${REACTION_FIELDS}
-      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate viewerCanMergeAsAdmin viewerCanUpdateBranch
-      viewerCanEnableAutoMerge viewerCanDisableAutoMerge autoMergeRequest { mergeMethod }
-      repository { nameWithOwner viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge }
+      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate
       author { ${PERSON} }
-      peekLabels: labels(first: ${PEEK_LABELS}) { nodes { name color } }
-      assignees(first: 10) { nodes { ${PERSON} } }
+      labels(first: ${PEEK_LABELS}) { nodes { name color } }
+      assignees(first: 10) { nodes { ${PERSON} } }`;
+
+const PEEK_QUERY = itemQuery({
+	pr: `${PEEK_SHARED}
+      isDraft merged additions deletions changedFiles
+      baseRefName headRefName headRefOid headRepository { nameWithOwner } reviewDecision mergeable mergeStateStatus
+      viewerCanMergeAsAdmin viewerCanUpdateBranch
+      viewerCanEnableAutoMerge viewerCanDisableAutoMerge autoMergeRequest { mergeMethod }
+      repository { nameWithOwner viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge defaultBranchRef { name } }
       latestOpinionatedReviews(first: 20) { nodes { state author { ${PERSON} } } }
       viewerLatestReview { submittedAt commit { oid } }
       ${THREAD_STATES}
       reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Bot { login avatarUrl(size: 48) } ... on Mannequin { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
-      closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
-        totalCount
-        nodes {
-          __typename
-          ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
-          ... on StatusContext { context state targetUrl createdAt }
-        }
-      } } } } }
-      ${peekTimeline(PR_TIMELINE)}
-    }
-    ... on Issue {
-      id number title url state createdAt body bodyHTML locked ${REACTION_FIELDS}
-      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate
+      closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }`,
+	issue: `${PEEK_SHARED}
       repository { nameWithOwner viewerPermission }
-      author { ${PERSON} }
-      peekLabels: labels(first: ${PEEK_LABELS}) { nodes { name color } }
-      assignees(first: 10) { nodes { ${PERSON} } }
       closedByPullRequestsReferences(first: ${PEEK_LINKED}, includeClosedPrs: true) {
         nodes { number title state isDraft merged repository { nameWithOwner } }
-      }
-      ${peekTimeline(ISSUE_TIMELINE)}
-    }
-  } }
-}
-${SUBJECT_FIELDS}`;
+      }`
+});
+
+const PEEK_ACTIVITY_QUERY = itemQuery({
+	pr: `
+      updatedAt state headRefName baseRefName isCrossRepository repository { defaultBranchRef { name } }
+      statusCheckRollup { state }
+      commits(last: 1) { nodes { commit {
+        statusCheckRollup { contexts(first: 100) {
+          totalCount
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
+            ... on StatusContext { context state targetUrl createdAt }
+          }
+        } }
+        checkSuites(first: 100) { nodes { conclusion workflowRun { databaseId } } }
+      } } }
+      ${peekTimeline(PR_TIMELINE)}`,
+	issue: `updatedAt ${peekTimeline(ISSUE_TIMELINE)}`
+});
 
 const person = (a: Node | null | undefined): PeekPerson => ({
 	login: a?.login ?? 'ghost',
@@ -1024,12 +880,6 @@ function checkState(n: Node): CheckState {
 	}
 }
 
-function stateOfChecks(checks: { state: CheckState }[]): CiState {
-	if (checks.some((c) => c.state === 'failure')) return 'FAILURE';
-	if (checks.some((c) => c.state === 'pending')) return 'PENDING';
-	return 'SUCCESS';
-}
-
 const CHECK_ORDER: Record<CheckState, number> = { failure: 0, pending: 1, neutral: 2, success: 3 };
 
 function peekTimelinePage(timeline: Node | null | undefined): PeekTimelinePage {
@@ -1082,37 +932,58 @@ export async function runsAwaitingApproval(
 	return (answer.workflow_runs ?? []).map((run) => run.id);
 }
 
-/**
- * Fetch one PR or issue for the peek panel, with its facts for the store. Returns null when it
- * does not exist or is hidden.
- */
+const waitsForApproval = (suite: Node | null) =>
+	suite?.conclusion === 'ACTION_REQUIRED' && !!suite.workflowRun;
+
+const openPrRefs = (n: Node | null): PrRefs | null =>
+	n?.__typename === 'PullRequest' && n.state === 'OPEN'
+		? prRefsOf(n as PrRefsNode, n.repository)
+		: null;
+
+async function readItemNode(
+	token: string,
+	query: string,
+	variables: { o: string; r: string; n: number }
+): Promise<Node | null> {
+	const { ok, status, data, errors } = await graphql(token, query, variables);
+	if (!ok) throw new GitHubError(status, githubStatusMessage(status));
+	const node: Node | null = data?.repository?.issueOrPullRequest ?? null;
+	if (!node && errors.length && data?.repository !== null)
+		throw new GitHubError(502, errors[0].message);
+	return node;
+}
+
 export async function fetchPeek(
 	token: string,
-	me: string,
 	owner: string,
 	repo: string,
 	number: number
-): Promise<{ peek: PeekDTO; subject: SubjectFacts | null } | null> {
-	const result = await graphql(token, PEEK_QUERY, { me, o: owner, r: repo, n: number });
-	if (!result.ok) throw new GitHubError(result.status, githubStatusMessage(result.status));
-	const n: Node | null | undefined = result.data?.repository?.issueOrPullRequest;
-	if (!n) {
-		if (result.errors.length && result.data?.repository !== null)
-			throw new GitHubError(502, result.errors[0].message);
-		return null;
-	}
+): Promise<PeekDTO | null> {
+	const fullName = `${owner}/${repo}`;
+	const item = { o: owner, r: repo, n: number };
+	const activityRead = readItemNode(token, PEEK_ACTIVITY_QUERY, item);
+	const [n, activity, stack] = await Promise.all([
+		readItemNode(token, PEEK_QUERY, item),
+		activityRead,
+		readStack(token, fullName, number, activityRead.then(openPrRefs)).catch(() => null)
+	]);
+	if (!n || !activity) return null;
 	const pr = n.__typename === 'PullRequest';
-	const parsedSubject = toSubject(n, me);
-	const subject = hasGraphqlErrorAt(result.errors, ['repository', 'issueOrPullRequest'])
-		? null
-		: parsedSubject;
-	const page = peekTimelinePage(n.timelineItems);
+	const page = peekTimelinePage(activity.timelineItems);
+	const commit: Node | undefined = activity.commits?.nodes?.[0]?.commit;
+	const contexts: Node | undefined = commit?.statusCheckRollup?.contexts;
+	const fingerprint = fingerprintOf({
+		...n,
+		updatedAt: n.updatedAt < activity.updatedAt ? n.updatedAt : activity.updatedAt,
+		statusCheckRollup: activity.statusCheckRollup
+	});
 	const base: PeekDTO = {
 		kind: pr ? 'pr' : 'issue',
+		fingerprint,
 		number: n.number,
 		title: n.title,
 		url: n.url,
-		repo: n.repository?.nameWithOwner ?? `${owner}/${repo}`,
+		repo: n.repository?.nameWithOwner ?? fullName,
 		state: itemState(n),
 		draft: !!n.isDraft,
 		author: person(n.author),
@@ -1121,12 +992,12 @@ export async function fetchPeek(
 		body: n.body ?? '',
 		html: n.bodyHTML ?? '',
 		reactions: reactionsOf(n),
-		labels: (n.peekLabels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
+		labels: labelsOf(n),
 		assignees: (n.assignees?.nodes ?? []).map(person),
 		linked: pr
 			? (n.closingIssuesReferences?.nodes ?? []).filter(Boolean).map(linkedItem('issue'))
 			: (n.closedByPullRequestsReferences?.nodes ?? []).filter(Boolean).map(linkedItem('pr')),
-		timeline: { total: n.timelineItems?.filteredCount ?? page.items.length, ...page },
+		timeline: { total: activity.timelineItems?.filteredCount ?? page.items.length, ...page },
 		can: {
 			id: n.id,
 			author: !!n.viewerDidAuthor,
@@ -1137,11 +1008,10 @@ export async function fetchPeek(
 			permission: n.repository?.viewerPermission ?? null
 		}
 	};
-	if (!pr) return { peek: base, subject };
+	if (!pr) return base;
 
-	const rollup = n.commits?.nodes?.[0]?.commit?.statusCheckRollup;
 	const latestChecks: Node[] = latestRunOfEachCheck<Node>(
-		(rollup?.contexts?.nodes ?? []).filter((c: Node) => c?.__typename),
+		(contexts?.nodes ?? []).filter((c: Node) => c?.__typename),
 		(c) =>
 			c.__typename === 'CheckRun'
 				? {
@@ -1161,10 +1031,8 @@ export async function fetchPeek(
 			(a: { state: CheckState }, b: { state: CheckState }) =>
 				CHECK_ORDER[a.state] - CHECK_ORDER[b.state]
 		);
-	const rollupState = (rollup?.state as CiState | undefined) ?? null;
-	const listedTotal: number = rollup?.contexts?.totalCount ?? checks.length;
-	const everyCheckListed =
-		checks.length > 0 && listedTotal <= (rollup?.contexts?.nodes?.length ?? 0);
+	const runsTotal: number = contexts?.totalCount ?? 0;
+	const everyRunListed = runsTotal <= (contexts?.nodes?.length ?? 0);
 	const r = n.repository ?? {};
 	const failedRuns = [
 		...new Set<number>(
@@ -1174,20 +1042,7 @@ export async function fetchPeek(
 				.filter((id: unknown): id is number => typeof id === 'number')
 		)
 	];
-	const isOpen = n.state === 'OPEN';
-	const [stack, waitingRuns] = await Promise.all([
-		isOpen
-			? readStack(token, `${owner}/${repo}`, {
-					number: n.number,
-					head: n.headRefName,
-					base: n.baseRefName,
-					defaultBranch: r.defaultBranchRef?.name ?? ''
-				}).catch(() => null)
-			: NO_STACK,
-		isOpen && hasWritePermission(r.viewerPermission)
-			? runsAwaitingApproval(token, `${owner}/${repo}`, n.headRefOid).catch(() => [])
-			: []
-	]);
+	const mayApproveRuns = n.state === 'OPEN' && hasWritePermission(r.viewerPermission);
 	base.can.pr = {
 		headOid: n.headRefOid,
 		mergeState: n.mergeStateStatus ?? 'UNKNOWN',
@@ -1201,7 +1056,7 @@ export async function fetchPeek(
 		headBranchDeletable:
 			stack !== null &&
 			hushCanDeleteHeadBranch({
-				repo: r.nameWithOwner ?? `${owner}/${repo}`,
+				repo: r.nameWithOwner ?? fullName,
 				head: n.headRefName,
 				headRepo: n.headRepository?.nameWithOwner ?? null,
 				defaultBranch: r.defaultBranchRef?.name ?? '',
@@ -1214,10 +1069,12 @@ export async function fetchPeek(
 			canDisable: !!n.viewerCanDisableAutoMerge
 		},
 		failedRuns,
-		runsAwaitingApproval: waitingRuns.length,
+		runsAwaitingApproval: mayApproveRuns
+			? (commit?.checkSuites?.nodes ?? []).filter(waitsForApproval).length
+			: 0,
 		stack: stack ?? NO_STACK
 	};
-	const peek: PeekDTO = {
+	return {
 		...base,
 		pr: {
 			base: n.baseRefName,
@@ -1226,7 +1083,7 @@ export async function fetchPeek(
 			additions: n.additions ?? 0,
 			deletions: n.deletions ?? 0,
 			files: n.changedFiles ?? 0,
-			openThreads: parsedSubject.openThreads,
+			openThreads: openThreadsOf(n),
 			reviewDecision: n.reviewDecision ?? null,
 			mergeable: n.mergeable ?? null,
 			reviews: (n.latestOpinionatedReviews?.nodes ?? []).map((r: Node) => ({
@@ -1242,13 +1099,12 @@ export async function fetchPeek(
 					slug: r.combinedSlug ?? null,
 					avatar: r.avatarUrl ?? null
 				})),
-			ci: everyCheckListed ? stateOfChecks(checks) : rollupState,
+			ci: fingerprint.ci,
 			checks,
-			checksTotal: everyCheckListed ? checks.length : listedTotal,
+			checksTotal: everyRunListed ? checks.length : runsTotal,
 			lastReview: n.viewerLatestReview?.commit?.oid
 				? { oid: n.viewerLatestReview.commit.oid, at: n.viewerLatestReview.submittedAt }
 				: null
 		}
 	};
-	return { peek, subject };
 }

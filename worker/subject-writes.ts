@@ -1,3 +1,4 @@
+import type { ItemRef } from '../src/lib/shared/item-page';
 import type { Ctx } from './app';
 import { workspace } from './app';
 import { graphql, hasGraphqlErrorAt } from './github';
@@ -11,9 +12,7 @@ const NODE_SUBJECT_QUERY = `query($id: ID!) { node(id: $id) {
   ... on IssueComment { issue { number repository { nameWithOwner } } }
 } }`;
 
-export interface WrittenSubject {
-	repo: string;
-	number: number;
+export interface WrittenSubject extends ItemRef {
 	headOid?: string;
 }
 
@@ -42,7 +41,7 @@ export async function nodeSubject(token: string, id: string): Promise<WrittenSub
 		: null;
 }
 
-export function refreshWrittenSubject(c: Ctx, subject: WrittenSubject): void {
+export function refreshWrittenSubject(c: Ctx, subject: ItemRef): void {
 	c.executionCtx.waitUntil(
 		workspace(c.env, c.get('user').id)
 			.recheck(subject.repo, subject.number)

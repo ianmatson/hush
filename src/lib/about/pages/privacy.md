@@ -3,9 +3,9 @@ title: Privacy
 description: What Hush stores about you, where it keeps it, who else sees it, and how to delete all of it.
 ---
 
-Hush is a small open-source app. It runs your GitHub searches and reads your GitHub notifications so that it can show your lists and push what changed, and that is all it uses your data for. It has no ads and no analytics, and it does not sell or share your data. Everything below is also in [the source code](https://github.com/ianmatson/hush).
+Hush is a small open-source app. It runs your GitHub searches so that it can show your lists and push what changed, and that is all it uses your data for. It has no ads and no analytics, and it does not sell or share your data. Everything below is also in [the source code](https://github.com/ianmatson/hush).
 
-_Last updated: 22 December 2026._
+_Last updated: 23 December 2026._
 
 ## The short version
 
@@ -24,13 +24,12 @@ _Last updated: 22 December 2026._
 
 **What it needs to show your lists:**
 
-- For each GitHub notification: its id and when it last changed, for 30 days. Hush uses this to find the new ones.
-- For each pull request and issue in your lists or notifications: its state, author, labels, CI result, reviews and review requests, size, the first 500 characters of its description, and the 2 newest comments (their author, time, and text).
+- For each pull request and issue in your lists: its state, author, labels, CI result, reviews and review requests, size, the first 500 characters of its description, and the 2 newest comments (their author, time, and text).
 - Unless you turn off [smart decisions](/docs/settings#smartdecisions): Jev's answers for each pull request and issue (whether the newest comments need a reply from you, how urgent it is, which categories fit it, and which of your `about:` conditions it matches), and how many tokens your account used today.
 - The categories of your pull requests and issues, and the ones that you chose by hand.
 - The results of your searches, and the items that you snoozed or muted.
 - Your teams (their names), for team review requests.
-- For each pull request and issue that you track: its repository id and number, so that change events from the [Hush GH app](/docs/github-access#instant-updates) reach your lists. Hush keeps this list also when none of your orgs installed the app, and deletes it when Hush stops polling for you. From each event, Hush reads only the event name, its action, the installation id, the repository id, and the item numbers. It does not store the events.
+- For each pull request and issue that you track: its repository id and number, so that change events from the [Hush GH app](/docs/github-access#instant-updates) reach your lists. With it are your GitHub user id and your teams (as “org/team”), so that a new item that asks for you reaches your lists too. Hush keeps this list also when none of your orgs installed the app, and deletes it when Hush stops checking GitHub for you. From each event, Hush reads only the event name, its action, the installation id, the repository id and its owner, the item numbers, and the ids of the people and the teams that it is about (the author, the assignees, and the requested reviewers). It does not store the events.
 
 The [peek](/docs/peek) shows a PR's whole description and all its comments when you open it, and its changed files when you open the **Files** tab. Hush gets them from GitHub at that moment and does not keep them. Hush reads no other code.
 
@@ -66,7 +65,7 @@ Hush deletes this when:
 
 ## Where it is kept
 
-Hush runs on [Cloudflare](https://www.cloudflare.com) Workers. Your lists, settings, alerts, and devices are in a database of their own for your account (a Cloudflare Durable Object). Your account, sessions, feeds, and the repository id and number of the items that you track for instant updates are in one shared database (Cloudflare D1).
+Hush runs on [Cloudflare](https://www.cloudflare.com) Workers. Your lists, settings, alerts, and devices are in a database of their own for your account (a Cloudflare Durable Object). Your account, sessions, feeds, and the list for instant updates (the repository id and number of the items that you track, and your teams) are in one shared database (Cloudflare D1).
 
 ## Who else sees it
 
@@ -86,14 +85,14 @@ That is all. There are no analytics, tracking, or advertising services, and no t
 
 ## How long it is kept
 
-- Notification records after 30 days, and the PR and issue facts that nothing uses for 30 days, are deleted by themselves.
+- Alerts after 30 days, and the PR and issue facts that nothing uses for 30 days, are deleted by themselves.
 - Alerts, and the record of when each item pushed, are deleted after 30 days.
 - Everything else is kept until you delete your account. If you stop using Hush, it stops checking GitHub after 14 days (90 with push on), but it keeps your data until you delete it.
 
 ## Your choices
 
-- **Delete your account** in **Settings → Account → Your data** deletes everything above at once. It does not change anything on GitHub.
-- To take back Hush's access to GitHub too, revoke Hush on GitHub: **Settings → Applications → Authorized OAuth Apps**.
+- **Delete your account** in **Settings → Account → Your data** deletes everything above at once, and ends Hush's access to your GitHub account.
+- To end Hush's access without deleting your account, revoke Hush on GitHub: **Settings → Applications → Authorized OAuth Apps**.
 - **Export** in **Settings → Account → Your data** gives you your settings as a file.
 - Turn off push for a device, disconnect Slack, or turn off a feed, at any time.
 - Turn off [smart decisions](/docs/settings#smartdecisions) in **Settings → Categories → Smart decisions** at any time. Hush then sends nothing more to TypeSafe, and deletes Jev's answers.

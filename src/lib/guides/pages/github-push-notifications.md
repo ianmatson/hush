@@ -73,7 +73,7 @@ To choose what pushes, turn facts on or off in **Settings → Notifications → 
 ## Which one to choose
 
 - **GitHub Mobile** is native, free, and fast. It also lets you read the diff and review on your phone. It pushes events, by type.
-- **Hush** checks GitHub every 5 minutes, so a push can come a few minutes late. It pushes the facts that you choose: a review request, CI that fails on your pull request, an approval, a reply to you. Each view can also push its new items. It has no native app.
+- **Hush** checks GitHub at least every 3 minutes while push is on, so a push can come a few minutes late. It pushes the facts that you choose: a review request, CI that fails on your pull request, an approval, a reply to you. Each view can also push its new items. It has no native app.
 
 You can use both. See [Hush vs. GitHub notifications](/compare/github-notifications). For alerts on a desktop only, see [Gitify](/compare/gitify) and [Neat](/compare/neat).
 

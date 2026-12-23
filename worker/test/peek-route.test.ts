@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PeekDTO } from '../../src/lib/shared/types';
 import type { AppEnv } from '../app';
 import type { Env, UserRow } from '../db';
-import { subjectFixture } from './subject-fixtures';
 
 vi.mock('../db', () => ({ userToken: vi.fn(async () => 'test-token') }));
 vi.mock('../github', async (importOriginal) => ({
@@ -15,11 +14,10 @@ const { default: subjects } = await import('../routes/subjects');
 const { fetchPeek } = await import('../github');
 
 describe('peek', () => {
-	it('answers at once, and asks the workspace to read the item again', async () => {
-		const subject = subjectFixture();
-		const recheck = vi.fn(() => new Promise<void>(() => {}));
+	it('answers at once, and tells the workspace which version of the item it saw', async () => {
+		const sighted = vi.fn(() => new Promise<void>(() => {}));
 		const env = {
-			WORKSPACE: { idFromName: () => 'test', get: () => ({ recheck }) }
+			WORKSPACE: { idFromName: () => 'test', get: () => ({ sighted }) }
 		} as unknown as Env;
 		const waitUntil = vi.fn();
 		const app = new Hono<AppEnv>();
@@ -28,18 +26,23 @@ describe('peek', () => {
 			await next();
 		});
 		app.route('/', subjects);
-		vi.mocked(fetchPeek).mockResolvedValue({
-			peek: { kind: 'pr', number: 1, title: 'Fix' } as PeekDTO,
-			subject
-		});
+		const fingerprint = {
+			id: 'PR_1',
+			updatedAt: '2026-12-01T10:00:00Z',
+			ci: null,
+			mergeable: null,
+			openThreads: 0
+		};
+		const peek = { kind: 'pr', number: 1, title: 'Fix', fingerprint } as PeekDTO;
+		vi.mocked(fetchPeek).mockResolvedValue(peek);
 		const res = await app.request('/api/peek/sandbox/web/1', {}, env, {
 			waitUntil,
 			passThroughOnException: () => {},
 			props: {}
 		} as unknown as ExecutionContext);
 		expect(res.status).toBe(200);
-		expect(await res.json()).toEqual({ kind: 'pr', number: 1, title: 'Fix' });
-		expect(recheck).toHaveBeenCalledWith('sandbox/web', 1, subject.id);
+		expect(await res.json()).toEqual(peek);
+		expect(sighted).toHaveBeenCalledWith(fingerprint);
 		expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise));
 	});
 });

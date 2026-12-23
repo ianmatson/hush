@@ -4,7 +4,7 @@ import {
 	validItemFieldChanges,
 	type ItemFieldEdit
 } from '../../src/lib/shared/item-fields';
-import { isGitHubName, parseRepoFullName } from '../../src/lib/shared/item-page';
+import { isGitHubName, isItemRef } from '../../src/lib/shared/item-page';
 import { userToken } from '../db';
 import { GitHubError } from '../github';
 import { assignableUsers, editItemField, repoLabels, reviewerCandidates } from '../item-fields';
@@ -52,21 +52,16 @@ const app = routes()
 	})
 	.post('/api/item-fields', json<ItemFieldEdit>(), async (c) => {
 		const b = c.req.valid('json');
-		const target = parseRepoFullName(b.repo);
-		if (!target) return c.json({ error: 'Not a repository.' }, 400);
-		const number = Number(b.number);
-		if (!Number.isInteger(number) || number < 1)
-			return c.json({ error: 'Not a PR or issue.' }, 400);
+		if (!isItemRef(b)) return c.json({ error: 'Not a PR or issue.' }, 400);
 		if (!isItemField(b.field)) return c.json({ error: 'Unknown field.' }, 400);
 		const change = validItemFieldChanges(b.field, b.add, b.remove);
 		if (!change) return c.json({ error: 'Not a change.' }, 400);
-		const repo = `${target.owner}/${target.name}`;
-		const blocked = writeBlockForRepo(c.env, repo);
+		const blocked = writeBlockForRepo(c.env, b.repo);
 		if (blocked) return c.json({ error: blocked }, 403);
 		const token = await userToken(c.env, c.get('user'));
-		const failure = await editItemField(token, repo, number, b.field, change);
+		const failure = await editItemField(token, b.repo, b.number, b.field, change);
 		if (failure) return c.json({ error: failure.error }, failure.status);
-		refreshWrittenSubject(c, { repo, number });
+		refreshWrittenSubject(c, b);
 		return c.json({ ok: true as const });
 	});
 

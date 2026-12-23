@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DASH, expandSections } from './dashboard';
 import {
 	boardQueryOf,
 	lacksProjectScope,
@@ -7,7 +6,6 @@ import {
 	statusColor,
 	statusOf
 } from './projects';
-import { searchIsUnscoped, sectionsFor } from './item-views';
 
 describe('boardQueryOf', () => {
 	it('reads a board when the search names a project and a status', () => {
@@ -32,20 +30,6 @@ describe('boardQueryOf', () => {
 	});
 });
 
-describe('expandSections with a board search', () => {
-	it('does not add archived:false to the board filter', () => {
-		const sections = sectionsFor('issue', [
-			{ id: 'board', name: 'Board', searches: ['project:acme/7 status:Todo'], groupBy: 'status' },
-			{ id: 'mine', name: 'Mine', searches: ['is:open assignee:@me'], groupBy: 'role' }
-		]);
-		const { queries } = expandSections(sections, DEFAULT_DASH, []);
-		expect(queries.map((q) => q.q)).toEqual([
-			'is:issue project:acme/7 status:Todo',
-			'is:issue is:open assignee:@me archived:false'
-		]);
-	});
-});
-
 describe('project access', () => {
 	it('reads the access from the token scopes', () => {
 		expect(projectAccessOf(['repo', 'project'])).toBe('edit');
@@ -60,10 +44,6 @@ describe('project access', () => {
 			)
 		).toBe(true);
 		expect(lacksProjectScope('Could not resolve to a ProjectV2 with the number 9.')).toBe(false);
-	});
-
-	it('treats a project as a scope for a search', () => {
-		expect(searchIsUnscoped('is:open project:acme/7')).toBe(false);
 	});
 });
 

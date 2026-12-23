@@ -9,6 +9,7 @@ export const SESSION_IDLE_DAYS = 7;
 export const SESSION_IDLE_MS = SESSION_IDLE_DAYS * DAY_MS;
 /** Hush writes a session's last use at most this often (a write per request would cost too much). */
 export const SESSION_TOUCH_MS = HOUR_MS;
+export const SESSION_ENDED_CODE = 4401;
 
 /** "Chrome on macOS", from a User-Agent: for push devices and sessions. */
 export function deviceLabel(ua: string): string {

@@ -8,7 +8,16 @@ const { toast } = await import('svelte-sonner');
 const { itemKeys } = await import('./item-keys');
 
 const item = (id: string, extra: Partial<DashItem> = {}) =>
-	({ id, dismissed: false, muted: false, unread: false, ...extra }) as DashItem;
+	({
+		id,
+		dismissed: false,
+		muted: false,
+		unread: false,
+		views: ['mine'],
+		retainedIn: [],
+		...extra
+	}) as DashItem;
+const onlyFound = item('found', { untracked: true });
 
 const actions = {
 	copyLinks: vi.fn(),
@@ -46,7 +55,12 @@ describe('itemKeys', () => {
 
 	it('says why nothing happens for an item outside your views', () => {
 		press('dash.mute');
+		press('dash.snooze', onlyFound);
+		press('dash.read', item('a'), onlyFound);
 		expect(actions.toggleMute).not.toHaveBeenCalled();
+		expect(actions.snooze).not.toHaveBeenCalled();
+		expect(actions.setRead).not.toHaveBeenCalled();
+		expect(toast).toHaveBeenCalledTimes(3);
 		expect(toast).toHaveBeenCalledWith('Not in your views', expect.anything());
 	});
 });

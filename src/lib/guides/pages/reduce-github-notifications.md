@@ -84,13 +84,22 @@ To push less, choose fewer facts. To see less, leave big teams out of `@team` se
 ```json settings
 {
 	"pushFacts": ["review-requested", "mentioned", "ci-failed"],
-	"dash": { "excludedTeams": ["acme/everyone"], "hideBots": true, "hideOthersDrafts": true }
+	"dash": { "excludedTeams": ["acme/everyone"] },
+	"views": [
+		{
+			"id": "mine",
+			"name": "Mine",
+			"searches": ["is:pr is:open review-requested:@me", "is:open involves:@me"],
+			"groupBy": "role",
+			"hide": ["bots", "drafts"]
+		}
+	]
 }
 ```
 
 For one repository that you only read, leave it out of your [views](/docs/views). [Categories](/docs/categories) sort your pull requests and issues, for example by effort, but they do not change whose turn it is.
 
-Hush never changes your notifications on GitHub: it only reads them, to learn quickly that an item changed. Snooze and Mute stay in Hush. So the GitHub steps above still help: they keep your GitHub inbox short too.
+Hush does not read or change your notifications on GitHub. Snooze and Mute stay in Hush. So the GitHub steps above still help: they keep your GitHub inbox short too.
 
 ## Sources
 

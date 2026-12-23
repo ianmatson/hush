@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY_MS } from '../shared/durations';
 import { compileViews } from './compile';
 import { compileContext, team, view } from './testing';
+import type { Hideable } from '../shared/types';
 
 describe('compileViews', () => {
 	it('shares one source between views that run the same search, and keeps each filter on its own clause', () => {
@@ -44,15 +45,61 @@ describe('compileViews', () => {
 	});
 
 	it('marks board searches and open-only searches on their clauses', () => {
-		const { views } = compileViews(
+		const { views, sources } = compileViews(
 			[
 				view('board', ['project:PostHog/7 status:Doing']),
 				view('open', ['is:pr is:open author:@me'])
 			],
 			compileContext()
 		);
-		expect(views[0].clauses.every((c) => c.onBoard)).toBe(true);
-		expect(views[1].clauses[0]).toMatchObject({ onBoard: false, openOnly: true, kind: 'pr' });
+		expect(sources.map((source) => source.adapter)).toEqual(['board', 'board', 'search']);
+		expect(sources.map((source) => source.query)).toEqual([
+			'is:pr project:PostHog/7 status:Doing',
+			'is:issue project:PostHog/7 status:Doing',
+			'is:pr is:open author:@me archived:false'
+		]);
+		expect(views[1].clauses[0]).toMatchObject({ openOnly: true, kind: 'pr' });
+	});
+
+	it('leaves archived repositories out, unless the search names them', () => {
+		const queriesOf = (search: string) =>
+			compileViews([view('a', [search])], compileContext()).sources.map((s) => s.query);
+		expect(queriesOf('is:pr repo:o/r')).toEqual(['is:pr repo:o/r archived:false']);
+		expect(queriesOf('is:pr repo:o/r archived:true')).toEqual(['is:pr repo:o/r archived:true']);
+	});
+
+	it('hides what the view says, unless the search names it', () => {
+		const hiddenIn = (search: string, hide: Hideable[] = ['closed', 'bots', 'drafts']) =>
+			compileViews([view('a', [search], { hide })], compileContext()).views[0].clauses[0].hidden;
+		expect(hiddenIn('is:pr repo:o/r')).toEqual(['bots', 'drafts']);
+		expect(hiddenIn('is:pr repo:o/r -author:alice')).toEqual(['bots', 'drafts']);
+		expect(hiddenIn('is:pr repo:o/r author:bots')).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r author:app/dependabot')).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r is:draft')).toEqual(['bots']);
+		expect(hiddenIn('is:pr repo:o/r draft:true')).toEqual(['bots']);
+		expect(hiddenIn('is:pr repo:o/r', ['drafts'])).toEqual(['drafts']);
+		expect(hiddenIn('is:pr repo:o/r', [])).toEqual([]);
+	});
+
+	it('runs each side of an OR as its own source, with its own filter', () => {
+		const { views, sources } = compileViews(
+			[view('a', ['repo:o/r (is:pr size:<50 updated:>@today-7d OR is:issue label:bug)'])],
+			compileContext()
+		);
+		expect(sources.map(({ kind, query }) => [kind, query])).toEqual([
+			['pr', 'repo:o/r is:pr updated:>2026-10-15 archived:false'],
+			['issue', 'repo:o/r is:issue label:bug archived:false']
+		]);
+		expect(views[0].clauses.map((clause) => clause.local)).toEqual(['size:<50', '']);
+	});
+
+	it('keeps the source and the binding of a choice when another one joins it', () => {
+		const clausesOf = (search: string) =>
+			compileViews([view('a', [search])], compileContext()).views[0].clauses;
+		const [alone] = clausesOf('is:pr repo:o/one');
+		const [first, second] = clausesOf('is:pr (repo:o/one OR repo:o/two)');
+		expect(first).toEqual(alone);
+		expect(second.binding).not.toBe(alone.binding);
 	});
 
 	it('changes the scope when what decides membership changes, and not for display settings', () => {
@@ -60,9 +107,9 @@ describe('compileViews', () => {
 		const scopeOf = (v = base, ctx = compileContext()) => compileViews([v], ctx).views[0].scope;
 		expect(scopeOf({ ...base, name: 'renamed', groupBy: 'repo', pushNew: true })).toBe(scopeOf());
 		expect(scopeOf({ ...base, searches: ['is:pr is:open assignee:@me'] })).not.toBe(scopeOf());
-		expect(
-			scopeOf(base, compileContext({ dash: { ...compileContext().dash, hideBots: false } }))
-		).not.toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['closed'] })).toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['bots'] })).not.toBe(scopeOf());
+		expect(scopeOf({ ...base, hide: ['drafts'] })).not.toBe(scopeOf({ ...base, hide: ['bots'] }));
 	});
 
 	it('ties the scope to category definitions only when a search filters by category', () => {

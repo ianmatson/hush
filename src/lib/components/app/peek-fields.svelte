@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { projectsQuery } from '$lib/queries';
-	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
+	import { canEditFields, itemFieldEditor } from '$lib/item-field-editor.svelte';
+	import { shownFields } from '$lib/item-field-sync';
 	import { MAX_ASSIGNEES } from '$lib/shared/item-fields';
 	import { profileUrl } from '$lib/shared/github-links';
 	import { slideChildren } from '$lib/slide-children';

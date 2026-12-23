@@ -2,6 +2,7 @@ import {
 	QueryCache,
 	QueryClient,
 	infiniteQueryOptions,
+	keepPreviousData,
 	partialMatchKey,
 	queryOptions,
 	type QueryKey
@@ -13,6 +14,7 @@ import { DRAFTS_KEY } from '$lib/drafts';
 import { awaitsMergeState } from '$lib/shared/actions';
 import { MINUTE_MS, SECOND_MS } from '$lib/shared/durations';
 import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
+import { searchError } from '$lib/shared/item-views';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
 import { mcpApi } from '$lib/mcp-api';
@@ -52,7 +54,8 @@ const MEMORY_ONLY_KEYS = new Set([
 	'file-lines',
 	'review-threads',
 	'suggest',
-	'search-count'
+	'search-count',
+	'search-items'
 ]);
 
 const TYPED_QUERY_FRESH_MS = 5 * MINUTE_MS;
@@ -73,7 +76,7 @@ export const persistOptions = {
 			q.state.status === 'success' && !MEMORY_ONLY_KEYS.has(String(q.queryKey[0]))
 	},
 	// Change this when a cached shape changes, to drop old caches.
-	buster: 'v10'
+	buster: 'v11'
 };
 
 const inRepo = <Rest extends unknown[]>(kind: string, repo: string, ...rest: Rest) =>
@@ -92,9 +95,10 @@ export const keys = {
 	slackMentions: (repo: string, number: number, kind: DashKind) =>
 		inRepo('slack-mentions', repo, number, kind),
 	teams: ['teams'] as const,
+	peeks: ['peek'] as const,
 	peek: (repo: string, number: number) => inRepo('peek', repo, number),
-	pullFiles: (repo: string, number: number, ...head: string[]) =>
-		inRepo('pull-files', repo, number, ...head),
+	pullFiles: (repo: string, number: number, ...ends: string[]) =>
+		inRepo('pull-files', repo, number, ...ends),
 	pullCompare: (repo: string, number: number, base: string, head: string) =>
 		inRepo('pull-compare', repo, number, base, head),
 	pullViewed: (repo: string, number: number) => inRepo('pull-viewed', repo, number),
@@ -109,16 +113,28 @@ export const keys = {
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
 		inRepo('suggest', repo, kind, query, from),
-	searchCount: (q: string) => ['search-count', q] as const
+	searchCount: (q: string) => ['search-count', q] as const,
+	searchItems: (...q: string[]) => ['search-items', ...q] as const
 };
+
+export function readAgain(queryKey: QueryKey) {
+	void queryClient.cancelQueries({ queryKey }, { silent: true });
+	return queryClient.invalidateQueries({ queryKey, refetchType: 'all' });
+}
 
 export function refetchUnlessLive(...queryKeys: QueryKey[]): Promise<unknown> {
 	if (live.connected) return Promise.resolve();
 	return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
+export const refetchLists = () =>
+	Promise.all([
+		refetchUnlessLive(keys.items),
+		queryClient.invalidateQueries({ queryKey: keys.searchItems() })
+	]);
+
 /**
- * Without the live socket: the server gets new data only when it polls GitHub (every 5 or 15
+ * Without the live socket: the server gets new data only when it polls GitHub (every 1 to 15
  * minutes), so refresh just after each poll; focus still refreshes at once. Falls back to every
  * minute while the next poll time is unknown or past (a poll can run late).
  */
@@ -132,6 +148,8 @@ const afterNextPoll = (extra: number) => (): number | false => {
 
 async function fetchMe() {
 	const me = await api.me();
+	const known = queryClient.getQueryData<MeDTO>(keys.me);
+	if (known && known.login !== me.login) leaveTo('/v');
 	return { ...me, settings: withUnsavedSettings(me.settings) };
 }
 
@@ -140,6 +158,7 @@ export const meQuery = () =>
 		queryKey: keys.me,
 		queryFn: fetchMe,
 		staleTime: MINUTE_MS,
+		refetchOnWindowFocus: 'always',
 		refetchInterval: afterNextPoll(5_000)
 	});
 
@@ -151,11 +170,13 @@ export const alertsQuery = () =>
 		refetchInterval: afterNextPoll(10_000)
 	});
 
+const LIVE_ITEMS_FRESH_MS = 5 * MINUTE_MS;
+
 export const itemsQuery = () =>
 	queryOptions({
 		queryKey: keys.items,
 		queryFn: api.items,
-		staleTime: MINUTE_MS,
+		staleTime: () => (live.connected ? LIVE_ITEMS_FRESH_MS : MINUTE_MS),
 		refetchInterval: afterNextPoll(5_000)
 	});
 
@@ -204,6 +225,17 @@ export const searchCountQuery = (q: string) =>
 		staleTime: TYPED_QUERY_FRESH_MS,
 		gcTime: TYPED_QUERY_GC_MS,
 		retry: false
+	});
+
+export const searchItemsQuery = (question: string) =>
+	queryOptions({
+		queryKey: keys.searchItems(question),
+		queryFn: async () => ({ ...(await api.searchItems(question)), question }),
+		enabled: searchError(question) === null,
+		staleTime: MINUTE_MS,
+		gcTime: 10 * MINUTE_MS,
+		retry: false,
+		placeholderData: keepPreviousData
 	});
 
 export const cachedSettings = (): Settings | undefined =>
@@ -281,9 +313,13 @@ export const fieldOptionsQuery = (field: ItemField, repo: string, q: string) =>
 		refetchOnWindowFocus: false
 	});
 
-export const pullFilesQuery = (repo: string, number: number, head: string, changedFiles: number) =>
+export const pullFilesQuery = (
+	repo: string,
+	number: number,
+	{ base, head, changedFiles }: { base: string; head: string; changedFiles: number }
+) =>
 	queryOptions({
-		queryKey: keys.pullFiles(repo, number, head),
+		queryKey: keys.pullFiles(repo, number, base, head),
 		queryFn: async () => {
 			const pages = Array.from({ length: pullFilePageCount(changedFiles) }, (_, i) => i + 1);
 			const results = await Promise.all(
@@ -334,12 +370,16 @@ export const fileLinesQuery = (repo: string, number: number, blob: string) =>
 		refetchOnWindowFocus: false
 	});
 
+const MERGE_STATE_READ_MS = 3 * SECOND_MS;
+const OPEN_ITEM_READ_MS = 4 * MINUTE_MS;
+
 export const reviewThreadsQuery = (repo: string, number: number) =>
 	queryOptions({
 		queryKey: keys.reviewThreads(repo, number),
 		queryFn: () => api.reviewThreads(repo, number),
 		staleTime: MINUTE_MS,
-		gcTime: 10 * MINUTE_MS
+		gcTime: 10 * MINUTE_MS,
+		refetchInterval: OPEN_ITEM_READ_MS
 	});
 
 export const pullViewedQuery = (repo: string, number: number) =>
@@ -347,10 +387,9 @@ export const pullViewedQuery = (repo: string, number: number) =>
 		queryKey: keys.pullViewed(repo, number),
 		queryFn: () => api.viewedFiles(repo, number),
 		staleTime: MINUTE_MS,
-		gcTime: 10 * MINUTE_MS
+		gcTime: 10 * MINUTE_MS,
+		refetchInterval: OPEN_ITEM_READ_MS
 	});
-
-const MERGE_STATE_READ_MS = 3 * SECOND_MS;
 
 export const peekQuery = (repo: string, number: number) =>
 	queryOptions({
@@ -361,7 +400,6 @@ export const peekQuery = (repo: string, number: number) =>
 		},
 		staleTime: 2 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
-		refetchOnWindowFocus: false,
 		refetchInterval: ({ state: { data, error } }) =>
-			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : false
+			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : OPEN_ITEM_READ_MS
 	});

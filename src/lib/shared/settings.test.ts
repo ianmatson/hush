@@ -33,9 +33,9 @@ describe('settings file', () => {
 	});
 
 	it('drops dashboard settings that are gone, so the rest can still be saved', () => {
-		const stored = '{"dash":{"scope":"archived:false org:posthog","pr":{},"hideBots":false}}';
+		const stored = '{"dash":{"scope":"archived:false org:posthog","pr":{},"staleDays":5}}';
 		const s = parseSettings(stored);
-		expect(s.dash).toEqual({ ...DEFAULT_SETTINGS.dash, hideBots: false });
+		expect(s.dash).toEqual({ ...DEFAULT_SETTINGS.dash, staleDays: 5 });
 		expect(validateSettings(mergeSettings(s, { dash: s.dash }), ['dash'])).toBeNull();
 	});
 
@@ -95,9 +95,9 @@ describe('settings schema', () => {
 	});
 
 	it('keeps the rest of a group', () => {
-		const s = mergeSettings(DEFAULT_SETTINGS, { dash: { hideBots: false } });
-		expect(s.dash.staleDays).toEqual(DEFAULT_SETTINGS.dash.staleDays);
-		expect(settingsOverrides(s)).toEqual({ dash: { hideBots: false } });
+		const s = mergeSettings(DEFAULT_SETTINGS, { dash: { staleDays: 5 } });
+		expect(s.dash.excludedTeams).toEqual(DEFAULT_SETTINGS.dash.excludedTeams);
+		expect(settingsOverrides(s)).toEqual({ dash: { staleDays: 5 } });
 	});
 
 	it('checks each setting', () => {
@@ -189,6 +189,6 @@ describe('about: conditions', () => {
 describe('defaultOf', () => {
 	it('reads a setting and a key of a group', () => {
 		expect(defaultOf('pushRepeat')).toBe(DEFAULT_SETTINGS.pushRepeat);
-		expect(defaultOf('dash.hideBots')).toBe(DEFAULT_SETTINGS.dash.hideBots);
+		expect(defaultOf('dash.staleDays')).toBe(DEFAULT_SETTINGS.dash.staleDays);
 	});
 });

@@ -1,7 +1,7 @@
 import { api } from '$lib/api';
 import { peek } from '$lib/peek.svelte';
 import { reloadPeek, updatePeek } from '$lib/peek-cache';
-import { keys, refetchUnlessLive } from '$lib/queries';
+import { refetchLists } from '$lib/queries';
 import { progressToast } from '$lib/progress-toast';
 import { GH_ACTIONS, type GhActionId } from '$lib/shared/actions';
 import { subjectKey } from '$lib/shared/subject';
@@ -62,7 +62,7 @@ async function perform(
 		if (res.entry) appendToPeekTimeline(p.repo, p.number, res.entry);
 		const entryIsTheOnlyPeekChange = id === 'comment' && res.entry !== null;
 		if (!entryIsTheOnlyPeekChange) reloadPeek(p.repo, p.number);
-		refetchUnlessLive(keys.items);
+		refetchLists();
 		if (res.stillMerging) progress.info(STILL_MERGING);
 		else if (res.branchError)
 			progress.info(BRANCH_KEPT, { description: `${p.pr?.head}: ${res.branchError}` });

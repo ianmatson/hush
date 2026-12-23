@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	computeTurn,
 	DEFAULT_DASH,
-	expandSections,
-	keepItem,
+	expandTeams,
 	sortItems,
 	validateDash,
 	type DashFacts
 } from './dashboard';
-import { DEFAULT_VIEWS, sectionsFor } from './item-views';
 
 const base = (over: Partial<DashFacts> = {}): DashFacts => ({
 	id: 'n1',
@@ -115,6 +113,23 @@ describe('computeTurn: pull requests', () => {
 	});
 });
 
+describe('computeTurn: items that ask nothing of you', () => {
+	it('says how far a pull request is, not that it involves you', () => {
+		const reason = (f: Partial<DashFacts>) => turn({ ...f, author: 'bob' }).turnReason;
+		expect(turn({ author: 'bob' }).turn).toBe('none');
+		expect(reason({ draft: true })).toBe('Draft');
+		expect(reason({ reviewDecision: 'CHANGES_REQUESTED' })).toBe('Changes requested');
+		expect(reason({ reviewDecision: 'APPROVED' })).toBe('Approved');
+		expect(reason({ reviewed: true })).toBe('In review');
+		expect(reason({ reviewed: false, reviewRequestCount: 0 })).toBe('No review yet');
+	});
+	it('says who has an issue', () => {
+		const issue = { kind: 'issue' as const, ci: null, author: 'bob' };
+		expect(turn({ ...issue, assignees: ['eve'] }).turnReason).toBe('Assigned to @eve');
+		expect(turn(issue).turnReason).toBe('Unassigned');
+	});
+});
+
 describe('computeTurn: issues', () => {
 	const issue = (f: Partial<DashFacts>) => turn({ kind: 'issue', ci: null, ...f });
 	it('assigned is your turn, and a reply raises the priority', () => {
@@ -153,98 +168,64 @@ describe('computeTurn: merged and closed', () => {
 	});
 });
 
-describe('expandSections', () => {
+describe('expandTeams', () => {
 	const teams = [
 		{ slug: 'o/web', name: 'Web', org: 'o' },
 		{ slug: 'o/infra', name: 'Infra', org: 'o' }
 	];
-	it('runs @team once per tracked team, and leaves out archived repositories', () => {
-		const { queries } = expandSections(
-			[{ id: 't', name: 'T', query: 'is:pr team:@team' }],
-			{ excludedTeams: ['o/infra'] },
-			teams
-		);
-		expect(queries).toEqual([
-			{ section: 't', team: 'o/web', q: 'is:pr team:o/web archived:false' }
-		]);
-	});
-	it('keeps a search that says archived:, and a project board search, as they are', () => {
-		const sections = [
-			{ id: 'a', name: 'A', query: 'is:pr repo:o/r archived:true' },
-			{ id: 'b', name: 'B', query: 'project:o/1 status:Todo' }
-		];
-		expect(expandSections(sections, DEFAULT_DASH, teams).queries.map((q) => q.q)).toEqual([
-			'is:pr repo:o/r archived:true',
-			'project:o/1 status:Todo'
-		]);
+	it('runs @team once per tracked team', () => {
+		expect(expandTeams('is:pr team:@team', ['o/infra'], teams)).toEqual({
+			searches: [{ team: 'o/web', q: 'is:pr team:o/web' }],
+			skipped: null
+		});
 	});
 	it('runs team review requests as one search, filtered by the tracked teams', () => {
-		const { queries, skipped } = expandSections(
-			[{ id: 't', name: 'T', query: 'is:pr team-review-requested:@team' }],
-			{ excludedTeams: ['o/infra'] },
+		const { searches, skipped } = expandTeams(
+			'is:pr team-review-requested:@team',
+			['o/infra'],
 			[...teams, ...Array.from({ length: 20 }, (_, i) => ({ slug: `o/t${i}`, name: '', org: 'o' }))]
 		);
-		expect(queries).toHaveLength(1);
-		expect(queries[0].q).toBe('is:pr review-requested:@me archived:false');
-		expect(queries[0].teams).toHaveLength(21);
-		expect(skipped).toEqual({});
+		expect(searches).toHaveLength(1);
+		expect(searches[0].q).toBe('is:pr review-requested:@me');
+		expect(searches[0].teams).toHaveLength(21);
+		expect(skipped).toBeNull();
 	});
-	it('runs a negated team review search once per team, as written', () => {
-		const { queries } = expandSections(
-			[{ id: 't', name: 'T', query: 'is:pr -team-review-requested:@team' }],
-			DEFAULT_DASH,
-			teams
-		);
-		expect(queries).toEqual([
-			{ section: 't', team: 'o/web', q: 'is:pr -team-review-requested:o/web archived:false' },
-			{ section: 't', team: 'o/infra', q: 'is:pr -team-review-requested:o/infra archived:false' }
+	it('leaves out all your teams in one search', () => {
+		const searchesOf = (q: string, excluded: string[] = [], mine = teams) =>
+			expandTeams(q, excluded, mine).searches.map((search) => search.q);
+		expect(searchesOf('is:pr -team-review-requested:@team is:open')).toEqual([
+			'is:pr -team-review-requested:o/web -team-review-requested:o/infra is:open'
+		]);
+		expect(searchesOf('is:open -team:@team', ['o/infra'])).toEqual(['is:open -team:o/web']);
+		expect(searchesOf('is:open -team:@team', [], [])).toEqual(['is:open']);
+		expect(searchesOf('team:@team -team-review-requested:@team')).toEqual([
+			'team:o/web -team-review-requested:o/web -team-review-requested:o/infra',
+			'team:o/infra -team-review-requested:o/web -team-review-requested:o/infra'
 		]);
 	});
-	it('explains team searches without teams', () => {
-		const { skipped } = expandSections(sectionsFor('pr', DEFAULT_VIEWS), DEFAULT_DASH, []);
-		const { skipped: teamSkipped } = expandSections(
-			[{ id: 'tm', name: 'TM', query: 'is:open team:@team' }],
-			DEFAULT_DASH,
-			[]
-		);
-		expect(skipped).toEqual({});
-		expect(teamSkipped.tm).toMatch(/team/);
+	it('explains team searches without teams, and with more teams than it searches', () => {
+		expect(expandTeams('is:open team:@team', [], [])).toEqual({
+			searches: [],
+			skipped: 'You are not in any tracked team.'
+		});
+		const many = Array.from({ length: 20 }, (_, i) => ({ slug: `o/t${i}`, name: '', org: 'o' }));
+		const { searches, skipped } = expandTeams('is:open team:@team', [], many);
+		expect(searches).toHaveLength(15);
+		expect(skipped).toBe('Only the first 15 teams are searched.');
 	});
 	it('filters your review requests by the tracked teams only when you leave a team out', () => {
-		const search = [{ id: 'r', name: 'R', query: 'is:pr review-requested:@me' }];
-		expect(expandSections(search, { excludedTeams: [] }, teams).queries).toEqual([
-			{ section: 'r', q: 'is:pr review-requested:@me archived:false' }
+		const q = 'is:pr review-requested:@me';
+		expect(expandTeams(q, [], teams).searches).toEqual([{ q }]);
+		expect(expandTeams(q, ['o/infra'], teams).searches).toEqual([
+			{ q, teams: ['o/web'], orDirect: true }
 		]);
-		expect(expandSections(search, { excludedTeams: ['o/infra'] }, teams).queries).toEqual([
-			{
-				section: 'r',
-				q: 'is:pr review-requested:@me archived:false',
-				teams: ['o/web'],
-				orDirect: true
-			}
-		]);
-		const direct = [{ id: 'u', name: 'U', query: 'user-review-requested:@me' }];
 		expect(
-			expandSections(direct, { excludedTeams: ['o/infra'] }, teams).queries[0].teams
+			expandTeams('user-review-requested:@me', ['o/infra'], teams).searches[0].teams
 		).toBeUndefined();
 	});
 });
 
-describe('filters, sorting, validation', () => {
-	it('hides drafts and bot PRs by others unless my review is requested or I am assigned', () => {
-		expect(keepItem(base({ draft: true }), 'ian', DEFAULT_DASH)).toBe(false);
-		expect(keepItem(base({ draft: true, author: 'ian' }), 'ian', DEFAULT_DASH)).toBe(true);
-		const bot = { author: 'dependabot[bot]', authorIsBot: true };
-		expect(keepItem(base(bot), 'ian', DEFAULT_DASH)).toBe(false);
-		expect(keepItem(base({ ...bot, requestedMe: true }), 'ian', DEFAULT_DASH)).toBe(true);
-		expect(
-			keepItem(
-				base({ author: 'posthog', authorIsBot: true, assignees: ['Ian'] }),
-				'ian',
-				DEFAULT_DASH
-			)
-		).toBe(true);
-	});
+describe('sorting and validation', () => {
 	it('sorts your turn first, then priority, then the longest wait', () => {
 		const items = [
 			{ id: 'a', turn: 'them' as const, priority: 0, waitingSince: '2026-01-01T00:00:00Z' },

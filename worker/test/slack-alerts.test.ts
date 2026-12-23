@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deliveredByAnyChannel } from '../alert-channels';
 import { b64urlEncode } from '../../src/lib/shared/bytes';
 import { encryptSecret } from '../crypto';
 import type { Env } from '../db';
@@ -142,19 +141,5 @@ describe('sendSlackAlerts', () => {
 		slackAnswers({ ok: false, error: 'ratelimited' }, { ok: true, ts: '2' });
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		expect(await sendSlackAlerts(env, USER_ID, [ALERT, ALERT], ORIGIN)).toBe(true);
-	});
-});
-
-describe('deliveredByAnyChannel', () => {
-	it('counts as delivered when push works and Slack fails', async () => {
-		vi.spyOn(console, 'error').mockImplementation(() => {});
-		const slackFails = () => Promise.reject(new Error('network'));
-		const pushWorks = () => Promise.resolve(true);
-		expect(await deliveredByAnyChannel([pushWorks, slackFails])).toBe(true);
-	});
-
-	it('is not delivered when no channel accepted', async () => {
-		expect(await deliveredByAnyChannel([async () => false, async () => false])).toBe(false);
-		expect(await deliveredByAnyChannel([])).toBe(false);
 	});
 });

@@ -1,4 +1,3 @@
-import type { ExpandedQuery } from '../src/lib/shared/dashboard';
 import {
 	boardQueryOf,
 	lacksProjectScope,
@@ -12,13 +11,19 @@ import {
 } from '../src/lib/shared/projects';
 import { SOURCE_RESULTS_MAX } from '../src/lib/shared/item-views';
 import type { DashProject } from '../src/lib/shared/types';
+import type { SourceRead } from '../src/lib/model/sources';
+import type { SourceSpec } from '../src/lib/model/types';
 import {
 	githubStatusMessage,
 	graphql,
-	type CallBudget,
 	hasGraphqlErrorAt,
+	hidesOneItem,
+	isNoAccess,
+	SIGHTING_FIELDS,
+	sightingOf,
+	type CallBudget,
 	type GraphqlError,
-	type SearchHit
+	type SightingDetail
 } from './github';
 
 type Node = Record<string, any>;
@@ -51,12 +56,11 @@ async function projectGraphql(
 const friendly = (errors: string[]) =>
 	errors.map((e) => (lacksProjectScope(e) ? PROJECT_ACCESS_NEEDED : e));
 
-const BOARD_ITEMS = `query($o: String!, $n: Int!, $f: String!, $first: Int!) {
+const boardItems = (
+	detail: SightingDetail
+) => `query($o: String!, $n: Int!, $f: String!, $first: Int!) {
   repositoryOwner(login: $o) { ... on ProjectV2Owner { projectV2(number: $n) {
-    items(first: $first, query: $f) { totalCount nodes { content { __typename
-      ... on PullRequest { id number updatedAt repository { nameWithOwner } }
-      ... on Issue { id number updatedAt repository { nameWithOwner } }
-    } } }
+    items(first: $first, query: $f) { totalCount nodes { content { ${SIGHTING_FIELDS[detail]} } } }
   } } }
 }`;
 
@@ -64,75 +68,54 @@ const boardOf = (data: Node | null) => data?.repositoryOwner?.projectV2 ?? null;
 const notFound = (board: BoardQuery) =>
 	`GitHub did not find the project ${board.owner}/${board.number}, or Hush cannot see it.`;
 
-export async function boardShort(
+async function readBoard(
 	token: string,
-	queries: ExpandedQuery[],
-	budget?: CallBudget
-): Promise<{
-	hits: SearchHit[];
-	errors: string[];
-	failedSections: Set<string>;
-	failedQueries: ExpandedQuery[];
-	truncatedSections: Set<string>;
-}> {
-	const hits: SearchHit[] = [];
-	const errors: string[] = [];
-	const failedSections = new Set<string>();
-	const failedQueries: ExpandedQuery[] = [];
-	const truncatedSections = new Set<string>();
-	await Promise.all(
-		queries.map(async (query) => {
-			const board = boardQueryOf(query.q);
-			if (!board) return;
-			const answer = await projectGraphql(
-				token,
-				BOARD_ITEMS,
-				{ o: board.owner, n: board.number, f: board.filter, first: SOURCE_RESULTS_MAX },
-				budget
-			);
-			errors.push(...friendly(answer.errors));
-			const project = boardOf(answer.data);
-			if (answer.errors.length || !project) {
-				failedSections.add(query.section);
-				const definitive =
-					!project &&
-					(!answer.errors.length ||
-						answer.graphqlErrors.some(
-							(error) => error.type === 'NOT_FOUND' || error.type === 'FORBIDDEN'
-						));
-				if (!definitive) failedQueries.push(query);
-			}
-			if (!project) {
-				if (!answer.errors.length) errors.push(notFound(board));
-				return;
-			}
-			if ((project.items?.totalCount ?? 0) > (project.items?.nodes?.length ?? 0))
-				truncatedSections.add(query.section);
-			for (const item of project.items?.nodes ?? []) {
-				const n = item?.content;
-				if (n?.id && n.repository?.nameWithOwner)
-					hits.push({
-						query,
-						id: n.id,
-						key: `${n.repository.nameWithOwner}#${n.number}`,
-						updatedAt: n.updatedAt
-					});
-			}
-		})
+	board: BoardQuery,
+	budget?: CallBudget,
+	detail: SightingDetail = 'fingerprint'
+): Promise<SourceRead> {
+	const { data, errors, graphqlErrors } = await projectGraphql(
+		token,
+		boardItems(detail),
+		{ o: board.owner, n: board.number, f: board.filter, first: SOURCE_RESULTS_MAX },
+		budget
 	);
-	return {
-		hits,
-		errors: [...new Set(errors)].slice(0, 3),
-		failedSections,
-		failedQueries,
-		truncatedSections
-	};
+	const project = boardOf(data);
+	const error = friendly(errors)[0] ?? notFound(board);
+	if (!project)
+		return { outcome: !errors.length || graphqlErrors.some(isNoAccess) ? 'gone' : 'failed', error };
+	if (!graphqlErrors.every(hidesOneItem)) return { outcome: 'failed', error };
+	const nodes: (Node | null)[] = project.items?.nodes ?? [];
+	return sightingOf(
+		nodes.map((item) => item?.content ?? null),
+		(project.items?.totalCount ?? 0) > nodes.length,
+		friendly(errors)[0]
+	);
+}
+
+export async function readBoards(
+	token: string,
+	specs: SourceSpec[],
+	budget?: CallBudget,
+	detail?: SightingDetail
+): Promise<Map<string, SourceRead>> {
+	const boards = specs.flatMap(({ id, query }) => {
+		const board = boardQueryOf(query);
+		return board ? { id, board } : [];
+	});
+	return new Map(
+		await Promise.all(
+			boards.map(
+				async ({ id, board }) => [id, await readBoard(token, board, budget, detail)] as const
+			)
+		)
+	);
 }
 
 export async function boardCount(token: string, query: string): Promise<number | null> {
 	const board = boardQueryOf(query);
 	if (!board) return null;
-	const answer = await projectGraphql(token, BOARD_ITEMS, {
+	const answer = await projectGraphql(token, boardItems('id'), {
 		o: board.owner,
 		n: board.number,
 		f: board.filter,
@@ -150,7 +133,7 @@ function usableStatusNode(node: Node | null, index: number, errors: GraphqlError
 	const affected = errors.filter((error) => hasGraphqlErrorAt([error], ['nodes', index]));
 	return affected.every(
 		(error) =>
-			(error.type === 'FORBIDDEN' || error.type === 'NOT_FOUND') &&
+			isNoAccess(error) &&
 			error.path?.[2] === 'projectItems' &&
 			error.path?.[3] === 'nodes' &&
 			error.path?.[5] === 'project' &&

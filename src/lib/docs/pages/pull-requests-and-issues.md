@@ -3,7 +3,7 @@ title: Pull requests and issues
 description: The list in each view, how Group by puts it into sections, and how Sort orders them.
 ---
 
-Each [view](/docs/views) lists its open pull requests and issues, also when GitHub sent no notification about them. An item that is merged or closed stays for 24 hours, at the end of the list: see [Merged and closed](#merged-and-closed). When the view finds both types, a menu at the top has **Pull requests** and **Issues**: check one, or both to see all. {{key:dash.kind}} changes it, and this browser remembers the choice for each view. Each item has its [categories](#categories).
+Each [view](/docs/views) lists its open pull requests and issues. An item that is merged or closed stays for 24 hours, at the end of the list: see [Merged and closed](#merged-and-closed). When the view finds both types, a menu at the top has **Pull requests** and **Issues**: check one, or both to see all. {{key:dash.kind}} changes it, and this browser remembers the choice for each view. Each item has its [categories](#categories).
 
 ## Row layout
 
@@ -89,16 +89,16 @@ When Hush sees a pull request or issue in a view get merged or closed, it does n
 - The section is the same for every Group by. Choose its name to close it or open it, as with other sections.
 - The numbers on the tabs and on the app icon do not count these items: they need nothing from you.
 - To remove one before the 24 hours end, snooze it until new activity ({{key:dash.snooze}}).
-- To turn this off for a view, turn off **Merged and closed** in the **Display** button. Each view keeps its own choice (the [`keepClosed`](/docs/settings#views) of the view).
-- When GitHub sends no notification about the change, Hush finds it at the next search of your views, within about 15 minutes.
+- To turn this off for a view, turn off **Merged and closed** under **Also show** in the **Display** menu. Each view keeps its own choice. See [What a view hides](/docs/views#what-a-view-hides).
 - A view whose searches find merged or closed items themselves, for example with `is:merged`, lists them in their usual sections, for as long as the searches find them.
 
 ## Order and reasons
 
-With **Sort by Whose turn**, the items in a section that need you come first, the most urgent first (failing CI before a comment), then the ones that waited longest. Each row says what is going on, in a few words:
+With **Sort by Whose turn**, the items in a section that need you come first, the most urgent first (failing CI before a comment), then the ones that waited longest. The items that wait on nobody come last, with the newest first. Each row says what is going on, in a few words:
 
 - **Pull requests:** CI failing · Changes requested · Merge conflict · 2 open threads · Ready to merge · @alice commented · Review requested · Re-review requested · Assigned to you · New commits since your review · Review for acme/web · CI running · Waiting for review · Waiting on author · You approved · Draft · Bot PR · Merged · Closed.
 - **Issues:** Assigned to you · @alice replied · Waiting for replies · No replies yet · Waiting for a reply · Closed · Closed as not planned · Closed as duplicate.
+- **Items that need nothing from you**, in their own words: No review yet · In review · Approved · Changes requested · Assigned to @alice · Unassigned.
 
 ### Whose turn it is
 
@@ -121,7 +121,7 @@ Hush decides whose turn it is from the facts of each item: CI, reviews, review r
 
 **Issues:** it is assigned to you, or a person replied on an issue that is assigned to you or that you opened.
 
-A review request to one of your teams is **your team's turn**: the row says “Review for acme/web”. Other items wait on someone else (“Waiting for review”, “You approved”), or on nobody (“Draft”, “Bot PR”).
+A review request to one of your teams is **your team's turn**: the row says “Review for acme/web”. Other items wait on someone else (“Waiting for review”, “You approved”), wait on nobody (“Draft”, “Bot PR”), or have nothing to do with you (“In review”).
 
 - **Bots:** a pull request that a bot opened is not your turn, unless it asks for your review by name. A comment or a review by a bot is not a reply. A bot comment after a person's comment does not hide that comment.
 - **Review requests** end only when GitHub no longer asks you. A review by someone else does not end your request.
@@ -168,7 +168,7 @@ An item opened by someone who is not a member or collaborator of the repository 
 
 ## Find an item
 
-A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
+A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To find one that is in none of your views, [search GitHub](/docs/views#search-github). To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
 
 ## Actions
 
@@ -212,7 +212,7 @@ Snooze and Mute stay in Hush. They do not change your notifications on GitHub.
 
 An item is unread when you did not look at it in Hush yet, or when something new happened on it since you last looked. A new label or a change in CI alone does not count. An unread item has a dot on its avatar and a bold title. When a view fills for the first time (a new view, your first sign-in, or after Hush paused), the items that Hush did not know yet start as read: only items that come in after that are unread.
 
-You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. If you opened one by mistake, press {{key:dash.read}} to make it unread again. Its row then shows again what was new, and Hush does not mark it as read until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
+You look at an item when you open it in the peek, open its full page, or open it on GitHub from Hush. When you comment on an item or review it, in Hush or on GitHub, Hush also marks it as read. What comes in while an item is open in front of you counts as read too. If you opened one by mistake, press {{key:dash.read}} to make it unread again. Its row then shows again what was new, and Hush does not mark it as read until you open it again. {{key:dash.read}} marks it as read or unread. To mark every item in the view as read, choose **Mark all as read** in {{key:palette}}.
 
 The number on each view in the top bar is the number of its unread items that are not snoozed or muted.
 
@@ -227,6 +227,8 @@ Select many items to snooze, mute, mark as read, or copy them together.
 
 ## Refresh
 
-Hush runs the searches of your views about every 15 minutes while it checks GitHub, also when no view is open, and keeps each result until the next one. A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. **Refresh** runs every search again at once. If a search drops a closed item before Hush reads it again, the item can leave at once, without its 24 hours in Merged and closed.
+Hush runs the searches of your views about every minute while it is on your screen, and less often when you are away (see [Limits](/docs/limits)). A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. To run every search now, press {{key:list.refresh}}, or choose “Updated …” at the left of the toolbar.
 
-A refresh is fast, also for large accounts. The searches ask only for each item's ID and update time (up to 100 results for each search). Then Hush reads the full details (CI, reviews, review threads, conflicts) only for items that are new, changed on GitHub, still running CI, or that it last read more than an hour ago. So a PR that did not change can show details up to an hour old. Press {{key:list.refresh}}, or “Updated …” at the left of the toolbar, to run every search and check notifications again now; Hush then reads the items that changed. The peek always reads the item fresh. When a search fails, a message says which one; if GitHub needs more access for it (for example an org that has not approved Hush), the message links to [GitHub access](/docs/github-access).
+A refresh is fast, also for large accounts. Each search asks for up to 100 items, and for each one only what shows that it changed: its update time, CI, merge conflicts, and open review threads. Then Hush reads the full details only of the items that are new or changed. GitHub does not show a few rare changes this way, such as new rules for a branch: these can take up to 6 hours to reach a row. An open item always shows what GitHub says now.
+
+When a check of GitHub fails, or when Hush checks less often because [your hourly GitHub limit](/docs/limits#your-github-limit) is almost used up, a warning sign shows next to “Updated …”. Hold the mouse pointer on it to see why. When a search fails, a message says which one; if GitHub needs more access for it (for example an org that has not approved Hush), the message links to [GitHub access](/docs/github-access).

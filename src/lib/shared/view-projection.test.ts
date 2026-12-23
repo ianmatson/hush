@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { closedSectionLabel, keepsClosed } from './closed-items';
+import { closedSectionLabel } from './closed-items';
+import { hides } from './hideable';
 import { matchesCategoryFilters } from './categories';
 import { groupWithClosed } from './grouping';
 import { SORT_BY_ORDER, sortItemsBy, sortOfView } from './sorting';
 import type { CategoryGroup, DashItem, GroupBy, ItemView, ViewSort } from './types';
-import { inSavedView, savedViewSections, viewPopulation } from './view-projection';
+import { SEARCH_VIEW_ID } from './item-views';
+import {
+	inSavedView,
+	isTracked,
+	savedViewSections,
+	viewPopulation,
+	withFoundRows,
+	withYourRows
+} from './view-projection';
 
 const groups: CategoryGroup[] = [
 	{
@@ -100,7 +109,7 @@ describe('shared saved view projection', () => {
 		expect(
 			viewPopulation(items, view, groups, [{ notSortedIn: 'effort' }]).map((i) => i.id)
 		).toEqual(['b', 'closed']);
-		expect(inSavedView(items[3], { ...view, keepClosed: false })).toBe(false);
+		expect(inSavedView(items[3], { ...view, hide: ['closed'] })).toBe(false);
 	});
 
 	it('uses saved category order, manual category placement, and the closed section', () => {
@@ -156,7 +165,8 @@ describe('shared saved view projection', () => {
 							.filter(
 								(i) =>
 									i.dismissed === false &&
-									(i.views.includes(v.id) || (keepsClosed(v) && i.retainedIn.includes(v.id))) &&
+									(i.views.includes(v.id) ||
+										(!hides(v, 'closed') && i.retainedIn.includes(v.id))) &&
 									matchesCategoryFilters(i.categories, [], groups)
 							)
 							.map((i) => ({ ...i, retained: !i.views.includes(v.id) }));
@@ -172,5 +182,31 @@ describe('shared saved view projection', () => {
 						comparisons++;
 					}
 		expect(comparisons).toBe(280);
+	});
+});
+
+describe('rows of a search', () => {
+	const row = (itemId: string, views: string[], over: Partial<DashItem> = {}) =>
+		item(itemId, { itemId, views, ...over });
+	const found = [row('yours', [SEARCH_VIEW_ID]), row('foreign', [SEARCH_VIEW_ID])];
+	const yours = [row('yours', ['mine'], { unread: true }), row('elsewhere', ['other'])];
+
+	it('keep what you did with an item that is in your views', () => {
+		const rows = withYourRows(found, yours);
+		expect(rows.map(({ itemId, views, unread }) => [itemId, views, !!unread])).toEqual([
+			['yours', ['mine', SEARCH_VIEW_ID], true],
+			['foreign', [SEARCH_VIEW_ID], false]
+		]);
+		expect(rows.map(isTracked)).toEqual([true, false]);
+	});
+
+	it('stand in for the rows of the view that was just made from the search', () => {
+		const rows = withFoundRows(yours, found, 'new');
+		expect(rows.map(({ itemId, views }) => [itemId, views])).toEqual([
+			['yours', ['mine', 'new']],
+			['foreign', ['new']],
+			['elsewhere', ['other']]
+		]);
+		expect(rows.map(isTracked)).toEqual([true, false, true]);
 	});
 });

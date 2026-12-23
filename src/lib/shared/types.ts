@@ -1,6 +1,8 @@
 import type { Activity } from './activity';
 import type { Snapshot } from './changes';
 import type { SnoozeChoice } from './item-snooze';
+import type { ItemsPatch } from '../model/patch';
+import type { Fingerprint } from '../model/sources';
 // Types shared by the Worker (worker/) and the SPA (src/).
 
 export type Ask =
@@ -175,14 +177,6 @@ export type DashKind = 'pr' | 'issue';
 export type Turn = 'you' | 'team' | 'them' | 'none';
 export type CloseReason = 'completed' | 'not_planned' | 'duplicate';
 
-/** A saved GitHub search. `@me` is you; `@team` runs the query once per tracked team. */
-export interface DashSection {
-	id: string;
-	name: string;
-	query: string;
-	filter?: string;
-}
-
 export type GroupBy =
 	| 'none'
 	| 'role'
@@ -209,6 +203,9 @@ export interface ViewSort {
 	turnFirst: boolean;
 }
 
+export type HiddenKind = 'bots' | 'drafts';
+export type Hideable = 'closed' | HiddenKind;
+
 export interface ItemView {
 	id: string;
 	name: string;
@@ -216,7 +213,7 @@ export interface ItemView {
 	groupBy: GroupBy;
 	sort?: ViewSort;
 	pushNew?: boolean;
-	keepClosed?: boolean;
+	hide?: Hideable[];
 	sections?: ViewSection[];
 }
 
@@ -225,10 +222,6 @@ export interface DashSettings {
 	excludedTeams: string[];
 	/** An item that waits longer than this is marked stale. */
 	staleDays: number;
-	/** Hide draft PRs that you did not open. */
-	hideOthersDrafts: boolean;
-	/** Hide PRs and issues that bots opened (dependabot, renovate…). */
-	hideBots: boolean;
 }
 
 export interface TeamDTO {
@@ -250,6 +243,7 @@ export interface Change {
 	/** The labels added (kind "labels"), so a row that shows labels can mark them. */
 	labels?: string[];
 	reviewer?: string;
+	count?: number;
 }
 
 export interface StackLink {
@@ -337,6 +331,7 @@ export interface DashItem extends TurnedItem {
 	retained: boolean;
 	views: string[];
 	retainedIn: string[];
+	untracked?: true;
 }
 
 export interface DashProjectStatus {
@@ -378,6 +373,7 @@ export interface MeDTO {
 	lastPollAt: number | null;
 	nextPollAt: number | null;
 	lastPollError: string | null;
+	slowedUntil: number | null;
 	lastWebhookAt: number | null;
 	scopes: string[];
 	/** 'app': the token from Sign in with GitHub. 'own': a token you added in Settings. */
@@ -483,6 +479,7 @@ export interface AlertDTO {
 
 export interface PeekDTO {
 	kind: DashKind;
+	fingerprint: Fingerprint;
 	number: number;
 	title: string;
 	url: string;
@@ -586,7 +583,7 @@ export interface PeekStack {
  */
 export type LiveMessage =
 	| { type: 'alerts' }
-	| { type: 'items'; revision: number; views: string[] }
+	| { type: 'items'; patch: ItemsPatch | null }
 	| { type: 'settings' }
 	/** A poll started (on) or ended: open tabs show "Syncing…". */
 	| { type: 'syncing'; on: boolean }
@@ -595,4 +592,5 @@ export type LiveMessage =
 			lastPollAt: number | null;
 			nextPollAt: number | null;
 			lastPollError: string | null;
+			slowedUntil: number | null;
 	  };

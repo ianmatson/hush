@@ -1,4 +1,4 @@
-import type { CloseReason, DashItem, DashKind, ItemView } from './types';
+import type { CloseReason, DashItem, DashKind } from './types';
 
 export const KEEP_CLOSED_HOURS = 24;
 export const KEEP_CLOSED_MS = KEEP_CLOSED_HOURS * 3600_000;
@@ -13,8 +13,6 @@ const CLOSED_AS: Record<CloseReason, string> = {
 
 export const closedLabel = (reason: CloseReason | null | undefined) =>
 	reason ? CLOSED_AS[reason] : 'Closed';
-
-export const keepsClosed = (view: Pick<ItemView, 'keepClosed'>) => view.keepClosed !== false;
 
 const ONLY_OPEN = /(?:^|\s)(?:is|state):open(?=\s|$)/i;
 

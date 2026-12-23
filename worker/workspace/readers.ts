@@ -1,144 +1,72 @@
-import type { ExpandedQuery } from '../../src/lib/shared/dashboard';
-import { SOURCE_RESULTS_MAX } from '../../src/lib/shared/item-views';
+import type { SourceCount } from '../../src/lib/shared/item-views';
 import type { SourceRead } from '../../src/lib/model/sources';
-import type { SourceCandidate, SourceSpec } from '../../src/lib/model/types';
+import type { SourceSpec } from '../../src/lib/model/types';
 import {
 	fetchItems,
 	fetchTeams,
-	githubStatusMessage,
-	listNotifications,
-	searchShort,
-	subjectNumber,
+	readSearches,
+	searchCounts,
 	type CallBudget,
-	type SearchHit
+	type SightingDetail
 } from '../github';
 import { decide, decisionsAvailable, type DecisionEnv } from '../decide';
-import { boardShort, itemStatuses } from '../projects';
-import type { NotificationCursor } from './work';
-import type { NotificationsResult, Readers } from './engine';
-
-const SECOND_MS = 1000;
+import { boardCount, itemStatuses, readBoards } from '../projects';
+import type { Readers } from './engine';
 
 export interface Credential {
 	token: string;
 	me: string;
 }
 
-interface ShortResult {
-	hits: SearchHit[];
-	errors: string[];
-	failedSections: Set<string>;
-	failedQueries: ExpandedQuery[];
-	truncatedSections?: Set<string>;
-}
-
-type ShortReader = (
-	token: string,
-	queries: ExpandedQuery[],
-	budget?: CallBudget
-) => Promise<ShortResult>;
+const readBy = (specs: SourceSpec[], adapter: SourceSpec['adapter']) =>
+	specs.filter((spec) => spec.adapter === adapter);
 
 export async function readSources(
 	token: string,
 	specs: SourceSpec[],
 	budget: CallBudget,
-	run: { search: ShortReader; board: ShortReader }
+	detail?: SightingDetail
 ): Promise<Map<string, SourceRead>> {
-	const queries = (adapter: SourceSpec['adapter']): ExpandedQuery[] =>
-		specs
-			.filter((spec) => spec.adapter === adapter)
-			.map((spec) => ({ section: spec.id, q: spec.query }));
-	const searched = await run.search(token, queries('search'), budget);
-	const boards = await run.board(token, queries('board'), budget);
-	const failed = new Set([...searched.failedSections, ...boards.failedSections]);
-	const retryable = new Set(
-		[...searched.failedQueries, ...boards.failedQueries].map((query) => query.section)
-	);
-	const truncated = new Set([...(boards.truncatedSections ?? [])]);
-	const errors = [...searched.errors, ...boards.errors];
-	const candidates = new Map<string, Map<string, SourceCandidate>>();
-	for (const hit of [...searched.hits, ...boards.hits]) {
-		const found = candidates.get(hit.query.section) ?? new Map<string, SourceCandidate>();
-		const known = found.get(hit.id);
-		if (!known || hit.updatedAt > known.updatedAt)
-			found.set(hit.id, { id: hit.id, updatedAt: hit.updatedAt });
-		candidates.set(hit.query.section, found);
-	}
-	return new Map<string, SourceRead>(
-		specs.map((spec): [string, SourceRead] => {
-			const error = errors[0] ?? 'GitHub did not return this search.';
-			if (failed.has(spec.id))
-				return [
-					spec.id,
-					spec.adapter === 'board' && !retryable.has(spec.id)
-						? { outcome: 'gone', error }
-						: { outcome: 'failed', error }
-				];
-			const found = [...(candidates.get(spec.id)?.values() ?? [])];
-			return [
-				spec.id,
-				{
-					outcome: 'ok',
-					window: {
-						candidates: found,
-						truncated: truncated.has(spec.id) || found.length >= SOURCE_RESULTS_MAX
-					}
-				}
-			];
-		})
-	);
+	const [searches, boards] = await Promise.all([
+		readSearches(token, readBy(specs, 'search'), budget, detail),
+		readBoards(token, readBy(specs, 'board'), budget, detail)
+	]);
+	return new Map([...searches, ...boards]);
 }
 
-export async function readNotifications(
-	token: string,
-	cursor: NotificationCursor,
-	budget?: CallBudget
-): Promise<NotificationsResult> {
-	let page;
-	try {
-		page = await listNotifications(
-			token,
-			{ ifModifiedSince: cursor.initialized ? cursor.lastModified : null },
-			budget
-		);
-	} catch (error) {
-		return { status: 'failed', error: `Network error: ${(error as Error).message}` };
+function totalOf(specs: SourceSpec[], counts: Map<string, number | null>): SourceCount | null {
+	const total: SourceCount = { pr: null, issue: null };
+	for (const { id, kind } of specs) {
+		const count = counts.get(id) ?? null;
+		if (count === null) return null;
+		total[kind] = (total[kind] ?? 0) + count;
 	}
-	const pollIntervalMs = page.pollInterval * SECOND_MS;
-	if (page.status === 304) return { status: 'not-modified', pollIntervalMs };
-	if (page.status === 401) return { status: 'unauthorized' };
-	if ((page.status === 403 || page.status === 429) && page.retryAt !== undefined)
-		return { status: 'rate-limited', retryAt: page.retryAt };
-	if (page.status !== 200) return { status: 'failed', error: githubStatusMessage(page.status) };
-	return {
-		status: 'ok',
-		pollIntervalMs,
-		lastModified: page.lastModified,
-		threads: page.items.flatMap((notification) => {
-			const number = subjectNumber(notification);
-			if (number === null) return [];
-			return [
-				{
-					id: notification.id,
-					updatedAt: notification.updated_at,
-					repo: notification.repository.full_name,
-					number,
-					kind: notification.subject.type === 'PullRequest' ? ('pr' as const) : ('issue' as const)
-				}
-			];
-		})
-	};
+	return total;
+}
+
+export async function countSources(
+	token: string,
+	groups: SourceSpec[][]
+): Promise<(SourceCount | null)[]> {
+	const specs = groups.flat();
+	const [searches, boards] = [readBy(specs, 'search'), readBy(specs, 'board')];
+	const [searched, onBoards] = await Promise.all([
+		searchCounts(
+			token,
+			searches.map((spec) => spec.query)
+		),
+		Promise.all(boards.map((spec) => boardCount(token, spec.query).catch(() => null)))
+	]);
+	const counts = [...searched, ...onBoards];
+	const byId = new Map([...searches, ...boards].map(({ id }, k) => [id, counts[k]]));
+	return groups.map((group) => totalOf(group, byId));
 }
 
 export function githubReaders(credential: () => Promise<Credential>): Readers {
 	return {
-		async notifications(cursor, budget) {
+		async sources(specs, budget, detail) {
 			const { token } = await credential();
-			return readNotifications(token, cursor, budget);
-		},
-		async sources(specs, budget) {
-			const { token } = await credential();
-			return readSources(token, specs, budget, { search: searchShort, board: boardShort });
+			return readSources(token, specs, budget, detail);
 		},
 		async items(ids, budget) {
 			const { token, me } = await credential();

@@ -2,7 +2,6 @@
 	import { tick, untrack, type ComponentProps, type Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { loadDraft, saveDraft } from '$lib/drafts';
-	import { sanitize } from '$lib/html';
 	import { ReactionState } from '$lib/reactions.svelte';
 	import type { Reactions } from '$lib/shared/types';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -10,6 +9,7 @@
 	import CommentFrame from './comment-frame.svelte';
 	import Composer from './composer.svelte';
 	import ConfirmButton from './confirm-button.svelte';
+	import GhHtml from './gh-html.svelte';
 	import IconButton from './icon-button.svelte';
 	import ReactionBar from './reaction-bar.svelte';
 	import ReactionPicker from './reaction-picker.svelte';
@@ -82,9 +82,7 @@
 			oncancel={closeEditor}
 		/>
 	{:else if html.trim()}
-		<div class="gh-html" {@attach tasks}>
-			{@html sanitize(html, { editableTasks: !!tasks })}
-		</div>
+		<GhHtml {html} {tasks} />
 	{/if}
 	{#if reactions.groups.length}<ReactionBar {reactions} class="mt-2" />{/if}
 </CommentFrame>

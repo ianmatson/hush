@@ -1,7 +1,10 @@
+import { NO_STACK } from '../src/lib/shared/stack-merge';
 import type { MergeMethod, PeekStack } from '../src/lib/shared/types';
 import {
 	failedWriteStatus,
 	gh,
+	GitHubError,
+	githubStatusMessage,
 	graphqlData,
 	refusal,
 	refusedWrite,
@@ -10,20 +13,45 @@ import {
 } from './github';
 
 const MAX_LEVELS_ABOVE = 10;
+const MAX_PRS_PER_BRANCH = 5;
 const ASYNC_MERGE_POLLS = 8;
 const ASYNC_MERGE_POLL_MS = 1000;
 
 export interface PrRefs {
-	number: number;
 	head: string;
 	base: string;
 	defaultBranch: string;
+	fromFork: boolean;
 }
 
+export interface PrRefsNode {
+	headRefName: string;
+	baseRefName: string;
+	isCrossRepository: boolean;
+}
+
+interface RepositoryRefsNode {
+	defaultBranchRef: { name: string } | null;
+}
+
+export const prRefsOf = (pr: PrRefsNode, repository: RepositoryRefsNode | null): PrRefs => ({
+	head: pr.headRefName,
+	base: pr.baseRefName,
+	defaultBranch: repository?.defaultBranchRef?.name ?? '',
+	fromFork: pr.isCrossRepository
+});
+
 export interface MergeRefs extends PrRefs {
+	number: number;
 	headOid: string;
 	headRepo: string | null;
 	repoDeletesHeadBranches: boolean;
+}
+
+interface MergeRefsNode extends RepositoryRefsNode {
+	deleteBranchOnMerge: boolean;
+	pullRequest:
+		(PrRefsNode & { headRefOid: string; headRepository: { nameWithOwner: string } | null }) | null;
 }
 
 type GitHubStack = {
@@ -33,6 +61,14 @@ type GitHubStack = {
 
 type AsyncMergeResult = { status?: string; details?: { message?: string; uuid?: string } };
 
+interface OpenPr {
+	number: number;
+	head: { ref: string; repo: { id: number } | null };
+	base: { repo: { id: number } };
+}
+
+const isFromFork = ({ head, base }: OpenPr) => head.repo?.id !== base.repo.id;
+
 const json = (payload: unknown): RequestInit => ({
 	method: 'POST',
 	body: JSON.stringify(payload)
@@ -40,61 +76,55 @@ const json = (payload: unknown): RequestInit => ({
 
 export async function readPrRefs(token: string, repo: string, number: number): Promise<MergeRefs> {
 	const [owner, name] = repo.split('/');
-	const data = await graphqlData<{
-		repository: {
-			defaultBranchRef: { name: string } | null;
-			deleteBranchOnMerge: boolean;
-			pullRequest: {
-				headRefName: string;
-				headRefOid: string;
-				baseRefName: string;
-				headRepository: { nameWithOwner: string } | null;
-			} | null;
-		} | null;
-	}>(
+	const data = await graphqlData<{ repository: MergeRefsNode | null }>(
 		token,
-		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName headRefOid baseRefName headRepository { nameWithOwner } } } }',
+		'query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { defaultBranchRef { name } deleteBranchOnMerge pullRequest(number: $n) { headRefName headRefOid baseRefName isCrossRepository headRepository { nameWithOwner } } } }',
 		{ o: owner, r: name, n: number }
 	);
 	const pr = data.repository?.pullRequest;
 	if (!pr) throw new Error('Not a pull request.');
 	return {
+		...prRefsOf(pr, data.repository),
 		number,
-		head: pr.headRefName,
-		base: pr.baseRefName,
-		defaultBranch: data.repository?.defaultBranchRef?.name ?? '',
 		headOid: pr.headRefOid,
 		headRepo: pr.headRepository?.nameWithOwner ?? null,
 		repoDeletesHeadBranches: !!data.repository?.deleteBranchOnMerge
 	};
 }
 
-async function openPrsOnBranch(token: string, repo: string, branch: string) {
-	const [owner, name] = repo.split('/');
-	const data = await graphqlData<{
-		repository: { pullRequests: { nodes: { number: number; headRefName: string }[] } } | null;
-	}>(
-		token,
-		'query($o: String!, $r: String!, $b: String!) { repository(owner: $o, name: $r) { pullRequests(baseRefName: $b, states: OPEN, first: 5) { nodes { number headRefName } } } }',
-		{ o: owner, r: name, b: branch }
-	);
-	return data.repository?.pullRequests.nodes ?? [];
+async function openPrsOnBranch(token: string, repo: string, branch: string): Promise<OpenPr[]> {
+	const query = new URLSearchParams({
+		state: 'open',
+		base: branch,
+		per_page: String(MAX_PRS_PER_BRANCH)
+	});
+	const res = await gh(token, `/repos/${repo}/pulls?${query}`);
+	if (!res.ok) throw new GitHubError(res.status, githubStatusMessage(res.status));
+	return res.json();
 }
 
-async function openPrsAbove(token: string, repo: string, head: string) {
+interface PrsAbove {
+	nearestFirst: number[];
+	branches: boolean;
+}
+
+const NOTHING_ABOVE: PrsAbove = { nearestFirst: [], branches: false };
+
+async function openPrsAbove(token: string, repo: string, head: string): Promise<PrsAbove> {
 	const nearestFirst: number[] = [];
 	const seen = new Set<string>([head]);
 	let branch = head;
 	for (let level = 0; level < MAX_LEVELS_ABOVE; level++) {
 		const onBranch = await openPrsOnBranch(token, repo, branch);
-		if (!onBranch.length) return { nearestFirst, branches: false };
-		if (onBranch.length > 1)
-			return { nearestFirst: [...nearestFirst, ...onBranch.map((p) => p.number)], branches: true };
 		const [next] = onBranch;
-		if (seen.has(next.headRefName)) break;
-		seen.add(next.headRefName);
+		if (!next) break;
+		const branches = onBranch.length > 1;
+		if (branches || isFromFork(next))
+			return { nearestFirst: [...nearestFirst, ...onBranch.map((pr) => pr.number)], branches };
+		if (seen.has(next.head.ref)) break;
+		seen.add(next.head.ref);
 		nearestFirst.push(next.number);
-		branch = next.headRefName;
+		branch = next.head.ref;
 	}
 	return { nearestFirst, branches: false };
 }
@@ -106,13 +136,18 @@ async function stackOnGitHub(token: string, repo: string, number: number) {
 	return { enabled: true, stack: stacks[0] ?? null };
 }
 
-export async function readStack(token: string, repo: string, pr: PrRefs): Promise<PeekStack> {
-	const [onGitHub, above] = await Promise.all([
-		stackOnGitHub(token, repo, pr.number),
-		openPrsAbove(token, repo, pr.head)
-	]);
+export async function readStack(
+	token: string,
+	repo: string,
+	number: number,
+	openPrRefs: Promise<PrRefs | null>
+): Promise<PeekStack> {
+	const [onGitHub, pr] = await Promise.all([stackOnGitHub(token, repo, number), openPrRefs]);
+	if (!pr) return NO_STACK;
+	const above =
+		onGitHub.stack || pr.fromFork ? NOTHING_ABOVE : await openPrsAbove(token, repo, pr.head);
 	const members = onGitHub.stack?.pull_requests ?? [];
-	const at = members.findIndex((m) => m.number === pr.number);
+	const at = members.findIndex((m) => m.number === number);
 	const isOpen = (m: GitHubStack['pull_requests'][number]) => m.state === 'open' && !m.merged_at;
 	const openAboveOnGitHub = members
 		.slice(at + 1)
@@ -127,7 +162,7 @@ export async function readStack(token: string, repo: string, pr: PrRefs): Promis
 			.map((m) => m.number),
 		mergesIntoDefaultBranch: pr.base === pr.defaultBranch,
 		openPrsAboveNearestFirst: onGitHub.stack ? openAboveOnGitHub : above.nearestFirst,
-		branchesAbove: !onGitHub.stack && above.branches
+		branchesAbove: above.branches
 	};
 }
 

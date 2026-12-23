@@ -4,8 +4,15 @@ import type { PeekDTO } from '$lib/shared/types';
 vi.mock('$app/environment', () => ({ browser: false }));
 vi.mock('$lib/api', () => ({ api: {}, ApiError: class extends Error {} }));
 
-const { keys, peekQuery, persistOptions, queryClient, refetchUnlessLive, suggestQuery } =
-	await import('./queries');
+const {
+	keys,
+	peekQuery,
+	persistOptions,
+	queryClient,
+	refetchLists,
+	refetchUnlessLive,
+	suggestQuery
+} = await import('./queries');
 const { api } = (await import('$lib/api')) as unknown as {
 	api: { peek: (repo: string, number: number) => Promise<PeekDTO> };
 };
@@ -30,13 +37,24 @@ describe('refetchUnlessLive', () => {
 	});
 });
 
+describe('refetchLists', () => {
+	it('asks again for the answers of searches, which the live socket never changes', async () => {
+		live.connected = true;
+		queryClient.setQueryData(keys.items, []);
+		queryClient.setQueryData(keys.searchItems('is:open'), []);
+		await refetchLists();
+		expect(queryClient.getQueryState(keys.items)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(keys.searchItems('is:open'))?.isInvalidated).toBe(true);
+	});
+});
+
 describe('keys', () => {
 	it('find an item under each spelling of its repository, as GitHub does', () => {
 		expect(keys.peek('posthog/posthog', 7)).toEqual(keys.peek('PostHog/posthog', 7));
 	});
 
 	it('find the files of a pull request at every commit', () => {
-		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'abc123'), []);
+		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'main', 'abc123'), []);
 		expect(queryClient.getQueriesData({ queryKey: keys.pullFiles('acme/web', 7) })).toHaveLength(1);
 	});
 });
@@ -59,6 +77,7 @@ describe('persisted cache', () => {
 	it('keeps the answers to each typed word in memory only', () => {
 		expect(persisted(keys.suggest('acme/web', 'user', 'oct', 'acme/web'))).toBe(false);
 		expect(persisted(keys.searchCount('repo:acme/web is:open'))).toBe(false);
+		expect(persisted(keys.searchItems('repo:acme/web is:open'))).toBe(false);
 	});
 
 	it('saves the lists that a reload shows at once', () => {
@@ -96,14 +115,15 @@ describe('peekQuery', () => {
 		expect(merged.timeline.before).toBeNull();
 	});
 
-	it('reads an open pull request again while GitHub computes if it can merge', () => {
+	it('reads an open item again: soon while GitHub computes if it can merge', () => {
 		const { refetchInterval } = peekQuery('acme/web', 1);
 		const nextRead = (state: string, mergeState: string, error: Error | null = null) =>
 			typeof refetchInterval === 'function' &&
 			refetchInterval({ state: { data: { state, can: { pr: { mergeState } } }, error } } as never);
+		const beforeSignaturesEnd = 4 * 60_000;
 		expect(nextRead('open', 'UNKNOWN')).toBe(3000);
-		expect(nextRead('open', 'CLEAN')).toBe(false);
-		expect(nextRead('merged', 'UNKNOWN')).toBe(false);
-		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(false);
+		expect(nextRead('open', 'CLEAN')).toBe(beforeSignaturesEnd);
+		expect(nextRead('merged', 'UNKNOWN')).toBe(beforeSignaturesEnd);
+		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(beforeSignaturesEnd);
 	});
 });

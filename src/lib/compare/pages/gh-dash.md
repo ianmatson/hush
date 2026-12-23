@@ -24,7 +24,7 @@ description: gh-dash and Hush both put pull requests and issues into sections fr
 | Notifications            | Sections by GitHub reason and repository; mark read or done, unsubscribe, bookmark | Read only as a signal that an item changed; never listed or changed                          |
 | Pull request actions     | Diff, checkout, comment, approve, merge, close, assign, watch checks               | Diff and line comments, approve, comment, merge, auto-merge, close, re-run CI; no checkout   |
 | Alerts                   | Not documented                                                                     | Push for the facts that you choose; Web Push and Slack; quiet hours, digests                 |
-| Runs when you are away   | No, it runs while open                                                             | Yes, it checks GitHub every 5 minutes                                                        |
+| Runs when you are away   | No, it runs while open                                                             | Yes, it checks GitHub every 3 minutes with push on, 15 without                               |
 | Latest release           | v4.26.0, 21 September 2026                                                         | Beta, updated continuously                                                                   |
 
 ## How they sort

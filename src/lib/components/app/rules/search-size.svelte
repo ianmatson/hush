@@ -1,30 +1,41 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { searchCountQuery } from '$lib/queries';
-	import { searchIsUnscoped, SOURCE_RESULTS_MAX, type SourceCount } from '$lib/shared/item-views';
-	import { splitSearch } from '$lib/shared/query';
+	import { meQuery, searchCountQuery, teamsQuery } from '$lib/queries';
+	import { searchUrlOnGitHub } from '$lib/search-page';
+	import { SOURCE_RESULTS_MAX, type SourceCount } from '$lib/shared/item-views';
+	import { searchChoices, type SearchChoice } from '$lib/shared/query';
 	import { counted, listed } from '$lib/shared/text';
+	import { cn } from '$lib/utils';
 
-	let { query, href }: { query: string; href: string } = $props();
+	let {
+		search,
+		note,
+		class: className
+	}: { search: string; note?: Snippet<[SearchChoice]>; class?: string } = $props();
 
 	const TYPING_PAUSE_MS = 600;
 
-	let settled = $state({ query: '' });
+	let settled = $state('');
 	$effect(() => {
-		const next = { query: query.trim() };
+		const next = search;
 		const timer = setTimeout(() => (settled = next), TYPING_PAUSE_MS);
 		return () => clearTimeout(timer);
 	});
 
-	const parts = $derived(splitSearch(query));
-	const countable = $derived(!!query.trim() && !parts.errors.length);
-	const isSettled = $derived(settled.query === query.trim());
-	const count = createQuery(() => ({
-		...searchCountQuery(settled.query),
-		enabled: countable && isSettled
-	}));
+	const choices = $derived(searchChoices(search).choices);
+	const isSettled = $derived(settled === search);
+	const counts = createQuery(() => ({ ...searchCountQuery(settled), enabled: isSettled }));
 
-	const found = ({ pr, issue }: SourceCount) =>
+	const me = createQuery(meQuery);
+	const asksTeams = $derived(choices.some(({ github }) => github.includes('@team')));
+	const teams = createQuery(() => ({ ...teamsQuery(), enabled: asksTeams }));
+	const team = $derived.by(() => {
+		const excluded = me.data?.settings.dash.excludedTeams ?? [];
+		return teams.data?.teams.find(({ slug }) => !excluded.includes(slug))?.slug;
+	});
+
+	const inWords = ({ pr, issue }: SourceCount) =>
 		listed(
 			[
 				pr !== null && counted(pr, 'pull request'),
@@ -36,26 +47,26 @@
 		Math.max(pr ?? 0, issue ?? 0) > SOURCE_RESULTS_MAX;
 </script>
 
-{#if countable}
-	<p class="text-xs text-pretty text-muted-foreground" role="status">
-		{#if !isSettled || count.isPending}
-			Counting what GitHub finds…
-		{:else}
-			GitHub {count.data ? 'finds' : 'could not count this.'}
-			<a class="text-link" {href} target="_blank" rel="noreferrer"
-				>{count.data ? found(count.data) : 'Try it there'}</a
-			>.
-			{#if count.data && tooMany(count.data)}
-				Hush keeps the {SOURCE_RESULTS_MAX} that changed last.
+<div class={cn('grid grid-cols-1 gap-1', className)} role="status">
+	{#each choices as choice, k (k)}
+		{@const count = counts.data?.[k]}
+		<p class="text-xs text-pretty text-muted-foreground">
+			{#if choices.length > 1}<code class="wrap-anywhere text-foreground">{choice.text}</code>:{/if}
+			{#if !isSettled || counts.isPending}
+				Counting what GitHub finds…
+			{:else}
+				GitHub {count ? 'finds' : 'could not count this.'}
+				<a class="text-link" href={searchUrlOnGitHub(choice, team)} target="_blank" rel="noreferrer"
+					>{count ? inWords(count) : 'Try it there'}</a
+				>.
+				{#if count && tooMany(count)}
+					Hush shows the {SOURCE_RESULTS_MAX} that changed last.
+				{/if}
+				{#if choice.hush}
+					Of these, it shows what matches <code>{choice.hush}</code>.
+				{/if}
 			{/if}
-			{#if parts.hush}
-				Of these, it keeps what matches <code>{parts.hush}</code>.
-			{/if}
-		{/if}
-		{#if searchIsUnscoped(query)}
-			<span class="text-signal-warn"
-				>This searches all of GitHub: add a person, a team, a repository, or an owner.</span
-			>
-		{/if}
-	</p>
-{/if}
+			{@render note?.(choice)}
+		</p>
+	{/each}
+</div>

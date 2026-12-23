@@ -157,7 +157,7 @@ describe('MCP OAuth and passive transport', () => {
 		const settings = structuredClone(f.settings);
 		const view = settings.views[0];
 		if (change === 'search') view.searches = ['repo:sandbox/other'];
-		if (change === 'closed') view.keepClosed = false;
+		if (change === 'closed') view.hide = [...(view.hide ?? []), 'closed'];
 		if (change === 'custom')
 			Object.assign(view, {
 				groupBy: 'custom',
@@ -165,8 +165,8 @@ describe('MCP OAuth and passive transport', () => {
 			});
 		if (change === 'project') view.groupBy = 'project:secret/7';
 		if (change === 'category') view.groupBy = 'category:effort';
-		if (change === 'bots') settings.dash.hideBots = false;
-		if (change === 'drafts') settings.dash.hideOthersDrafts = false;
+		if (change === 'bots') view.hide = ['drafts'];
+		if (change === 'drafts') view.hide = ['bots'];
 		if (change === 'teams') settings.dash.excludedTeams = ['org/team'];
 		if (change.startsWith('category-'))
 			Object.assign(settings.categoryGroups[0].categories[0], {

@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { MeDTO, OrgAccess } from '../../src/lib/shared/types';
 import { encryptSecret, randomToken, sha256 } from '../crypto';
 import { appToken, getUser, scopesOf, tokenContext, userToken, type Env } from '../db';
-import { getViewer, gh, type GhUser } from '../github';
+import { getViewer, gh, GitHubError, revokeGrant, type GhUser } from '../github';
 import { refreshSlackMentionsAccess } from '../slack-mentions';
 import { routes, SESSION_COOKIE, workspace, json, type AppEnv } from '../app';
 import { SESSION_DAYS, SESSION_IDLE_MS, deviceLabel } from '../../src/lib/shared/session';
@@ -13,9 +13,9 @@ import type { SessionDTO } from '../../src/lib/shared/types';
 
 // --- Auth: Sign in with GitHub (an OAuth app), and your own token as an option ------------
 
-/** The scopes Hush asks for: read notifications, private repos, your teams, and project boards. */
-const SCOPES = 'notifications repo read:org project';
-/** The OAuth `state`, and whether the sign-in replaces your own token with the app's. */
+/** The scopes Hush asks for: private repos, your teams, and project boards. */
+const SCOPES = 'repo read:org project';
+/** The OAuth `state`, the PKCE verifier, and whether the sign-in replaces your own token. */
 const STATE_COOKIE = 'hush_oauth';
 
 /** The user of a token, and its scopes; or why Hush cannot use it. */
@@ -28,12 +28,23 @@ async function inspect(
 	} catch (err) {
 		return { error: (err as Error).message };
 	}
-	// Classic and OAuth tokens report scopes; fine-grained tokens report none and cannot read
-	// notifications.
+	// Classic and OAuth tokens report scopes; fine-grained tokens report none.
 	const { scopes } = viewer;
-	if (scopes.length && !scopes.includes('notifications') && !scopes.includes('repo'))
-		return { error: 'The token needs the "notifications" scope (and "repo" for private repos).' };
+	if (scopes.length && !scopes.includes('repo'))
+		return { error: 'The token needs the "repo" scope.' };
 	return viewer;
+}
+
+const githubRefuses = (token: string) =>
+	getViewer(token).then(
+		() => false,
+		(error: Error) => error instanceof GitHubError && error.status === 401
+	);
+
+async function endSessions(env: Env, userId: number, ended: D1PreparedStatement) {
+	const { results } = await ended.all<{ id_hash: string }>();
+	await workspace(env, userId).sessionsEnded(results.map((session) => session.id_hash));
+	return results.length;
 }
 
 /**
@@ -114,28 +125,36 @@ const callbackUrl = (env: Env) => `${env.APP_URL}/api/auth/callback`;
 
 const app = routes()
 	/** Start Sign in with GitHub. `?use=app` also replaces your own token with the app's. */
-	.get('/api/auth/github', (c) => {
+	.get('/api/auth/github', async (c) => {
 		const state = randomToken(16);
-		setCookie(c, STATE_COOKIE, `${state}.${c.req.query('use') === 'app' ? 'app' : ''}`, {
-			httpOnly: true,
-			secure: true,
-			sameSite: 'Lax',
-			path: '/api/auth',
-			maxAge: 600
-		});
+		const verifier = randomToken();
+		setCookie(
+			c,
+			STATE_COOKIE,
+			`${state}.${verifier}.${c.req.query('use') === 'app' ? 'app' : ''}`,
+			{
+				httpOnly: true,
+				secure: true,
+				sameSite: 'Lax',
+				path: '/api/auth',
+				maxAge: 600
+			}
+		);
 		const url = new URL('https://github.com/login/oauth/authorize');
 		url.search = new URLSearchParams({
 			client_id: c.env.GITHUB_CLIENT_ID,
 			redirect_uri: callbackUrl(c.env),
 			scope: SCOPES,
 			state,
+			code_challenge: await sha256(verifier),
+			code_challenge_method: 'S256',
 			allow_signup: 'false'
 		}).toString();
 		return c.redirect(url.toString());
 	})
 	/** GitHub sends you back here: check the state, get the token, and start the session. */
 	.get('/api/auth/callback', async (c) => {
-		const [state, use] = (getCookie(c, STATE_COOKIE) ?? '').split('.');
+		const [state, verifier, use] = (getCookie(c, STATE_COOKIE) ?? '').split('.');
 		// A switch back from a custom token starts in Settings, while you are signed in: its errors
 		// go there (the sign-in page would send a signed-in user on to their views).
 		const fail = (message: string) =>
@@ -161,7 +180,8 @@ const app = routes()
 				client_id: c.env.GITHUB_CLIENT_ID,
 				client_secret: c.env.GITHUB_CLIENT_SECRET,
 				code: c.req.query('code'),
-				redirect_uri: callbackUrl(c.env)
+				redirect_uri: callbackUrl(c.env),
+				code_verifier: verifier
 			})
 		});
 		const data = (await res.json().catch(() => ({}))) as {
@@ -181,7 +201,7 @@ const app = routes()
 			existing?.token_source === 'own' &&
 			use !== 'app' &&
 			previousToken !== null &&
-			!('error' in (await inspect(previousToken)));
+			!(await githubRefuses(previousToken));
 		await saveUser(
 			c.env,
 			viewer.user,
@@ -223,11 +243,13 @@ const app = routes()
 		return c.json({ ok: true });
 	})
 	.post('/api/auth/logout', async (c) => {
-		const sid = getCookie(c, SESSION_COOKIE);
-		if (sid)
-			await c.env.DB.prepare('DELETE FROM sessions WHERE id_hash = ?')
-				.bind(await sha256(sid))
-				.run();
+		await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare('DELETE FROM sessions WHERE id_hash = ? RETURNING id_hash').bind(
+				c.get('session').id
+			)
+		);
 		deleteCookie(c, SESSION_COOKIE, { path: '/' });
 		return c.json({ ok: true });
 	})
@@ -246,29 +268,43 @@ const app = routes()
 				label: r.label,
 				createdAt: r.created_at,
 				lastSeenAt: r.last_seen_at,
-				current: r.id_hash === c.get('session')
+				current: r.id_hash === c.get('session').id
 			}))
 		);
 	})
 	/** Sign out one session (another browser). */
 	.delete('/api/account/sessions/:id', async (c) => {
-		await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash = ?')
-			.bind(c.get('user').id, c.req.param('id'))
-			.run();
+		await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare(
+				'DELETE FROM sessions WHERE user_id = ? AND id_hash = ? RETURNING id_hash'
+			).bind(c.get('user').id, c.req.param('id'))
+		);
 		return c.json({ ok: true });
 	})
 	/** Sign out everywhere else: every session but this one. */
 	.delete('/api/account/sessions', async (c) => {
-		const r = await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?')
-			.bind(c.get('user').id, c.get('session'))
-			.run();
-		return c.json({ ended: r.meta.changes ?? 0 });
+		const ended = await endSessions(
+			c.env,
+			c.get('user').id,
+			c.env.DB.prepare(
+				'DELETE FROM sessions WHERE user_id = ? AND id_hash != ? RETURNING id_hash'
+			).bind(c.get('user').id, c.get('session').id)
+		);
+		return c.json({ ended });
 	})
 	.delete('/api/account', async (c) => {
 		const u = c.get('user');
+		const token = await appToken(c.env, u);
+		if (token && !(await revokeGrant(c.env, token)))
+			return c.json(
+				{ error: "GitHub did not end Hush's access, so nothing is deleted. Try again soon." },
+				502
+			);
 		await authorization(c.env)?.revokeAll(u.id);
-		await workspace(c.env, u.id).stop();
 		await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(u.id).run();
+		await workspace(c.env, u.id).stop();
 		deleteCookie(c, SESSION_COOKIE, { path: '/' });
 		return c.json({ ok: true });
 	})
@@ -299,6 +335,7 @@ const app = routes()
 			lastPollAt: status.lastPollAt,
 			nextPollAt: status.nextPollAt,
 			lastPollError: status.lastError,
+			slowedUntil: status.slowedUntil,
 			lastWebhookAt: status.lastWebhookAt,
 			smartDecisionsPaused: !!status.smartDecisionsPaused,
 			smartDecisionsChecking: !!status.smartDecisionsChecking,

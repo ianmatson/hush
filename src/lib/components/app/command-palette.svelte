@@ -9,12 +9,15 @@
 	import { palette, type PaletteCommand, type PaletteGroup } from '$lib/palette.svelte';
 	import { itemsQuery, meQuery, signOut } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
+	import { SEARCH_PATH, searchNearYou, searchPath, searchUrlOnGitHub } from '$lib/search-page';
 	import { SETTING_TOGGLES } from '$lib/setting-toggles';
 	import { SETTINGS_ICONS } from '$lib/settings-icons';
 	import { inAppPathForGitHubUrl } from '$lib/shared/in-app-links';
 	import { itemPagePath, parseGitHubItemUrl } from '$lib/shared/item-page';
 	import { keyText } from '$lib/shared/keymap';
+	import { searchChoices } from '$lib/shared/query';
 	import { SETTINGS_PAGES, type SettingsPageId } from '$lib/shared/settings-schema';
+	import { listed } from '$lib/shared/text';
 	import { inSavedView } from '$lib/shared/view-projection';
 	import { ALL_THEMES, setMode, setTheme, theme } from '$lib/theme.svelte';
 	import { TONE_TEXT } from '$lib/tones';
@@ -24,11 +27,12 @@
 	import { touchScreen } from '$lib/viewport';
 	import * as Command from '$lib/components/ui/command';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import LayoutList from '@lucide/svelte/icons/layout-list';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Palette from '@lucide/svelte/icons/palette';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Search from '@lucide/svelte/icons/search';
 	import SunMoon from '@lucide/svelte/icons/sun-moon';
 	import ToggleLeft from '@lucide/svelte/icons/toggle-left';
 	import ToggleRight from '@lucide/svelte/icons/toggle-right';
@@ -77,17 +81,27 @@
 
 	const viewGroup = $derived<PaletteGroup>({
 		heading: 'Views',
-		commands: (settings?.views ?? []).map((v) => {
-			const href = `/v/${v.id}`;
-			return {
-				key: `view:${v.id}`,
-				label: v.name,
-				icon: LayoutList,
-				keywords: ['view', ...v.searches],
-				whenSearched: isHere(href),
-				run: () => goto(href)
-			};
-		})
+		commands: [
+			...(settings?.views ?? []).map((v) => {
+				const href = `/v/${v.id}`;
+				return {
+					key: `view:${v.id}`,
+					label: v.name,
+					icon: LayoutList,
+					keywords: ['view', ...v.searches],
+					whenSearched: isHere(href),
+					run: () => goto(href)
+				};
+			}),
+			{
+				key: 'new-view',
+				label: 'New view',
+				icon: Plus,
+				keywords: ['search', 'github', 'find', 'query', 'filter', 'add'],
+				whenSearched: isHere(SEARCH_PATH),
+				run: () => goto(SEARCH_PATH)
+			}
+		]
 	});
 
 	const settingsGroup = $derived<PaletteGroup>({
@@ -205,12 +219,15 @@
 	}
 
 	function onGitHubGroup(text: string): PaletteGroup {
-		const url = `https://github.com/search?${new URLSearchParams({ type: 'pullrequests', q: text })}`;
+		const { search, owners } = searchNearYou(text, items.data?.rows ?? []);
+		const [choice, ...more] = searchChoices(search).choices;
 		const command = {
 			key: 'search-github',
 			label: `Search GitHub for “${text}”`,
-			icon: ExternalLink,
-			run: () => openOnGitHub(url)
+			detail: owners.length ? `in ${listed(owners, 'and')}` : undefined,
+			icon: Search,
+			url: choice && !more.length ? searchUrlOnGitHub(choice) : undefined,
+			run: () => goto(searchPath(search))
 		};
 		return { heading: '', commands: [command] };
 	}

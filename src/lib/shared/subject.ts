@@ -19,8 +19,8 @@ import type {
 /**
  * Everything Hush knows about one PR or issue, as GitHub last returned it. The one record that
  * everything derives from: rules and decisions (enrichmentOf), dashboard items (dashFactsOf), and
- * pushes. Every GitHub read of a PR or issue (notification poll, dashboard search, peek, quick
- * check) stores one of these in the `subjects` table, and a change updates every view at once.
+ * pushes. Every GitHub read of a PR or issue (pulse, webhook, peek, quick check)
+ * stores one of these in the user's Workspace, and a change updates every view at once.
  *
  * It is per user: `myReview` is your own review, and nothing here depends on your settings or
  * teams (views apply those when they derive).

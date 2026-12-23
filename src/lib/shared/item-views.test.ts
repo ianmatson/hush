@@ -6,10 +6,10 @@ import {
 	newestFirst,
 	searchIsUnscoped,
 	searchKinds,
-	sectionsFor,
 	validateViews,
 	viewKinds
 } from './item-views';
+import { searchChoices } from './query';
 import type { ItemView } from './types';
 
 const view = (over: Partial<ItemView> = {}): ItemView => ({
@@ -20,16 +20,23 @@ const view = (over: Partial<ItemView> = {}): ItemView => ({
 	...over
 });
 
+const kindsOf = (search: string) => searchChoices(search).choices.flatMap(searchKinds);
+const isUnscoped = (search: string) => searchChoices(search).choices.some(searchIsUnscoped);
+
 describe('searchKinds', () => {
 	it('finds both kinds unless the search names one', () => {
-		expect(searchKinds('is:open author:@me')).toEqual(['pr', 'issue']);
-		expect(searchKinds('is:pr is:open')).toEqual(['pr']);
-		expect(searchKinds('is:issue label:bug')).toEqual(['issue']);
+		expect(kindsOf('is:open author:@me')).toEqual(['pr', 'issue']);
+		expect(kindsOf('is:pr is:open')).toEqual(['pr']);
+		expect(kindsOf('is:issue label:bug')).toEqual(['issue']);
 	});
 	it('treats PR-only words as pull requests', () => {
-		expect(searchKinds('is:open review-requested:@me')).toEqual(['pr']);
-		expect(searchKinds('reviewed-by:@me')).toEqual(['pr']);
-		expect(searchKinds('is:open draft:false')).toEqual(['pr']);
+		expect(kindsOf('is:open review-requested:@me')).toEqual(['pr']);
+		expect(kindsOf('reviewed-by:@me')).toEqual(['pr']);
+		expect(kindsOf('is:open draft:false')).toEqual(['pr']);
+	});
+	it('does not take a private repository for a pull request', () => {
+		expect(kindsOf('org:acme is:private')).toEqual(['pr', 'issue']);
+		expect(kindsOf('org:acme NOT is:public')).toEqual(['pr', 'issue']);
 	});
 });
 
@@ -38,39 +45,27 @@ describe('viewKinds', () => {
 		expect(viewKinds(view({ searches: ['is:pr is:open'] }))).toEqual(['pr']);
 		expect(viewKinds(view({ searches: ['is:issue', 'is:pr'] }))).toEqual(['pr', 'issue']);
 		expect(viewKinds(DEFAULT_VIEWS[0])).toEqual(['pr', 'issue']);
-	});
-});
-
-describe('sectionsFor', () => {
-	it('gives one section per search, with the view id, for the searches that find the kind', () => {
-		const views = [
-			view(),
-			view({ id: 'reviews', name: 'Reviews', searches: ['review-requested:@me'] })
-		];
-		expect(sectionsFor('pr', views)).toEqual([
-			{ id: 'web', name: 'Web', query: 'is:pr repo:acme/web is:open' },
-			{ id: 'reviews', name: 'Reviews', query: 'is:pr review-requested:@me' }
+		expect(viewKinds(view({ searches: ['is:pr author:@me OR is:issue assignee:@me'] }))).toEqual([
+			'pr',
+			'issue'
 		]);
-		expect(sectionsFor('issue', views)).toEqual([
-			{ id: 'web', name: 'Web', query: 'is:issue repo:acme/web is:open' }
-		]);
-	});
-	it('keeps a kind that the search names', () => {
-		expect(sectionsFor('pr', [view({ searches: ['type:pr label:bug'] })])[0].query).toBe(
-			'type:pr label:bug'
-		);
 	});
 });
 
 describe('searchIsUnscoped', () => {
 	it('is true for a search that looks at all of GitHub', () => {
-		expect(searchIsUnscoped('is:open is:issue')).toBe(true);
-		expect(searchIsUnscoped('is:open label:bug archived:false')).toBe(true);
+		expect(isUnscoped('is:open is:issue')).toBe(true);
+		expect(isUnscoped('is:open label:bug archived:false')).toBe(true);
 	});
 	it('is false when a person, team, repository, or organization narrows it', () => {
-		for (const q of DEFAULT_VIEWS[0].searches) expect(searchIsUnscoped(q)).toBe(false);
-		expect(searchIsUnscoped('is:open is:issue org:acme')).toBe(false);
-		expect(searchIsUnscoped('is:open repo:acme/web')).toBe(false);
+		for (const q of DEFAULT_VIEWS[0].searches) expect(isUnscoped(q)).toBe(false);
+		expect(isUnscoped('is:open is:issue org:acme')).toBe(false);
+		expect(isUnscoped('is:open repo:acme/web')).toBe(false);
+		expect(isUnscoped('is:open project:acme/7')).toBe(false);
+	});
+	it('is true when one side of an OR looks at all of GitHub', () => {
+		expect(isUnscoped('repo:acme/web label:bug OR label:crash')).toBe(true);
+		expect(isUnscoped('repo:acme/web (label:bug OR label:crash)')).toBe(false);
 	});
 });
 
@@ -95,12 +90,12 @@ describe('validateViews', () => {
 		expect(bad({ by: 'size', dir: 'asc' })).toMatch(/sort\.turnFirst/);
 		expect(bad('size')).toMatch(/"sort" must be an object/);
 	});
-	it('accepts keepClosed as true or false only', () => {
-		expect(validateViews([view({ keepClosed: false })])).toBeNull();
-		expect(validateViews([view({ keepClosed: true })])).toBeNull();
-		expect(validateViews([view({ keepClosed: 'no' } as unknown as Partial<ItemView>)])).toMatch(
-			/"keepClosed" must be true or false/
-		);
+	it('accepts what a view can hide, and nothing else', () => {
+		const withHide = (hide: unknown) => validateViews([view({ hide } as Partial<ItemView>)]);
+		expect(withHide([])).toBeNull();
+		expect(withHide(['closed', 'bots', 'drafts'])).toBeNull();
+		for (const bad of [['people'], 'bots', true])
+			expect(withHide(bad)).toMatch(/"hide" must be a list of "closed", "bots", "drafts"/);
 	});
 	it('refuses bad views', () => {
 		expect(validateViews([])).toMatch(/at least one/);
@@ -114,6 +109,11 @@ describe('validateViews', () => {
 		expect(
 			validateViews(Array.from({ length: MAX_VIEWS + 1 }, (_, i) => view({ id: `v${i}` })))
 		).toMatch(/Up to/);
+		const sixPeople = 'mentions:a,b,c,d,e,f';
+		expect(validateViews([view({ searches: [sixPeople] })])).toBeNull();
+		expect(validateViews([view({ searches: [sixPeople, `is:pr ${sixPeople}`] })])).toMatch(
+			/12 choices together, and up to 10/
+		);
 	});
 });
 

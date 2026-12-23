@@ -4,7 +4,7 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from '../shared/durations';
 import { conditionId } from '../shared/decisions';
 import { SNOOZE_EVENT_MAX_MS } from '../shared/snooze';
 import type { SubjectFacts } from '../shared/subject';
-import type { CategoryGroup, ItemView } from '../shared/types';
+import type { CategoryGroup, Hideable, ItemView } from '../shared/types';
 import { analysisView, identityInput, identityInputOf, replyInputOf } from './analysis';
 import { attentionState, snoozeIsOver } from './evaluate';
 import type { Attention, Snooze } from './types';
@@ -39,19 +39,53 @@ describe('membership', () => {
 		expect([...w.evaluator.membership(w.compiled.views[0]).members]).toEqual([small.id]);
 	});
 
-	it('hides bot PRs found by a search, and keeps them when a board finds them', () => {
+	it('hides only what the view says, and remembers what that was', () => {
+		const bot = facts(3, { author: 'dependabot', authorIsBot: true });
+		const draft = facts(4, { draft: true });
+		const search = ['is:pr is:open repo:PostHog/posthog'];
+		const w = world({
+			views: [view('all', search), view('people', search, { hide: ['bots'] })],
+			items: [item(bot), item(draft)],
+			results: { 0: [bot.id, draft.id] }
+		});
+		const [all, people] = w.compiled.views.map((v) => w.evaluator.membership(v));
+		expect([...all.members]).toEqual([bot.id, draft.id]);
+		expect(all.hidden.size).toBe(0);
+		expect([...people.members]).toEqual([draft.id]);
+		expect([...people.hidden]).toEqual([[bot.id, { kind: 'pr', as: ['bots'] }]]);
+		expect(people.unsettled.size).toBe(0);
+	});
+
+	it('does not count an item as hidden when another search of the view shows it', () => {
 		const bot = facts(3, { author: 'dependabot', authorIsBot: true });
 		const w = world({
 			views: [
-				view('search', ['is:pr is:open repo:PostHog/posthog']),
-				view('board', ['project:PostHog/7 status:Doing'])
+				view('v', ['is:pr is:open repo:PostHog/posthog', 'is:pr is:open author:app/dependabot'], {
+					hide: ['bots']
+				})
 			],
 			items: [item(bot)],
-			results: { 0: [bot.id], 1: [bot.id], 2: [bot.id] }
+			results: { 0: [bot.id], 1: [bot.id] }
 		});
-		const [search, board] = w.compiled.views.map((v) => w.evaluator.membership(v).members);
-		expect(search.size).toBe(0);
-		expect(board.has(bot.id)).toBe(true);
+		const found = w.evaluator.membership(w.compiled.views[0]);
+		expect([...found.members]).toEqual([bot.id]);
+		expect(found.hidden.size).toBe(0);
+	});
+
+	it('shows the bot PRs and the drafts that a search asks for by name', () => {
+		const bot = facts(3, { author: 'dependabot', authorIsBot: true });
+		const draft = facts(4, { draft: true });
+		const hide: Hideable[] = ['bots', 'drafts'];
+		const w = world({
+			views: [
+				view('bots', ['is:pr repo:PostHog/posthog author:dependabot*'], { hide }),
+				view('drafts', ['is:pr repo:PostHog/posthog is:draft'], { hide })
+			],
+			items: [item(bot), item(draft)],
+			results: { 0: [bot.id, draft.id], 1: [draft.id] }
+		});
+		const members = w.compiled.views.map((v) => [...w.evaluator.membership(v).members]);
+		expect(members).toEqual([[bot.id], [draft.id]]);
 	});
 
 	it('drops a closed item from an open-only search at once, before the search runs again', () => {
@@ -99,7 +133,7 @@ describe('membership', () => {
 describe('search filters', () => {
 	const foundBy = (ids: string[]) => () => ({
 		window: {
-			candidates: ids.map((id) => ({ id, updatedAt: new Date(NOW).toISOString() })),
+			candidates: ids.map((id) => ({ id })),
 			truncated: false
 		}
 	});

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { fitWithTrailingControl } from '$lib/fit';
-	import { canEditFields, itemFieldEditor, shownFields } from '$lib/item-field-editor.svelte';
+	import { canEditFields, itemFieldEditor } from '$lib/item-field-editor.svelte';
+	import { shownFields } from '$lib/item-field-sync';
 	import { cn } from '$lib/utils';
 	import type { PeekDTO } from '$lib/shared/types';
 	import * as Popover from '$lib/components/ui/popover';

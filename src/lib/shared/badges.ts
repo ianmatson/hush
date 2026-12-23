@@ -8,7 +8,7 @@ export type Fact = 'ci' | 'review' | 'threads' | 'conflicts' | 'draft' | 'reques
 const SAYS: [RegExp, Fact][] = [
 	[/\bdraft\b/i, 'draft'],
 	[/\bCI\b/, 'ci'],
-	[/changes requested|ready to merge|is approved/i, 'review'],
+	[/changes requested|ready to merge|is approved|^approved$/i, 'review'],
 	[/conflict/i, 'conflicts'],
 	[/open (review )?threads?/i, 'threads'],
 	[/review requested|requests (your |a )?(re-)?review/i, 'requested'],

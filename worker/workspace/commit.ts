@@ -54,7 +54,6 @@ export type Observation =
 			kind: 'items';
 			read: SubjectFacts[];
 			inaccessible: ItemId[];
-			quiet: boolean;
 			quietIds?: ItemId[];
 	  }
 	| { kind: 'projects'; facets: [ItemId, ProjectFacet][]; definitions: DashProject[] }
@@ -102,7 +101,6 @@ export interface CommitResult {
 	data: WorkspaceData;
 	changes: Changes;
 	alerts: AlertCause[];
-	changedViews: string[];
 	interest: Set<ItemId>;
 	nextBoundary: number | null;
 }
@@ -127,7 +125,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 const olderThan = (incoming: SubjectFacts, stored: SubjectFacts | undefined) =>
 	!!stored && Date.parse(incoming.updatedAt) < Date.parse(stored.updatedAt);
 
-export const emptyAttention = (): Attention => ({
+const emptyAttention = (): Attention => ({
 	seen: null,
 	markedUnread: false,
 	snooze: null,
@@ -152,6 +150,24 @@ const unlooked = ({ seen, seenBefore = seen, ...attention }: Attention): Attenti
 
 const newProjectFacet = (access: ProjectAccess): ProjectFacet =>
 	access === 'none' ? { state: 'unavailable' } : { state: 'unknown' };
+
+export const newItem = (facts: SubjectFacts, access: ProjectAccess): Item => ({
+	id: facts.id,
+	revision: 1,
+	facts,
+	project: newProjectFacet(access),
+	analysis: null,
+	attention: emptyAttention()
+});
+
+export const seenAsNow = (item: Item, me: string, now: number): Item => ({
+	...item,
+	attention: looked(item.attention, {
+		at: now,
+		revision: item.revision,
+		snapshot: snapshotOf(item.facts, me)
+	})
+});
 
 class Draft {
 	readonly items: Map<ItemId, Item>;
@@ -204,24 +220,16 @@ class Draft {
 	}
 }
 
-function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[], quiet: boolean) {
+function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[]) {
 	for (const facts of read) {
 		const stored = draft.items.get(facts.id);
 		if (olderThan(facts, stored?.facts) || sameJson(facts, stored?.facts)) continue;
 		if (!draft.factsChanged.has(facts.id)) draft.factsChanged.set(facts.id, stored?.facts ?? null);
-		if (quiet) draft.quietItems.add(facts.id);
 		if (stored?.facts.state === 'open' && facts.state !== 'open') draft.closedNow.add(facts.id);
 		draft.putItem(
 			stored
 				? { ...stored, facts, revision: stored.revision + 1 }
-				: {
-						id: facts.id,
-						revision: 1,
-						facts,
-						project: newProjectFacet(draft.config.projectAccess),
-						analysis: null,
-						attention: emptyAttention()
-					}
+				: newItem(facts, draft.config.projectAccess)
 		);
 	}
 	for (const id of inaccessible) draft.removeItem(id);
@@ -230,7 +238,7 @@ function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[], 
 function applyInput(draft: Draft, input: Input, now: number) {
 	switch (input.kind) {
 		case 'items':
-			applyFacts(draft, input.read, input.inaccessible, input.quiet);
+			applyFacts(draft, input.read, input.inaccessible);
 			for (const id of input.quietIds ?? []) draft.quietItems.add(id);
 			return;
 		case 'projects': {
@@ -431,9 +439,7 @@ function alertCauses(
 const actedLast = (facts: SubjectFacts, me: string) => sameLogin(latestActivity(facts)?.by, me);
 
 function markRead(draft: Draft, ids: ItemId[], now: number) {
-	draft.updateAttention(ids, (attention, { revision, facts }) =>
-		looked(attention, { at: now, revision, snapshot: snapshotOf(facts, draft.config.me) })
-	);
+	draft.updateAttention(ids, (_, item) => seenAsNow(item, draft.config.me, now).attention);
 }
 
 function startRead(draft: Draft, quiet: Set<ItemId>, alertable: Set<ItemId>, now: number) {
@@ -466,7 +472,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 	const views = compileAndReconcile(draft, evaluation);
 	const wakes = consumeFinishedSnoozes(draft, now);
 	const evaluator = createEvaluator(evaluation);
-	const timePassed = inputs.some((each) => each.kind === 'time');
 	const freshSources = new Set(
 		inputs.flatMap((each) =>
 			each.kind === 'source' && each.read.outcome === 'ok' ? [each.sourceId] : []
@@ -480,7 +485,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 	const quiet = new Set<ItemId>();
 	const admissions: Admission[] = [];
 	const interest = new Set<ItemId>();
-	const changedViews: string[] = [];
 	let nextBoundary: number | null = null;
 	for (const view of views) {
 		const kept = before.views.get(view.view.id) ?? null;
@@ -509,33 +513,13 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 		if (view.view.pushNew)
 			for (const itemId of transition.admitted)
 				admissions.push({ itemId, viewName: view.view.name });
-		const touched = [...transition.state.members, ...transition.state.retained].some((id) =>
-			draft.changes.items.has(id)
-		);
-		const sourceChanged = view.clauses.some(
-			(clause) =>
-				draft.changes.sources.has(clause.sourceId) ||
-				draft.changes.removedSources.has(clause.sourceId)
-		);
-		if (
-			touched ||
-			sourceChanged ||
-			timePassed ||
-			draft.changes.views.has(view.view.id) ||
-			draft.changes.config
-		)
-			changedViews.push(view.view.id);
 		const boundary = evaluator.evaluate(view, transition.state, found).nextBoundary;
 		if (boundary !== null && (nextBoundary === null || boundary < nextBoundary))
 			nextBoundary = boundary;
 	}
 	startRead(draft, quiet, alertable, now);
 	readOwnActivity(draft, now);
-	for (const id of before.views.keys())
-		if (!nextViews.has(id)) {
-			draft.changes.removedViews.add(id);
-			changedViews.push(id);
-		}
+	for (const id of before.views.keys()) if (!nextViews.has(id)) draft.changes.removedViews.add(id);
 	const changed =
 		draft.changes.items.size +
 			draft.changes.removedItems.size +
@@ -556,7 +540,6 @@ export function commit(before: WorkspaceData, input: Input | Input[], now: numbe
 		},
 		changes: draft.changes,
 		alerts,
-		changedViews,
 		interest,
 		nextBoundary
 	};

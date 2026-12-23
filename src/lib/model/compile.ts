@@ -1,13 +1,24 @@
 import { searchFindsOnlyOpen } from '../shared/closed-items';
-import { expandSections } from '../shared/dashboard';
+import { expandTeams } from '../shared/dashboard';
 import { cyrb53 } from '../shared/decisions';
-import { searchKinds, withKind } from '../shared/item-views';
+import { hides } from '../shared/hideable';
+import {
+	HIDDEN_KINDS,
+	searchesUseCategories,
+	searchKinds,
+	viewChoices,
+	withKind
+} from '../shared/item-views';
 import { readsBoard } from '../shared/projects';
-import { resolveToday, splitSearch } from '../shared/query';
-import type { CategoryGroup, DashSettings, ItemView, TeamDTO } from '../shared/types';
+import { resolveToday, type SearchChoice } from '../shared/query';
+import type { CategoryGroup, DashSettings, HiddenKind, ItemView, TeamDTO } from '../shared/types';
 import type { Clause, CompiledView, SourceSpec } from './types';
 
-const CATEGORY_WORD = /(?:^|\s)-?category:/i;
+const NAMED_BY: Record<HiddenKind, RegExp> = {
+	bots: /(?:^|\s)author:/i,
+	drafts: /(?:^|\s)-?(?:is:draft|draft:)/i
+};
+const NAMES_ARCHIVED = /(?:^|\s)-?archived:/i;
 
 export interface CompileContext {
 	dash: DashSettings;
@@ -23,20 +34,15 @@ export interface Compiled {
 	sources: SourceSpec[];
 }
 
-export const filtersByCategory = (local: string) => CATEGORY_WORD.test(local);
-
-export const usesCategories = (view: Pick<ItemView, 'searches'>) =>
-	view.searches.some((search) => filtersByCategory(splitSearch(search).hush));
-
 export function viewScope(view: ItemView, ctx: Omit<CompileContext, 'teams' | 'now'>): string {
-	const { hideBots, hideOthersDrafts, excludedTeams } = ctx.dash;
 	return cyrb53(
 		JSON.stringify([
 			view.searches,
-			hideBots,
-			hideOthersDrafts,
-			[...excludedTeams].sort(),
-			usesCategories(view) ? [ctx.categoryGroups, ctx.smartDecisions, ctx.analysisVersion] : null
+			...HIDDEN_KINDS.map((kind) => hides(view, kind)),
+			[...ctx.dash.excludedTeams].sort(),
+			searchesUseCategories(view)
+				? [ctx.categoryGroups, ctx.smartDecisions, ctx.analysisVersion]
+				: null
 		])
 	);
 }
@@ -51,27 +57,32 @@ function sourceSpecOf(kind: SourceSpec['kind'], template: string, now: number): 
 	};
 }
 
+const withoutArchivedRepos = (query: string) =>
+	readsBoard(query) || NAMES_ARCHIVED.test(query) ? query : `${query} archived:false`;
+
+const hiddenFrom = (view: ItemView, { text }: SearchChoice) =>
+	HIDDEN_KINDS.filter((kind) => hides(view, kind) && !NAMED_BY[kind].test(text));
+
 function compileView(view: ItemView, ctx: CompileContext, sources: Map<string, SourceSpec>) {
 	const clauses: Clause[] = [];
-	const skipped: string[] = [];
-	for (const search of view.searches) {
-		const { github, hush } = splitSearch(search);
-		for (const kind of searchKinds(search)) {
-			const section = { id: view.id, name: view.name, query: withKind(kind, github), filter: hush };
-			const expanded = expandSections([section], ctx.dash, ctx.teams);
-			skipped.push(...Object.values(expanded.skipped));
-			for (const query of expanded.queries) {
-				const spec = sourceSpecOf(kind, query.q, ctx.now);
+	const skipped = new Set<string>();
+	for (const choice of viewChoices(view)) {
+		for (const kind of searchKinds(choice)) {
+			const query = withoutArchivedRepos(withKind(kind, choice.github));
+			const found = expandTeams(query, ctx.dash.excludedTeams, ctx.teams);
+			if (found.skipped) skipped.add(found.skipped);
+			for (const { q, team = '', teams = null, orDirect = false } of found.searches) {
+				const spec = sourceSpecOf(kind, q, ctx.now);
 				sources.set(spec.id, spec);
 				clauses.push({
-					binding: [view.id, cyrb53(search), kind, query.team ?? ''].join('|'),
+					binding: [view.id, cyrb53(choice.text), kind, team].join('|'),
 					sourceId: spec.id,
 					kind,
-					local: query.filter ?? '',
-					onBoard: spec.adapter === 'board',
-					openOnly: searchFindsOnlyOpen(query.q),
-					teams: query.teams ?? null,
-					orDirect: !!query.orDirect
+					local: choice.hush,
+					hidden: hiddenFrom(view, choice),
+					openOnly: searchFindsOnlyOpen(q),
+					teams,
+					orDirect
 				});
 			}
 		}
@@ -80,7 +91,7 @@ function compileView(view: ItemView, ctx: CompileContext, sources: Map<string, S
 		view,
 		scope: viewScope(view, ctx),
 		clauses,
-		skipped: skipped.length ? [...new Set(skipped)].join(' ') : null
+		skipped: skipped.size ? [...skipped].join(' ') : null
 	} satisfies CompiledView;
 }
 

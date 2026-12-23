@@ -61,6 +61,12 @@ describe('queryMatches', () => {
 		expect(matches('label:crash OR label:bug', t)).toBe(true);
 		expect(matches('label:crash OR label:docs', t)).toBe(false);
 	});
+	it('matches AND when both sides match, also for the same word', () => {
+		const both = thread({}, { labels: ['bug', 'crash'] });
+		expect(matches('label:bug AND label:crash', both)).toBe(true);
+		expect(matches('label:bug AND label:crash', t)).toBe(false);
+		expect(matches('label:bug label:crash', t)).toBe(true);
+	});
 	it('matches groups and NOT', () => {
 		expect(matches('repo:acme/* (label:crash OR author:alice)', t)).toBe(true);
 		expect(matches('repo:acme/* -(label:bug OR label:crash)', t)).toBe(false);

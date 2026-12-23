@@ -1,7 +1,13 @@
 import { toast } from 'svelte-sonner';
 import { api } from '$lib/api';
 import { attempt } from '$lib/attempt';
-import { cachedSettings, keys, queryClient, updateCachedSettings } from '$lib/queries';
+import {
+	cachedSettings,
+	keys,
+	queryClient,
+	refetchUnlessLive,
+	updateCachedSettings
+} from '$lib/queries';
 import { pick } from '$lib/shared/pick';
 import type { PushFact } from '$lib/shared/push-facts';
 import {
@@ -58,7 +64,7 @@ export async function applySettings(patch: SettingsPatch, replace = false): Prom
 		void queryClient.invalidateQueries({ queryKey: keys.me });
 		throw err;
 	}
-	if (patch.dash || replace) void queryClient.invalidateQueries({ queryKey: keys.items });
+	if (patch.dash || patch.views || replace) void refetchUnlessLive(keys.items);
 }
 
 export async function saveSettings(

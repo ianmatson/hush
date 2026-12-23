@@ -7,14 +7,14 @@ import type { Settings } from './types';
 const scope = (settings: Settings) => authorizationJson(settingsAuthorization(settings));
 
 describe('saved-view authorization projection', () => {
-	it('ignores known presentation fields, equivalent closed defaults, and object key order', async () => {
+	it('ignores known presentation fields, the order of what is hidden, and object key order', async () => {
 		const before = structuredClone(DEFAULT_SETTINGS);
 		const after = structuredClone(before);
 		Object.assign(after.views[0], {
 			name: 'Renamed',
 			sort: { by: 'title', dir: 'asc', turnFirst: false },
 			pushNew: true,
-			keepClosed: true,
+			hide: before.views[0].hide?.toReversed(),
 			groupBy: 'repo'
 		});
 		after.keys = { next: ['j'] };
@@ -23,7 +23,7 @@ describe('saved-view authorization projection', () => {
 		expect(await fingerprintView(after.views[0])).toBe(await fingerprintView(before.views[0]));
 	});
 
-	it.each(['searches', 'keepClosed', 'groupBy', 'sections'] as const)(
+	it.each(['searches', 'hide', 'groupBy', 'sections'] as const)(
 		'retains authority from %s',
 		(field) => {
 			const before = structuredClone(DEFAULT_SETTINGS);
@@ -31,7 +31,7 @@ describe('saved-view authorization projection', () => {
 			Object.assign(after.views[0], {
 				[field]: {
 					searches: ['is:open'],
-					keepClosed: false,
+					hide: ['closed', 'bots', 'drafts'],
 					groupBy: 'project:secret/7',
 					sections: [{ name: 'Section', rule: 'author:@me' }]
 				}[field]
@@ -40,15 +40,13 @@ describe('saved-view authorization projection', () => {
 		}
 	);
 
-	it.each(['hideBots', 'hideOthersDrafts', 'excludedTeams', 'staleDays'] as const)(
+	it.each(['excludedTeams', 'staleDays'] as const)(
 		'retains source/filter dependency %s',
 		(field) => {
 			const before = structuredClone(DEFAULT_SETTINGS);
 			const after = structuredClone(before);
 			Object.assign(after.dash, {
 				[field]: {
-					hideBots: false,
-					hideOthersDrafts: false,
 					excludedTeams: ['org/team'],
 					staleDays: 30
 				}[field]

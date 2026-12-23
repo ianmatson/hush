@@ -1,24 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { HOUR_MS, MINUTE_MS } from '../../src/lib/shared/durations';
 import type { ItemView } from '../../src/lib/shared/types';
-import { NOW, facts } from '../../src/lib/model/testing';
+import { NOW, facts, sighting, team } from '../../src/lib/model/testing';
 import { ROUTES_KEY, WorkspaceEngine } from '../workspace/engine';
 import type { RouteTable } from '../workspace/routes';
 import {
+	DISCOVERY_DELAY_MS,
 	initialSync,
+	PULSE_ACTIVE_MS,
 	readRetryDelay,
+	readsDone,
 	readsFailed,
-	renewReads,
 	requestReads,
 	ROUTES_RETRY_MS
 } from '../workspace/work';
-import { configWith, harness, settingsWith, windowOf } from './workspace-fixtures';
+import { configWith, harness, settingsWith } from './workspace-fixtures';
 
 const views: ItemView[] = [
 	{ id: 'v', name: 'Website', searches: ['is:pr is:open repo:PostHog/posthog'], groupBy: 'none' }
 ];
 
 class FakeRouteTable implements RouteTable {
+	readonly userId = 7;
 	rows = new Set<string>();
 	cleared = 0;
 	failNext = false;
@@ -45,9 +48,7 @@ class FakeRouteTable implements RouteTable {
 }
 
 const answerSearch = (ids: string[]) => (specs: { id: string }[]) =>
-	new Map(
-		specs.map((spec) => [spec.id, { outcome: 'ok' as const, window: windowOf(ids, NOW - HOUR_MS) }])
-	);
+	new Map(specs.map((spec) => [spec.id, { outcome: 'ok' as const, window: sighting(ids) }]));
 
 async function tracking(ids = ['PR_1']) {
 	const h = harness();
@@ -61,52 +62,21 @@ async function tracking(ids = ['PR_1']) {
 }
 
 describe('read renewal', () => {
-	it('keeps the backoff of a failed read when a webhook renews it', () => {
-		const failed = readsFailed(
-			requestReads(initialSync(NOW), ['PR_1'], 'background', NOW),
-			{ PR_1: 1 },
-			NOW
-		);
-		const renewed = renewReads(failed, ['PR_1'], NOW + 1);
-		expect(renewed.reads.PR_1).toMatchObject({
-			attempts: 1,
-			notBefore: NOW + readRetryDelay(1),
-			version: failed.reads.PR_1.version + 1
-		});
-	});
-
-	it('backs off a renewed request when the read in flight fails', () => {
-		const pending = requestReads(initialSync(NOW), ['PR_1'], 'background', NOW);
-		const claim = { PR_1: pending.reads.PR_1.version };
-		const renewed = renewReads(pending, ['PR_1'], NOW);
-		const failed = readsFailed(renewed, claim, NOW);
-		expect(failed.reads.PR_1).toMatchObject({
-			attempts: 1,
-			notBefore: NOW + readRetryDelay(1),
-			version: renewed.reads.PR_1.version
-		});
-	});
-
-	it('reads at once after an interactive request, also during a failing read', () => {
-		const pending = requestReads(initialSync(NOW), ['PR_1'], 'background', NOW);
-		const claim = { PR_1: pending.reads.PR_1.version };
-		const peeked = requestReads(pending, ['PR_1'], 'interactive', NOW);
-		expect(readsFailed(peeked, claim, NOW).reads.PR_1).toMatchObject({
-			attempts: 0,
-			notBefore: NOW
-		});
-	});
-});
-
-describe('interactive reads and webhooks', () => {
-	it('backs off an interactive read that fails after a webhook renewed it', () => {
-		const peeked = requestReads(initialSync(NOW), ['PR_1'], 'interactive', NOW);
-		const claim = { PR_1: peeked.reads.PR_1.version };
-		const renewed = renewReads(peeked, ['PR_1'], NOW);
-		expect(readsFailed(renewed, claim, NOW).reads.PR_1).toMatchObject({
+	it('keeps the backoff of a failed read when a webhook asks again', () => {
+		const asked = requestReads(initialSync(NOW), ['PR_1'], NOW);
+		const failed = readsFailed(asked, ['PR_1'], NOW, NOW);
+		expect(requestReads(failed, ['PR_1'], NOW + 1).pendingReads.PR_1).toEqual({
+			requestedAt: NOW + 1,
 			attempts: 1,
 			notBefore: NOW + readRetryDelay(1)
 		});
+	});
+
+	it('ends a request with a read that started after it, and keeps a newer request', () => {
+		const asked = requestReads(initialSync(NOW), ['PR_1'], NOW);
+		expect(readsDone(asked, ['PR_1'], NOW).pendingReads).toEqual({});
+		const askedAgain = requestReads(asked, ['PR_1'], NOW + 1);
+		expect(readsDone(askedAgain, ['PR_1'], NOW).pendingReads.PR_1.requestedAt).toBe(NOW + 1);
 	});
 });
 
@@ -114,38 +84,48 @@ describe('Workspace.invalidate', () => {
 	it('requests a read of a tracked item, and nothing for a route it does not track', async () => {
 		const h = await tracking();
 		h.workspace.invalidate(['555#2', '999#1'], h.clock());
-		expect(h.workspace.schedule.reads).toEqual({});
+		expect(h.workspace.schedule.pendingReads).toEqual({});
 		expect(h.workspace.schedule.lastWebhookAt).toBeNull();
 		h.workspace.invalidate(['555#1'], h.clock());
-		expect(Object.keys(h.workspace.schedule.reads)).toEqual(['PR_1']);
+		expect(Object.keys(h.workspace.schedule.pendingReads)).toEqual(['PR_1']);
 		expect(h.workspace.schedule.lastWebhookAt).toBe(h.clock());
 		expect(h.alarms.at(-1)).toBe(h.clock());
 	});
 
-	it('writes once for a burst before the next run', async () => {
+	it('searches soon after a request to this person or their team, once for a burst', async () => {
 		const h = await tracking();
-		h.workspace.invalidate(['555#1'], h.clock());
-		const version = h.workspace.schedule.reads.PR_1.version;
-		const receivedAt = h.clock();
-		h.advance(MINUTE_MS);
-		h.workspace.invalidate(['555#1'], h.clock());
-		expect(h.workspace.schedule.reads.PR_1.version).toBe(version);
-		expect(h.workspace.schedule.lastWebhookAt).toBe(receivedAt);
+		h.workspace.apply({ kind: 'teams', teams: [team('PostHog/website')] }, h.clock());
+		await h.workspace.run(h.clock);
+		h.workspace.touch(h.clock());
+		h.workspace.invalidate(['999#1', '@7'], h.clock());
+		const soon = h.clock() + DISCOVERY_DELAY_MS;
+		expect(h.alarms.at(-1)).toBe(soon);
+		h.advance(1000);
+		h.workspace.invalidate(['999#2', '@posthog/website'], h.clock());
+		expect(h.workspace.schedule.discoverAt).toBe(soon);
+		h.advance(DISCOVERY_DELAY_MS);
+		const searches = h.readers.sourceCalls;
+		await h.workspace.run(h.clock);
+		expect(h.readers.sourceCalls).toBe(searches + 1);
+		expect(h.alarms.at(-1)).toBe(h.clock() + PULSE_ACTIVE_MS);
 	});
 
 	it('asks for one more read when a delivery arrives during a read', async () => {
 		const h = await tracking();
 		h.workspace.invalidate(['555#1'], h.clock());
-		h.readers.beforeItemsAnswer = () => h.workspace.invalidate(['555#1'], h.clock());
+		h.readers.beforeItemsAnswer = () => {
+			h.advance(1);
+			h.workspace.invalidate(['555#1'], h.clock());
+		};
 		await h.workspace.run(h.clock);
-		expect(Object.keys(h.workspace.schedule.reads)).toEqual(['PR_1']);
+		expect(Object.keys(h.workspace.schedule.pendingReads)).toEqual(['PR_1']);
 	});
 
 	it('does nothing for a Workspace that is not active', async () => {
 		const h = await tracking();
 		h.workspace.stop('Signed out');
 		h.workspace.invalidate(['555#1'], h.clock());
-		expect(h.workspace.schedule.reads).toEqual({});
+		expect(h.workspace.schedule.pendingReads).toEqual({});
 	});
 });
 
@@ -159,8 +139,8 @@ describe('route sync', () => {
 		h.readers.sourceResults.push(answerSearch(['PR_1', 'PR_2']));
 		const workspace = WorkspaceEngine.create(h.deps, configWith(settingsWith(views)), h.clock());
 		await workspace.run(h.clock);
-		expect([...routes.rows]).toEqual(['555#1']);
-		expect(h.store.readState(ROUTES_KEY)).toEqual(['555#1']);
+		expect([...routes.rows]).toEqual(['555#1', '@7']);
+		expect(h.store.readState(ROUTES_KEY)).toEqual(['555#1', '@7']);
 		expect(workspace.schedule.routesDue).toBeNull();
 	});
 
@@ -178,7 +158,7 @@ describe('route sync', () => {
 		expect(workspace.schedule.routesDue).toBe(h.clock() + ROUTES_RETRY_MS);
 		h.advance(ROUTES_RETRY_MS);
 		await workspace.run(h.clock);
-		expect([...routes.rows]).toEqual(['555#1']);
+		expect([...routes.rows]).toEqual(['555#1', '@7']);
 	});
 
 	it('syncs routes while GitHub is rate-limited', async () => {
@@ -190,24 +170,23 @@ describe('route sync', () => {
 		const workspace = WorkspaceEngine.create(h.deps, configWith(settingsWith(views)), h.clock());
 		routes.failNext = true;
 		await workspace.run(h.clock);
-		h.readers.notificationResults.push({ status: 'rate-limited', retryAt: h.clock() + HOUR_MS });
+		h.readers.beforeSourcesAnswer = (budget) => budget.limitUntil(h.clock() + HOUR_MS);
 		h.advance(ROUTES_RETRY_MS);
 		workspace.touch(h.clock());
 		await workspace.run(h.clock);
 		expect(workspace.schedule.retryAt.github).toBeGreaterThan(h.clock());
-		expect([...routes.rows]).toEqual(['555#1']);
+		expect([...routes.rows]).toEqual(['555#1', '@7']);
 	});
 
 	it('clears its routes when it stops, and sends them all again after a restart', async () => {
 		const h = await tracking();
-		h.readers.notificationResults.push({ status: 'unauthorized' });
-		h.advance(10 * MINUTE_MS);
+		h.workspace.stop('Signed out');
 		await h.workspace.run(h.clock);
 		expect(h.routes.rows.size).toBe(0);
 		expect(h.store.readState(ROUTES_KEY)).toEqual([]);
 		h.workspace.restart(h.clock());
 		await h.workspace.run(h.clock);
-		expect([...h.routes.rows]).toEqual(['555#1']);
+		expect([...h.routes.rows]).toEqual(['555#1', '@7']);
 	});
 
 	it('refuses the checkpoint of a batch that commits after a stop', async () => {
@@ -237,7 +216,7 @@ describe('route sync', () => {
 		expect([...h.routes.rows]).toEqual(['1#1']);
 		h.advance(ROUTES_RETRY_MS);
 		await h.workspace.run(h.clock);
-		expect([...h.routes.rows]).toEqual(['555#1']);
+		expect([...h.routes.rows]).toEqual(['555#1', '@7']);
 	});
 
 	it('repairs drift in the daily cleanup', async () => {
@@ -247,6 +226,6 @@ describe('route sync', () => {
 		h.advance(25 * HOUR_MS);
 		h.workspace.touch(h.clock());
 		await h.workspace.run(h.clock);
-		expect([...h.routes.rows]).toEqual(['555#1']);
+		expect([...h.routes.rows]).toEqual(['555#1', '@7']);
 	});
 });

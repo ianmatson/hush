@@ -192,7 +192,7 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 	{
 		key: 'views',
 		page: 'views',
-		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to get alerts about new items, "keepClosed": optional, false to take merged and closed items out at once (else they stay ${KEEP_CLOSED_HOURS} hours at the end) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
+		description: `The views in the top bar, in order (up to ${MAX_VIEWS}). Each is { "id", "name", "searches": up to ${MAX_VIEW_SEARCHES} GitHub searches, "groupBy": none, role, status, repo, author, label, assignee, custom (the view's own "sections"), category:<group id>, or project:<owner>/<number>, "sections": optional, up to ${MAX_VIEW_SECTIONS} custom sections of { "name", "rule": a query }, "sort": optional { "by": turn, updated, created, waiting, comments, size, or title, "dir": asc or desc, "turnFirst": true to keep your turn first in each section }, "pushNew": optional, true to get alerts about new items, "hide": optional, what the view leaves out: a list of "closed" (merged and closed items, which else stay ${KEEP_CLOSED_HOURS} hours at the end), "bots" (what bots open, unless it asks for you), and "drafts" (of others) }. @me is you; @team runs once per tracked team. A search without is:pr or is:issue finds both.`
 	},
 	{
 		key: 'categoryGroups',
@@ -208,17 +208,6 @@ export const SETTINGS_DOCS: SettingInfo[] = [
 		key: 'dash.staleDays',
 		page: 'json',
 		description: 'An item whose turn is older than this many days is marked stale (1 to 60).'
-	},
-	{
-		key: 'dash.hideOthersDrafts',
-		page: 'views',
-		description: 'Hide draft PRs that you did not open.'
-	},
-	{
-		key: 'dash.hideBots',
-		page: 'views',
-		description:
-			'Hide PRs and issues that bots opened, unless your review is requested or you are assigned.'
 	},
 	{
 		key: 'menus.dash',

@@ -1,12 +1,12 @@
 import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
-import { toast } from 'svelte-sonner';
-import { editItemField, pendingFieldEdits, type NewFieldEdit } from '$lib/item-field-sync.svelte';
+import { attempt } from '$lib/attempt';
+import { editItemField, shownFields } from '$lib/item-field-sync';
 import { fieldOptionsQuery } from '$lib/queries';
 import {
 	canEditItemFields,
 	isTeamReviewer,
 	reviewerKey,
-	withPendingEdits,
+	type FieldEdit,
 	type FieldOption,
 	type ItemField
 } from '$lib/shared/item-fields';
@@ -14,8 +14,6 @@ import { sameLogin } from '$lib/shared/logins';
 import type { PeekDTO } from '$lib/shared/types';
 
 const SEARCH_PAUSE_MS = 200;
-
-export const shownFields = (p: PeekDTO) => withPendingEdits(p, pendingFieldEdits(p.repo, p.number));
 
 export const canEditFields = (p: PeekDTO) => canEditItemFields(p.can.permission);
 
@@ -31,7 +29,7 @@ function chosenOptions(p: PeekDTO, field: ItemField): FieldOption[] {
 	}
 }
 
-function pendingEdit(field: ItemField, option: FieldOption, on: boolean): NewFieldEdit {
+function fieldEdit(field: ItemField, option: FieldOption, on: boolean): FieldEdit {
 	switch (field) {
 		case 'labels':
 			return { field, on, label: { name: option.value, color: option.color ?? '' } };
@@ -83,14 +81,8 @@ export function itemFieldEditor(item: () => PeekDTO, field: ItemField) {
 	);
 	const chosen = $derived(chosenOptions(item(), field));
 
-	async function toggle(option: FieldOption, on: boolean) {
-		const p = item();
-		try {
-			await editItemField(p.repo, p.number, pendingEdit(field, option, on));
-		} catch (err) {
-			toast.error((err as Error).message);
-		}
-	}
+	const toggle = (option: FieldOption, on: boolean) =>
+		attempt(() => editItemField(item(), fieldEdit(field, option, on)));
 
 	return {
 		get open() {

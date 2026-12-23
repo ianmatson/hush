@@ -11,9 +11,10 @@ import {
 	ME,
 	NOW,
 	answeredEffort,
-	facts
+	facts,
+	sighting
 } from '../../src/lib/model/testing';
-import type { ItemId, SourceWindow } from '../../src/lib/model/types';
+import type { ItemId } from '../../src/lib/model/types';
 import { commit, type Input, type WorkspaceData } from '../workspace/commit';
 
 const open = 'is:pr is:open repo:PostHog/posthog';
@@ -44,11 +45,6 @@ function empty(settings: Settings): WorkspaceData {
 	};
 }
 
-const windowOf = (ids: ItemId[], at = NOW): SourceWindow => ({
-	candidates: ids.map((id) => ({ id, updatedAt: new Date(at).toISOString() })),
-	truncated: false
-});
-
 function sourceIdOf(data: WorkspaceData, viewIndex = 0, clauseIndex = 0) {
 	const { settings, teams, analysisVersion } = data.config;
 	return compileViews(settings.views, {
@@ -70,13 +66,12 @@ function seeded(views: ItemView[], ids: ItemId[], over: Partial<Settings> = {}) 
 	const withItems = run(start.data, {
 		kind: 'items',
 		read: ids.map((id) => facts(Number(id.slice(3)))),
-		inaccessible: [],
-		quiet: false
+		inaccessible: []
 	});
 	return run(withItems.data, {
 		kind: 'source',
 		sourceId: sourceIdOf(withItems.data),
-		read: { outcome: 'ok', window: windowOf(ids) }
+		read: { outcome: 'ok', window: sighting(ids) }
 	});
 }
 
@@ -85,8 +80,7 @@ describe('commit: facts', () => {
 		const first = run(empty(settingsWith([])), {
 			kind: 'items',
 			read: [facts(1)],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(first.data.items.get('PR_1')).toMatchObject({
 			revision: 1,
@@ -96,8 +90,7 @@ describe('commit: facts', () => {
 		const again = run(first.data, {
 			kind: 'items',
 			read: [facts(1)],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(again.changes.items.size).toBe(0);
 		expect(again.data.revision).toBe(1);
@@ -107,28 +100,25 @@ describe('commit: facts', () => {
 		const first = run(empty(settingsWith([])), {
 			kind: 'items',
 			read: [facts(1, { ci: 'PENDING' })],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		const sameTime = run(first.data, {
 			kind: 'items',
 			read: [facts(1, { ci: 'FAILURE' })],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(sameTime.data.items.get('PR_1')?.facts.ci).toBe('FAILURE');
 		const older = run(sameTime.data, {
 			kind: 'items',
 			read: [facts(1, { ci: 'SUCCESS', updatedAt: new Date(NOW - DAY_MS).toISOString() })],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(older.data.items.get('PR_1')?.facts.ci).toBe('FAILURE');
 	});
 
 	it('removes an item the user can no longer read', () => {
 		const first = seeded([{ id: 'v', name: 'v', searches: [open], groupBy: 'none' }], ['PR_1']);
-		const gone = run(first.data, { kind: 'items', read: [], inaccessible: ['PR_1'], quiet: false });
+		const gone = run(first.data, { kind: 'items', read: [], inaccessible: ['PR_1'] });
 		expect(gone.data.items.has('PR_1')).toBe(false);
 		expect(gone.data.views.get('v')?.members).toEqual([]);
 	});
@@ -145,8 +135,7 @@ describe('commit: alerts', () => {
 		const read = run(base.data, {
 			kind: 'items',
 			read: [requested, facts(9, { reviewRequests: [{ name: ME, team: false }] })],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(read.alerts.map((a) => [a.itemId, a.reasons])).toEqual([['PR_1', ['review-requested']]]);
 	});
@@ -154,12 +143,13 @@ describe('commit: alerts', () => {
 	it('sends nothing for a quiet read, or for a muted item', () => {
 		const base = seeded(views, ['PR_1']);
 		expect(
-			run(base.data, { kind: 'items', read: [requested], inaccessible: [], quiet: true }).alerts
+			run(base.data, { kind: 'items', read: [requested], inaccessible: [], quietIds: ['PR_1'] })
+				.alerts
 		).toEqual([]);
 		const muted = run(base.data, { kind: 'mute', itemIds: ['PR_1'] });
-		expect(
-			run(muted.data, { kind: 'items', read: [requested], inaccessible: [], quiet: false }).alerts
-		).toEqual([]);
+		expect(run(muted.data, { kind: 'items', read: [requested], inaccessible: [] }).alerts).toEqual(
+			[]
+		);
 	});
 
 	it('seeds the first search result quietly, then alerts new items, in one alert with other causes', () => {
@@ -170,11 +160,11 @@ describe('commit: alerts', () => {
 			requestEvents: [{ at: new Date(NOW - MINUTE_MS).toISOString(), team: false, name: ME }]
 		});
 		const arrives = run(base.data, [
-			{ kind: 'items', read: [newcomer], inaccessible: [], quiet: false },
+			{ kind: 'items', read: [newcomer], inaccessible: [] },
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(base.data),
-				read: { outcome: 'ok', window: windowOf(['PR_1', 'PR_2']) }
+				read: { outcome: 'ok', window: sighting(['PR_1', 'PR_2']) }
 			}
 		]);
 		expect(arrives.alerts).toHaveLength(1);
@@ -190,13 +180,12 @@ describe('commit: alerts', () => {
 		const searched = run(start.data, {
 			kind: 'source',
 			sourceId: sourceIdOf(start.data),
-			read: { outcome: 'ok', window: windowOf(['PR_1']) }
+			read: { outcome: 'ok', window: sighting(['PR_1']) }
 		});
 		const filled = run(searched.data, {
 			kind: 'items',
 			read: [facts(1)],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(filled.data.items.get('PR_1')?.attention.seen).toEqual({
 			at: NOW,
@@ -207,9 +196,9 @@ describe('commit: alerts', () => {
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(filled.data),
-				read: { outcome: 'ok', window: windowOf(['PR_1', 'PR_2']) }
+				read: { outcome: 'ok', window: sighting(['PR_1', 'PR_2']) }
 			},
-			{ kind: 'items', read: [facts(2)], inaccessible: [], quiet: false }
+			{ kind: 'items', read: [facts(2)], inaccessible: [] }
 		]);
 		expect(later.data.items.get('PR_2')?.attention.seen).toBeNull();
 	});
@@ -218,11 +207,11 @@ describe('commit: alerts', () => {
 		const base = seeded(views, ['PR_1']);
 		const mine = facts(3, { author: ME });
 		const arrives = run(base.data, [
-			{ kind: 'items', read: [mine], inaccessible: [], quiet: false },
+			{ kind: 'items', read: [mine], inaccessible: [] },
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(base.data),
-				read: { outcome: 'ok', window: windowOf(['PR_1', 'PR_3']) }
+				read: { outcome: 'ok', window: sighting(['PR_1', 'PR_3']) }
 			}
 		]);
 		expect(arrives.alerts).toEqual([]);
@@ -234,11 +223,11 @@ describe('commit: alerts', () => {
 			latestReview: { author: ME, state: 'APPROVED', at: new Date(NOW - MINUTE_MS).toISOString() }
 		});
 		const arrives = run(base.data, [
-			{ kind: 'items', read: [reviewedByMe], inaccessible: [], quiet: false },
+			{ kind: 'items', read: [reviewedByMe], inaccessible: [] },
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(base.data),
-				read: { outcome: 'ok', window: windowOf(['PR_1', 'PR_3']) }
+				read: { outcome: 'ok', window: sighting(['PR_1', 'PR_3']) }
 			}
 		]);
 		expect(arrives.alerts).toEqual([]);
@@ -261,11 +250,11 @@ describe('commit: alerts', () => {
 			}
 		});
 		const arrives = run(base.data, [
-			{ kind: 'items', read: [repliedAfterMe], inaccessible: [], quiet: false },
+			{ kind: 'items', read: [repliedAfterMe], inaccessible: [] },
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(base.data),
-				read: { outcome: 'ok', window: windowOf(['PR_1', 'PR_3']) }
+				read: { outcome: 'ok', window: sighting(['PR_1', 'PR_3']) }
 			}
 		]);
 		expect(arrives.alerts.map((alert) => alert.itemId)).toEqual(['PR_3']);
@@ -287,8 +276,7 @@ describe('commit: alerts', () => {
 					updatedAt: new Date(NOW).toISOString()
 				})
 			],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(merged.data.items.get('PR_1')?.attention.snooze).toBeNull();
 		expect(merged.alerts.map((a) => a.reasons)).toEqual([['snooze-over']]);
@@ -302,7 +290,7 @@ describe('commit: alerts', () => {
 				kind: 'items',
 				read: [facts(1, { author: ME })],
 				inaccessible: [],
-				quiet: true
+				quietIds: ['PR_1']
 			});
 			const failedAndApproved = facts(1, {
 				author: ME,
@@ -312,8 +300,7 @@ describe('commit: alerts', () => {
 			return run(mine.data, {
 				kind: 'items',
 				read: [failedAndApproved],
-				inaccessible: [],
-				quiet: false
+				inaccessible: []
 			}).alerts;
 		};
 		expect(alertsWith(['approved', 'ci-failed'])).toEqual([
@@ -333,7 +320,7 @@ describe('commit: alerts', () => {
 			itemIds: ['PR_1'],
 			snooze: { kind: 'time', id: 's3', at: NOW, until: NOW + HOUR_MS }
 		});
-		const read: Input = { kind: 'items', read: [requested], inaccessible: [], quiet: false };
+		const read: Input = { kind: 'items', read: [requested], inaccessible: [] };
 		expect(run(snoozed.data, read).alerts).toEqual([]);
 		expect(run(snoozed.data, read, NOW + HOUR_MS).alerts.map((a) => a.reasons)).toEqual([
 			['review-requested']
@@ -350,8 +337,7 @@ describe('commit: alerts', () => {
 		const read = run(snoozed.data, {
 			kind: 'items',
 			read: [requested],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(read.alerts.map((a) => a.reasons)).toEqual([['review-requested']]);
 	});
@@ -366,15 +352,13 @@ describe('commit: alerts', () => {
 		const held = run(snoozed.data, {
 			kind: 'items',
 			read: [requested],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(held.alerts).toEqual([]);
 		const approved = run(held.data, {
 			kind: 'items',
 			read: [{ ...requested, reviewDecision: 'APPROVED' }],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(approved.alerts).toEqual([
 			expect.objectContaining({ reasons: ['snooze-over'], title: 'Snooze over: Approved' })
@@ -402,7 +386,7 @@ describe('commit: views and sources', () => {
 			{
 				kind: 'source',
 				sourceId: sourceIdOf(base.data),
-				read: { outcome: 'ok', window: windowOf([]) }
+				read: { outcome: 'ok', window: sighting([]) }
 			},
 			{
 				kind: 'items',
@@ -413,8 +397,7 @@ describe('commit: views and sources', () => {
 						updatedAt: new Date(NOW).toISOString()
 					})
 				],
-				inaccessible: [],
-				quiet: false
+				inaccessible: []
 			}
 		]);
 		expect(result.data.views.get('v')).toMatchObject({ members: [], retained: ['PR_1'] });
@@ -477,8 +460,7 @@ describe('commit: attention', () => {
 		const read = run(base.data, {
 			kind: 'items',
 			read: [commented],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		const look = {
 			kind: 'seen',
@@ -506,8 +488,7 @@ describe('commit: attention', () => {
 		const commented = run(base.data, {
 			kind: 'items',
 			read: [myComment],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(commented.data.items.get('PR_1')?.attention.seen).toEqual({
 			at: NOW,
@@ -528,8 +509,7 @@ describe('commit: attention', () => {
 		const commented = run(base.data, {
 			kind: 'items',
 			read: [theirComment],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(commented.data.items.get('PR_1')?.attention.seen).toEqual(before);
 	});
@@ -561,22 +541,12 @@ describe('commit: change reporting', () => {
 		{ id: 'v', name: 'v', searches: [open], groupBy: 'none', pushNew: true }
 	];
 
-	it('announces a view whose search failed, even with the same members', () => {
-		const base = seeded(views, ['PR_1']);
-		const failed = run(base.data, {
-			kind: 'source',
-			sourceId: sourceIdOf(base.data),
-			read: { outcome: 'failed', error: 'timeout' }
-		});
-		expect(failed.changedViews).toEqual(['v']);
-	});
-
 	it('writes nothing for the same search result again', () => {
 		const base = seeded(views, ['PR_1']);
 		const again = run(base.data, {
 			kind: 'source',
 			sourceId: sourceIdOf(base.data),
-			read: { outcome: 'ok', window: windowOf(['PR_1']) }
+			read: { outcome: 'ok', window: sighting(['PR_1']) }
 		});
 		expect(again.changes.sources.size).toBe(0);
 		expect(again.data.revision).toBe(base.data.revision);
@@ -588,10 +558,10 @@ describe('commit: change reporting', () => {
 		const ok = (ids: string[]): Input => ({
 			kind: 'source',
 			sourceId,
-			read: { outcome: 'ok', window: windowOf(ids) }
+			read: { outcome: 'ok', window: sighting(ids) }
 		});
 		const second = run(base.data, [
-			{ kind: 'items', read: [facts(2)], inaccessible: [], quiet: false },
+			{ kind: 'items', read: [facts(2)], inaccessible: [] },
 			ok(['PR_1', 'PR_2'])
 		]);
 		const left = run(second.data, ok(['PR_1']));
@@ -622,8 +592,7 @@ describe('commit: quiet per view', () => {
 		const read = run(added.data, {
 			kind: 'items',
 			read: [requested],
-			inaccessible: [],
-			quiet: false
+			inaccessible: []
 		});
 		expect(read.alerts.map((a) => a.reasons)).toEqual([['review-requested']]);
 	});

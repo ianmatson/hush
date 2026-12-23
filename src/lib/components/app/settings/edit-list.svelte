@@ -50,7 +50,7 @@
 
 	export const show = (item: Item) => void openRow(item);
 
-	export async function add() {
+	async function add() {
 		items = [...items, create()];
 		const row = await openRow(items[items.length - 1]);
 		const name = row?.querySelector<HTMLInputElement>('[data-name]');

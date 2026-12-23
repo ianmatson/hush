@@ -1,9 +1,15 @@
 import { CUSTOM_GROUP_BY, EVERYTHING_ELSE_SECTION, groupByOk } from './grouping';
-import { queryError, resolveToday, splitSearch } from './query';
-
+import {
+	compileExpr,
+	MAX_SEARCH_CHOICES,
+	queryError,
+	searchChoices,
+	usesCategories,
+	type SearchChoice
+} from './query';
 import { viewSortError } from './sorting';
 import { MAX_NAME_CHARS } from './text';
-import type { DashKind, DashSection, ItemView } from './types';
+import type { DashKind, HiddenKind, Hideable, ItemView } from './types';
 
 export const MAX_VIEWS = 12;
 export const MAX_VIEW_SEARCHES = 5;
@@ -11,6 +17,7 @@ export const MAX_SEARCH_CHARS = 256;
 export const MAX_SOURCE_COUNT_SEARCHES = 10;
 export const MAX_VIEW_SECTIONS = 10;
 export const SOURCE_RESULTS_MAX = 100;
+export const SEARCH_VIEW_ID = '?search';
 const SORTS = /(?:^|\s)sort:/i;
 export const newestFirst = (query: string) =>
 	SORTS.test(query) ? query : `${query} sort:updated-desc`;
@@ -23,10 +30,22 @@ export interface SourceCount {
 const SCOPING =
 	/(?:^|\s)(?:author|assignee|mentions|commenter|involves|reviewed-by|review-requested|user-review-requested|team-review-requested|team|repo|org|user|project):\S/i;
 
-export const searchIsUnscoped = (query: string) => !SCOPING.test(splitSearch(query).github);
+export const viewChoices = (view: Pick<ItemView, 'searches'>): SearchChoice[] =>
+	view.searches.flatMap((search) => searchChoices(search).choices);
 
-export const githubSearchOf = (query: string, now = Date.now()) =>
-	resolveToday(splitSearch(query).github, now);
+export const searchesUseCategories = (view: Pick<ItemView, 'searches'>) =>
+	viewChoices(view).some(({ hush }) => usesCategories(compileExpr(hush)));
+
+export const searchIsUnscoped = ({ github }: SearchChoice) => !SCOPING.test(github);
+
+export const unsavedView = (search: string): ItemView => ({
+	id: SEARCH_VIEW_ID,
+	name: '',
+	searches: [search],
+	groupBy: 'none'
+});
+
+export const isSavedView = ({ id }: Pick<ItemView, 'id'>) => id !== SEARCH_VIEW_ID;
 
 export const DEFAULT_VIEWS: ItemView[] = [
 	{
@@ -37,44 +56,37 @@ export const DEFAULT_VIEWS: ItemView[] = [
 			'is:open involves:@me',
 			'is:pr is:open reviewed-by:@me -author:@me'
 		],
-		groupBy: 'role'
+		groupBy: 'role',
+		hide: ['bots', 'drafts']
 	}
 ];
 
 const ONLY_PRS =
-	/(?:^|\s)(?:is:pr|type:pr|is:merged|is:unmerged|draft:|review:|reviewed-by:|review-requested:|user-review-requested:|team-review-requested:|base:|head:|size:)/i;
+	/(?:^|\s)(?:(?:is:(?:pr|merged|unmerged)|type:pr)(?!\S)|(?:draft|review|reviewed-by|review-requested|user-review-requested|team-review-requested|base|head|size):)/i;
 const ONLY_ISSUES = /(?:^|\s)(?:is:issue|type:issue)(?:\s|$)/i;
 const NAMES_A_KIND = /(?:^|\s)(?:is:pr|is:issue|type:pr|type:issue)(?:\s|$)/i;
 const DASH_KINDS: DashKind[] = ['pr', 'issue'];
+export const HIDDEN_KINDS: readonly HiddenKind[] = ['bots', 'drafts'];
+export const HIDEABLE: readonly Hideable[] = ['closed', ...HIDDEN_KINDS];
 
-export function searchKinds(query: string): DashKind[] {
-	if (ONLY_ISSUES.test(query)) return ['issue'];
-	if (ONLY_PRS.test(query)) return ['pr'];
+export function searchKinds({ text }: SearchChoice): DashKind[] {
+	if (ONLY_ISSUES.test(text)) return ['issue'];
+	if (ONLY_PRS.test(text)) return ['pr'];
 	return DASH_KINDS;
 }
 
 export function viewKinds(view: Pick<ItemView, 'searches'>): DashKind[] {
-	return DASH_KINDS.filter((kind) => view.searches.some((q) => searchKinds(q).includes(kind)));
+	const kinds = new Set(viewChoices(view).flatMap(searchKinds));
+	return DASH_KINDS.filter((kind) => kinds.has(kind));
 }
 
 export const withKind = (kind: DashKind, query: string) =>
 	NAMES_A_KIND.test(query) ? query : `is:${kind} ${query}`.trim();
 
-export function sectionsFor(kind: DashKind, views: ItemView[], now = Date.now()): DashSection[] {
-	return views.flatMap((v) =>
-		v.searches
-			.filter((q) => searchKinds(q).includes(kind))
-			.map((q) => {
-				const { hush } = splitSearch(q);
-				return {
-					id: v.id,
-					name: v.name,
-					query: withKind(kind, githubSearchOf(q, now)),
-					...(hush && { filter: hush })
-				};
-			})
-	);
-}
+export const searchError = (search: string) =>
+	search.trim() && search.length <= MAX_SEARCH_CHARS
+		? queryError(search, 'search')
+		: `The search must have 1–${MAX_SEARCH_CHARS} characters.`;
 
 function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null {
 	const needsSections = v.groupBy === CUSTOM_GROUP_BY;
@@ -102,6 +114,20 @@ function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null
 	return null;
 }
 
+function searchesError({ name, searches }: Pick<ItemView, 'name' | 'searches'>): string | null {
+	for (const search of searches) {
+		const err = queryError(search, 'search');
+		if (err) return `"${name}": ${err}`;
+	}
+	const choices = viewChoices({ searches }).length;
+	return choices > MAX_SEARCH_CHOICES
+		? `"${name}": its searches have ${choices} choices together, and up to ${MAX_SEARCH_CHOICES} are allowed.`
+		: null;
+}
+
+const hideOk = (hide: unknown) =>
+	Array.isArray(hide) && hide.every((kind) => HIDEABLE.includes(kind));
+
 function validateView(
 	v: Partial<ItemView> | null,
 	ids: Set<string>,
@@ -116,12 +142,10 @@ function validateView(
 	if (!Array.isArray(v.searches) || !v.searches.length) return `"${v.name}": add a search.`;
 	if (v.searches.length > MAX_VIEW_SEARCHES)
 		return `"${v.name}": up to ${MAX_VIEW_SEARCHES} searches are allowed.`;
-	for (const q of v.searches) {
-		if (typeof q !== 'string' || !q.trim() || q.length > MAX_SEARCH_CHARS)
-			return `"${v.name}": each search must have 1–${MAX_SEARCH_CHARS} characters.`;
-		const err = checkSearches ? queryError(q, 'search') : null;
-		if (err) return `"${v.name}": ${err}`;
-	}
+	if (v.searches.some((q) => typeof q !== 'string' || !q.trim() || q.length > MAX_SEARCH_CHARS))
+		return `"${v.name}": each search must have 1–${MAX_SEARCH_CHARS} characters.`;
+	const searchesErr = checkSearches ? searchesError({ name: v.name, searches: v.searches }) : null;
+	if (searchesErr) return searchesErr;
 	if (!groupByOk(v.groupBy))
 		return `"${v.name}": "groupBy" must be none, role, status, repo, author, label, assignee, custom, category:<group id>, or project:<owner>/<number>.`;
 	const sectionsErr = sectionsError(v, checkSearches);
@@ -130,8 +154,8 @@ function validateView(
 	if (sortErr) return `"${v.name}": ${sortErr}`;
 	if (v.pushNew !== undefined && typeof v.pushNew !== 'boolean')
 		return `"${v.name}": "pushNew" must be true or false.`;
-	if (v.keepClosed !== undefined && typeof v.keepClosed !== 'boolean')
-		return `"${v.name}": "keepClosed" must be true or false.`;
+	if (v.hide !== undefined && !hideOk(v.hide))
+		return `"${v.name}": "hide" must be a list of ${HIDEABLE.map((kind) => `"${kind}"`).join(', ')}.`;
 	return null;
 }
 

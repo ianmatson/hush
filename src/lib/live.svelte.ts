@@ -1,11 +1,15 @@
 import type { LiveMessage, MeDTO } from '$lib/shared/types';
-import { keys, queryClient } from '$lib/queries';
+import { patchedItems, patchFits, type ItemsPatch } from '$lib/model/patch';
+import type { ItemsResponse } from '$lib/model/present';
+import { keys, queryClient, readAgain } from '$lib/queries';
 import { live } from '$lib/live-state.svelte';
 import {
-	APP_ACTIVITY_REPORT_GAP_MS,
-	APP_BLUR_MESSAGE,
-	APP_FOCUS_MESSAGE
-} from '$lib/shared/push-policy';
+	PRESENCE_CHECK_MS,
+	presenceOf,
+	reportIsDue,
+	type PresenceReport
+} from '$lib/shared/presence';
+import { SESSION_ENDED_CODE } from '$lib/shared/session';
 
 /**
  * The live socket to your Durable Object. While it is open, the server says what changed and the
@@ -15,12 +19,20 @@ import {
 const PING_EVERY = 30_000;
 const MAX_BACKOFF = 60_000;
 
+export function showItems(patch: ItemsPatch | null) {
+	const shown = queryClient.getQueryData<ItemsResponse>(keys.items);
+	const loading = queryClient.isFetching({ queryKey: keys.items }) > 0;
+	if (patch && shown && !loading && patchFits(shown, patch))
+		return queryClient.setQueryData(keys.items, patchedItems(shown, patch));
+	return readAgain(keys.items);
+}
+
 function apply(m: LiveMessage) {
 	switch (m.type) {
 		case 'alerts':
-			return queryClient.invalidateQueries({ queryKey: keys.alerts });
+			return readAgain(keys.alerts);
 		case 'items':
-			return queryClient.invalidateQueries({ queryKey: keys.items });
+			return showItems(m.patch);
 		case 'settings':
 			return queryClient.invalidateQueries({ queryKey: keys.me });
 		case 'syncing':
@@ -34,44 +46,51 @@ function apply(m: LiveMessage) {
 							...old,
 							lastPollAt: m.lastPollAt,
 							nextPollAt: m.nextPollAt,
-							lastPollError: m.lastPollError
+							lastPollError: m.lastPollError,
+							slowedUntil: m.slowedUntil
 						}
 					: old
 			);
 	}
 }
 
-const appInUse = () => document.visibilityState === 'visible' && document.hasFocus();
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
 
-function reportFocus(socket: () => WebSocket | null): () => void {
-	let lastReportAt = 0;
-	const send = (message: string) => {
+function reportPresence(socket: () => WebSocket | null) {
+	let activeAt = Date.now();
+	let last: PresenceReport | null = null;
+	const report = (focused = document.hasFocus()) => {
 		const ws = socket();
-		if (ws?.readyState === WebSocket.OPEN) ws.send(message);
-	};
-	const focused = () => {
-		if (!appInUse()) return;
-		lastReportAt = Date.now();
-		send(APP_FOCUS_MESSAGE);
+		if (ws?.readyState !== WebSocket.OPEN) return;
+		const now = Date.now();
+		const visible = document.visibilityState === 'visible';
+		const presence = presenceOf({ visible, focused, activeAt }, now);
+		if (!reportIsDue(last, presence, now)) return;
+		last = { presence, at: now };
+		ws.send(presence);
 	};
 	const active = () => {
-		if (Date.now() - lastReportAt >= APP_ACTIVITY_REPORT_GAP_MS) focused();
+		activeAt = Date.now();
+		report();
 	};
-	const blurred = () => {
-		lastReportAt = 0;
-		send(APP_BLUR_MESSAGE);
-	};
-	const visibility = () => (document.visibilityState === 'visible' ? focused() : blurred());
-	window.addEventListener('focus', focused);
+	const blurred = () => report(false);
+	const check = setInterval(() => report(), PRESENCE_CHECK_MS);
+	window.addEventListener('focus', active);
 	window.addEventListener('blur', blurred);
-	document.addEventListener('visibilitychange', visibility);
+	document.addEventListener('visibilitychange', active);
 	for (const type of ACTIVITY_EVENTS) window.addEventListener(type, active, { passive: true });
-	return () => {
-		window.removeEventListener('focus', focused);
-		window.removeEventListener('blur', blurred);
-		document.removeEventListener('visibilitychange', visibility);
-		for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, active);
+	return {
+		connected() {
+			last = null;
+			report();
+		},
+		stop() {
+			clearInterval(check);
+			window.removeEventListener('focus', active);
+			window.removeEventListener('blur', blurred);
+			document.removeEventListener('visibilitychange', active);
+			for (const type of ACTIVITY_EVENTS) window.removeEventListener(type, active);
+		}
 	};
 }
 
@@ -88,7 +107,7 @@ export function connectLive(): () => void {
 		ws = new WebSocket(`${proto}://${location.host}/api/live`);
 		ws.onopen = () => {
 			live.connected = true;
-			if (appInUse()) ws?.send(APP_FOCUS_MESSAGE);
+			presence.connected();
 			backoff = 1000;
 			ping = setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('ping'), PING_EVERY);
 			for (const queryKey of [keys.items, keys.alerts, keys.me])
@@ -102,11 +121,12 @@ export function connectLive(): () => void {
 				// Not ours.
 			}
 		};
-		ws.onclose = () => {
+		ws.onclose = ({ code }) => {
 			live.connected = false;
 			live.syncing = false;
 			clearInterval(ping);
 			if (stopped) return;
+			if (code === SESSION_ENDED_CODE) void queryClient.invalidateQueries({ queryKey: keys.me });
 			retry = setTimeout(open, backoff);
 			backoff = Math.min(backoff * 2, MAX_BACKOFF);
 		};
@@ -122,13 +142,13 @@ export function connectLive(): () => void {
 		}
 	};
 	document.addEventListener('visibilitychange', onVisible);
-	const stopFocusReports = reportFocus(() => ws);
+	const presence = reportPresence(() => ws);
 	open();
 	return () => {
 		stopped = true;
 		clearTimeout(retry);
 		clearInterval(ping);
-		stopFocusReports();
+		presence.stop();
 		document.removeEventListener('visibilitychange', onVisible);
 		ws?.close();
 		live.connected = false;

@@ -4,46 +4,47 @@
 	import { Segmented } from '$lib/components/ui/segmented';
 	import * as Select from '$lib/components/ui/select';
 	import { Switch } from '$lib/components/ui/switch';
+	import AlsoShow from './also-show.svelte';
 	import ToolbarButton from './toolbar-button.svelte';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { fold } from '$lib/motion';
 	import { groupByOk, type GroupByOption } from '$lib/shared/grouping';
-	import { KEEP_CLOSED_HOURS } from '$lib/shared/closed-items';
-	import { SORT_BY, SORT_BY_ORDER, isDefaultSort, isSortBy, sortWithBy } from '$lib/shared/sorting';
-	import type { GroupBy, ViewSort, ViewSortDir } from '$lib/shared/types';
+	import {
+		SORT_BY,
+		SORT_BY_ORDER,
+		isDefaultSort,
+		isSortBy,
+		sortOfView,
+		sortWithBy
+	} from '$lib/shared/sorting';
+	import type { ItemView, ViewSort, ViewSortDir } from '$lib/shared/types';
 
 	let {
-		groupBy,
+		view,
 		groupByName,
 		groupByChoices,
-		setGroupBy,
-		sort,
-		setSort,
 		editPath,
 		noProjectAccess,
-		keepClosed,
-		setKeepClosed,
-		closedLabel
+		onchange
 	}: {
-		groupBy: GroupBy;
+		view: ItemView;
 		groupByName: string;
 		groupByChoices: GroupByOption[];
-		setGroupBy: (by: GroupBy) => void;
-		sort: ViewSort;
-		setSort: (s: ViewSort) => void;
-		editPath: string;
+		editPath: string | null;
 		noProjectAccess: boolean;
-		keepClosed: boolean;
-		setKeepClosed: (on: boolean) => void;
-		closedLabel: string;
+		onchange: (patch: Partial<ItemView>) => void;
 	} = $props();
+
+	const groupBy = $derived(view.groupBy);
+	const sort = $derived(sortOfView(view));
+	const setSort = (sort: ViewSort) => onchange({ sort });
 
 	const startsNewKind = (k: number) =>
 		k > 0 && groupByChoices[k].kind !== groupByChoices[k - 1].kind;
-	const summary = $derived(
-		isDefaultSort(sort) ? groupByName : `${groupByName} · ${SORT_BY[sort.by].label}`
-	);
+	const sortedBy = $derived(SORT_BY[sort.by].label);
+	const groupedBy = $derived(isDefaultSort(sort) ? groupByName : `${groupByName} · ${sortedBy}`);
+	const summary = $derived(groupBy === 'none' ? sortedBy : groupedBy);
 	const directions = $derived<{ value: ViewSortDir; label: string }[]>([
 		{ value: 'asc', label: SORT_BY[sort.by].ascLabel },
 		{ value: 'desc', label: SORT_BY[sort.by].descLabel }
@@ -71,7 +72,7 @@
 			<Select.Root
 				type="single"
 				value={groupBy}
-				onValueChange={(v) => groupByOk(v) && setGroupBy(v)}
+				onValueChange={(v) => groupByOk(v) && v !== groupBy && onchange({ groupBy: v })}
 			>
 				<Select.Trigger size="sm" class="w-full" aria-label="Group by">{groupByName}</Select.Trigger
 				>
@@ -131,24 +132,21 @@
 			</label>
 		{/if}
 
-		<label class="flex items-start justify-between gap-4">
-			<span class="grid gap-0.5">
-				<span>{closedLabel}</span>
-				<span class="text-xs text-muted-foreground">
-					Keep them at the end of the list for {KEEP_CLOSED_HOURS} hours after they close.
-				</span>
-			</span>
-			<Switch checked={keepClosed} onCheckedChange={setKeepClosed} />
-		</label>
+		{#if editPath}
+			<div class="grid gap-2">
+				<span class="text-muted-foreground">Also show</span>
+				<AlsoShow {view} onchange={(hide) => onchange({ hide })} />
+			</div>
 
-		<div class="p-1!">
-			<Button
-				variant="ghost"
-				class="w-full justify-start gap-2 px-2.5 text-ui font-normal"
-				href={editPath}
-			>
-				<Pencil class="text-muted-foreground" />Edit this view
-			</Button>
-		</div>
+			<div class="p-1!">
+				<Button
+					variant="ghost"
+					class="w-full justify-start gap-2 px-2.5 text-ui font-normal"
+					href={editPath}
+				>
+					<Pencil class="text-muted-foreground" />Edit this view
+				</Button>
+			</div>
+		{/if}
 	</Popover.Content>
 </Popover.Root>

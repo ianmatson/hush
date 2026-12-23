@@ -147,17 +147,13 @@ export function toggleMuteItems(ids: string[]) {
 const sendRead = (items: DashItem[], read: boolean) =>
 	read ? sendInBatches(seenMarksOf(items), api.seen) : sendInBatches(itemIdsOf(items), api.unseen);
 
+const readNow = () => ({ unread: false, seenAt: Date.now(), changes: [] });
+
 export async function markItemsSeen(ids: string[]) {
-	const items = cachedRows(ids);
-	const unread = new Set(items.filter((i) => i.unread).map((i) => i.id));
-	if (unread.size) {
-		await cancelItems();
-		patchRows(unread, () => ({ unread: false }));
-	}
-	sendRead(items, true).catch(() => {
-		patchRows(unread, () => ({ unread: true }));
-		invalidateItems();
-	});
+	const items = cachedRows(ids).filter((i) => i.unread || i.changes?.length);
+	if (!items.length) return;
+	const send = () => sendRead(items, true);
+	await write({ items, fields: READ_FIELDS, patch: readNow, send }).catch(() => undefined);
 }
 
 export function setItemsRead(ids: string[], read: boolean) {
@@ -166,8 +162,7 @@ export function setItemsRead(ids: string[], read: boolean) {
 	return change({
 		items,
 		fields: READ_FIELDS,
-		patch: () =>
-			read ? { unread: false, seenAt: Date.now(), changes: [] } : { unread: true, seenAt: null },
+		patch: read ? readNow : () => ({ unread: true, seenAt: null }),
 		send: () => sendRead(items, read),
 		done: items.length > 1 ? `Marked ${items.length} as ${read ? 'read' : 'unread'}` : undefined,
 		undo: () => sendRead(changed, !read)

@@ -42,7 +42,7 @@ description: Graphite is a code review platform for teams. Hush is a web app for
 
 **Graphite** is a hosted service. In December 2025 it agreed to be acquired by Cursor, which said Graphite will continue to operate independently with the same team and product. Graphite is SOC 2 Type II compliant. Its GitHub App asks for read and write access to contents, pull requests, checks, actions, and workflows. GitHub Enterprise Server works only on the Enterprise plan, set up with Graphite's support team; there is no self-hosted Graphite.
 
-**Hush** is a small open-source service on Cloudflare. It asks for the classic `notifications`, `repo`, `read:org`, and `project` scopes, because GitHub's Notifications API accepts only classic scopes. It reads your notifications only to learn that an item changed, and never changes them. It writes to GitHub only when you act. See [GitHub access](/docs/github-access) and [Privacy](/privacy).
+**Hush** is a small open-source service on Cloudflare. It asks for the `repo`, `read:org`, and `project` scopes, and does not read your notifications. It writes to GitHub only when you act. See [GitHub access](/docs/github-access) and [Privacy](/privacy).
 
 ## Where Graphite is better
 

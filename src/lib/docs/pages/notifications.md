@@ -52,7 +52,7 @@ Hush alerts you about facts, not guesses. Each time Hush reads a pull request or
 
 To get fewer alerts, turn off facts, [mute](/docs/pull-requests-and-issues#snooze) items that you do not want to hear about, or change the pace below.
 
-Hush checks GitHub every 5 minutes while an alert can go somewhere, so an alert can come a few minutes after the event. When more than 3 items arrive in one check, they come as one: “5 alerts”.
+Hush checks GitHub at least every 3 minutes while an alert can go somewhere, so an alert can come a few minutes after the event. With the [Hush GH app](/docs/github-access#instant-updates), it comes in seconds. When more than 3 items arrive in one check, they come as one: “5 alerts”.
 
 A push opens its pull request or issue on GitHub. A push that lists many alerts opens Hush. Pushes have no buttons: to snooze or mute the item, open it in Hush.
 
