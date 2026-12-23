@@ -1,16 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { clearSentDraft, loadDraft, saveDraft } from '$lib/drafts';
-	import { suggestionBlock, suggestionIn } from '$lib/shared/diff';
+	import { suggestedChange, suggestionBlock, suggestionIn } from '$lib/shared/diff';
 	import { Button } from '$lib/components/ui/button';
 	import FileDiff from '@lucide/svelte/icons/file-diff';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Composer from './composer.svelte';
+	import DiffExcerpt from './diff-excerpt.svelte';
 	import IconButton from './icon-button.svelte';
 
 	let {
 		label,
 		draftKey,
+		firstLine,
 		selectedText,
 		hasPendingReview,
 		onsubmit,
@@ -18,6 +20,7 @@
 	}: {
 		label: string;
 		draftKey: string;
+		firstLine: number;
 		selectedText: string | null;
 		hasPendingReview: boolean;
 		onsubmit: (body: string, single: boolean) => Promise<boolean>;
@@ -60,17 +63,12 @@
 >
 	{#snippet preview()}
 		{#if suggestion !== null && selectedText !== null}
-			<div
-				class="mx-3 mb-2 overflow-x-auto rounded-lg font-mono text-xs leading-5 shadow-raised"
-				aria-label="Suggested change"
-			>
-				{#each selectedText.split('\n') as line, i (i)}
-					<div class="bg-signal-fail/10 px-2 whitespace-pre">− {line}</div>
-				{/each}
-				{#each suggestion.split('\n') as line, i (i)}
-					<div class="bg-signal-merge/10 px-2 whitespace-pre">+ {line}</div>
-				{/each}
-			</div>
+			<figure aria-label="Suggested change" class="mx-3 mb-2">
+				<DiffExcerpt
+					lines={suggestedChange(selectedText, suggestion, firstLine)}
+					class="rounded-lg shadow-raised"
+				/>
+			</figure>
 		{/if}
 	{/snippet}
 	{#snippet tools()}

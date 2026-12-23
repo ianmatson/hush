@@ -78,6 +78,7 @@
 	let {
 		repo,
 		number,
+		title,
 		pullRequestId,
 		head,
 		lastReview,
@@ -88,6 +89,7 @@
 	}: {
 		repo: string;
 		number: number;
+		title: string;
 		pullRequestId: string;
 		head: string;
 		lastReview: { oid: string; at: string } | null;
@@ -234,6 +236,7 @@
 		return {
 			target,
 			label: `${file.filename}, ${lines}${side}`,
+			firstLine: target.startLine ?? target.line,
 			selectedText: selectedNewText(hunk, from, to),
 			draftKey: `${subjectKey(repo, number)}:${file.filename}:${firstPicked.side}:${firstPicked.line}`
 		};
@@ -292,7 +295,8 @@
 	const files = $derived(filesInTreeOrder(fileTree));
 
 	const foldChoices = new SvelteMap<string, boolean>();
-	const foldReason = (file: PullFile) => (isViewed(file) ? 'viewed' : foldedByDefault(file));
+	const foldReason = (file: PullFile) =>
+		isViewed(file) ? 'viewed' : foldedByDefault(file, files.length === 1);
 	const isFolded = (file: PullFile) => foldChoices.get(file.filename) ?? !!foldReason(file);
 	const allFolded = $derived(files.length > 0 && files.every(isFolded));
 
@@ -323,59 +327,45 @@
 
 	const SETTLE_MS = 300;
 	const MOUNT_MARGIN = '1500px 0px';
-	const FILE_HEADER_PX = 42;
-	const NOTE_PX = 41;
-	const DIFF_ROW_PX = 20;
 
 	const mountedFiles = new SvelteSet<string>();
 	const pinnedFiles = new SvelteSet<string>();
-	const measuredHeights = new SvelteMap<string, number>();
-	const heightKey = (file: PullFile) => `${file.filename}\n${isFolded(file)}`;
-
-	function estimatedHeight(file: PullFile): number {
-		if (isFolded(file)) return FILE_HEADER_PX;
-		if (!file.patch) return FILE_HEADER_PX + NOTE_PX;
-		return FILE_HEADER_PX + file.patch.split('\n').length * DIFF_ROW_PX;
-	}
+	const measuredHeights = new SvelteMap<string, string>();
+	const heightKey = (file: PullFile) => `${file.filename}\n${isFolded(file)}\n${split}`;
 
 	const keepsMounted = (filename: string) =>
 		pinnedFiles.has(filename) || selection?.file.filename === filename;
 
-	const fileObserver =
-		typeof IntersectionObserver === 'function'
-			? new IntersectionObserver(
-					(entries) => {
-						for (const entry of entries) {
-							const filename = (entry.target as HTMLElement).dataset.filename;
-							if (!filename) continue;
-							if (entry.isIntersecting) {
-								mountedFiles.add(filename);
-								continue;
-							}
-							if (!mountedFiles.has(filename) || keepsMounted(filename)) continue;
-							const file = files.find((f) => f.filename === filename);
-							if (file) measuredHeights.set(heightKey(file), entry.boundingClientRect.height);
-							mountedFiles.delete(filename);
-						}
-					},
-					{ rootMargin: MOUNT_MARGIN }
-				)
-			: null;
-
-	$effect(() => () => fileObserver?.disconnect());
+	const fileObserver = new IntersectionObserver(
+		(entries) => {
+			for (const entry of entries) {
+				const { filename } = (entry.target as HTMLElement).dataset;
+				if (!filename) continue;
+				if (entry.isIntersecting) {
+					mountedFiles.add(filename);
+					continue;
+				}
+				if (!mountedFiles.has(filename) || keepsMounted(filename)) continue;
+				const file = files.find((f) => f.filename === filename);
+				if (file) measuredHeights.set(heightKey(file), `${entry.boundingClientRect.height}px`);
+				mountedFiles.delete(filename);
+			}
+		},
+		{ rootMargin: MOUNT_MARGIN }
+	);
+	onDestroy(() => fileObserver.disconnect());
 
 	function watchFile(element: HTMLElement) {
-		const filename = element.dataset.filename;
+		const { filename } = element.dataset;
 		if (!filename) return;
 		const pin = () => pinnedFiles.add(filename);
 		element.addEventListener('pointerdown', pin);
 		element.addEventListener('focusin', pin);
-		if (fileObserver) fileObserver.observe(element);
-		else mountedFiles.add(filename);
+		fileObserver.observe(element);
 		return () => {
 			element.removeEventListener('pointerdown', pin);
 			element.removeEventListener('focusin', pin);
-			fileObserver?.unobserve(element);
+			fileObserver.unobserve(element);
 		};
 	}
 
@@ -633,6 +623,10 @@
 	</nav>
 
 	<div class="grid min-w-0 grid-cols-1 content-start gap-3">
+		<h1 class="flex gap-1.5 font-semibold tracking-tight">
+			<span class="truncate">{title}</span>
+			<span class="font-normal text-muted-foreground tabular-nums">#{number}</span>
+		</h1>
 		<div
 			class="flex min-h-7 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground tabular-nums"
 		>
@@ -773,6 +767,7 @@
 										<LineCommentBox
 											label={details.label}
 											draftKey={details.draftKey}
+											firstLine={details.firstLine}
 											selectedText={details.selectedText}
 											hasPendingReview={!!pendingReview}
 											onsubmit={(body, single) => addComment(details.target, body, single)}
@@ -785,13 +780,15 @@
 					{:else}
 						<section
 							id={fileAnchor(file.filename)}
-							class="scroll-mt-(--file-top) overflow-hidden border-y border-hairline sm:rounded-xl sm:border-x"
-							style:height="{measuredHeights.get(heightKey(file)) ?? estimatedHeight(file)}px"
+							class="scroll-mt-(--file-top) overflow-hidden border-y border-hairline font-mono text-xs leading-5 sm:rounded-xl sm:border-x"
+							style:height={measuredHeights.get(heightKey(file))}
 							aria-label={file.filename}
 						>
-							<p class="truncate px-3 py-2.5 font-mono text-xs text-muted-foreground">
-								{file.filename}
-							</p>
+							<p class="truncate px-3 py-2.5 text-muted-foreground">{file.filename}</p>
+							{#if !isFolded(file)}
+								<pre
+									class="bg-panel pr-3 pl-[calc(5ch+3rem)] wrap-anywhere whitespace-pre-wrap">{file.patch}</pre>
+							{/if}
 						</section>
 					{/if}
 				</div>

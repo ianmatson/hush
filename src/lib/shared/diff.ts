@@ -173,8 +173,9 @@ export function isGeneratedFile(path: string): boolean {
 
 export type FoldReason = 'generated' | 'large' | 'deleted' | 'viewed' | null;
 
-export function foldedByDefault(file: PullFile): FoldReason {
+export function foldedByDefault(file: PullFile, isOnlyFile: boolean): FoldReason {
 	if (isGeneratedFile(file.filename)) return 'generated';
+	if (isOnlyFile) return null;
 	if (file.status === 'removed') return 'deleted';
 	if (file.changes > LARGE_FILE_CHANGES) return 'large';
 	return null;
@@ -437,15 +438,20 @@ export function hunkSides(hunk: HunkLines): HunkSides {
 	return { oldText: oldLines.join('\n'), newText: newLines.join('\n'), sideLine };
 }
 
-export interface SplitRow {
-	left: { line: DiffLine; at: number } | null;
-	right: { line: DiffLine; at: number } | null;
+export interface LineAt {
+	line: DiffLine;
+	at: number;
 }
 
-export function splitRows(hunk: DiffHunk): SplitRow[] {
+export interface SplitRow {
+	left: LineAt | null;
+	right: LineAt | null;
+}
+
+export function splitRows(hunk: HunkLines): SplitRow[] {
 	const rows: SplitRow[] = [];
-	let dels: { line: DiffLine; at: number }[] = [];
-	let adds: { line: DiffLine; at: number }[] = [];
+	let dels: LineAt[] = [];
+	let adds: LineAt[] = [];
 	const flush = () => {
 		for (let i = 0; i < Math.max(dels.length, adds.length); i++)
 			rows.push({ left: dels[i] ?? null, right: adds[i] ?? null });
@@ -621,12 +627,32 @@ export function selectedNewText(hunk: DiffHunk, fromIndex: number, toIndex: numb
 	return endsOnNewLines ? newLines.map((line) => line.text).join('\n') : null;
 }
 
-const SUGGESTION_FENCE = '```suggestion';
-const SUGGESTION = /```suggestion\r?\n([\s\S]*?)\r?\n?```/;
+const SUGGESTION = /```suggestion\r?\n([\s\S]*?)```/;
 
-export const suggestionBlock = (text: string) => `${SUGGESTION_FENCE}\n${text}\n\`\`\``;
+export const suggestionBlock = (text: string) => ['```suggestion', text, '```'].join('\n');
 
-export function suggestionIn(body: string): string | null {
-	const match = SUGGESTION.exec(body);
-	return match ? match[1] : null;
+export function suggestionIn(body: string): string[] | null {
+	const block = SUGGESTION.exec(body);
+	return block ? block[1].split(/\r?\n/).slice(0, -1) : null;
+}
+
+export function suggestedChange(
+	selectedText: string,
+	suggestion: string[],
+	firstLine: number
+): DiffLine[] {
+	return [
+		...selectedText.split('\n').map((text, i): DiffLine => ({
+			kind: 'del',
+			text,
+			oldLine: firstLine + i,
+			newLine: null
+		})),
+		...suggestion.map((text, i): DiffLine => ({
+			kind: 'add',
+			text,
+			oldLine: null,
+			newLine: firstLine + i
+		}))
+	];
 }

@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { absoluteGitHubUrl } from '$lib/shared/github-links';
 import { inAppPathForGitHubUrl } from '$lib/shared/in-app-links';
 
 let hooked = false;
@@ -11,9 +12,12 @@ function setTaskCheckboxState(input: Element) {
 }
 
 function pointLink(link: Element) {
-	const inAppPath = inAppPathForGitHubUrl(link.getAttribute('href') ?? '');
+	const href = link.getAttribute('href');
+	if (!href || href.startsWith('#')) return;
+	const url = absoluteGitHubUrl(href);
+	const inAppPath = inAppPathForGitHubUrl(url);
+	link.setAttribute('href', inAppPath ?? url);
 	if (inAppPath) {
-		link.setAttribute('href', inAppPath);
 		link.removeAttribute('target');
 		link.removeAttribute('rel');
 		return;

@@ -26,7 +26,7 @@
 
 <div class="docs">
 	<details class="menu">
-		<summary>Pages</summary>
+		<summary class="fold-marker">Pages</summary>
 		<nav aria-label="Docs">{@render list()}</nav>
 	</details>
 
@@ -107,7 +107,6 @@
 		border-block: 1px solid var(--border);
 	}
 	.menu summary {
-		cursor: pointer;
 		font-size: 0.875rem;
 		font-weight: 500;
 	}

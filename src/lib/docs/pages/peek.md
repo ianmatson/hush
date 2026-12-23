@@ -43,11 +43,12 @@ The Files tab shows the changes of the pull request, file by file, as on GitHub.
 
 - On a wide screen, the files are in a tree on the left, with their folders. On a narrow screen, the button with the number of files opens the tree. Click a folder to fold it, and click a file to go to its changes.
 - The header of a file stays at the top while you scroll through its changes.
-- Each file shows its changed lines, with the old and the new line numbers. Added lines are green, deleted lines are red.
+- Each file shows its changed lines, with the old and the new line numbers. Added lines are green, deleted lines are red. When a line changed only in part, the words that changed have a stronger color. Long lines wrap.
 - The code has syntax colors for the common languages, in the colors of your theme.
+- The search of your browser (Cmd+F, or Ctrl+F on Windows and Linux) finds text in all the files that are open, also in the files that you did not scroll to yet.
 - On a wide screen, **Unified** and **Split** (or {{key:page.splitView}}) choose the layout. **Split** shows the old file on the left and the new file on the right. Hush remembers your choice. Narrow screens always show **Unified**.
 - {{key:page.nextFile}} and {{key:page.prevFile}} go to the next and the previous file. {{key:page.foldFile}} folds or unfolds the file. The button at the right of the toolbar folds or unfolds all of them.
-- Lock files, minified files, deleted files, and files with more than 400 changed lines start folded. Choose **Show the diff** to see them.
+- Lock files and minified files start folded. When the pull request has more than one file, deleted files and files with more than 400 changed lines start folded too. Click the header of a file to open it.
 - GitHub shows no diff for binary files and very large files. Open them on GitHub with the link in their header.
 - GitHub lists up to 3,000 files of a pull request.
 
@@ -66,7 +67,7 @@ Comment on the diff in the Files tab, as on GitHub:
 
 1. Click a line number. To comment on several lines, drag over the line numbers, or Shift+click the last line. The lines must be in one hunk.
 2. Write in the box that opens under the lines. {{key:editor.send}} adds the comment to your review, and Escape closes the box. Hush keeps what you wrote in this browser until you send it.
-3. The **Suggest a change** button (on new lines only) adds a ` ```suggestion ` block with the selected lines. Change the lines in the block, and Hush shows the change under the box. The author can apply it on GitHub with one click.
+3. The **Suggest a change** button (on new lines only) adds a ` ```suggestion ` block with the selected lines. Change the lines in the block, and Hush shows the change under your text, as in the diff. The author can apply it on GitHub with one click.
 
 **Start a review** (or **Add to review**) keeps the comment in your pending review: only you can see it. **Finish review**, in the bar at the bottom, shows how many comments wait. Choose it to send them:
 

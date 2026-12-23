@@ -127,7 +127,7 @@
 			{/if}
 		{/snippet}
 		{#if diffHref && thread.excerpt.length}
-			<DiffExcerpt lines={thread.excerpt} path={thread.path} />
+			<DiffExcerpt lines={thread.excerpt} path={thread.path} class="border-t border-hairline" />
 		{/if}
 		<div class="grid grid-cols-1 gap-4 border-t border-hairline p-3">
 			{#each thread.comments as comment (comment.id)}

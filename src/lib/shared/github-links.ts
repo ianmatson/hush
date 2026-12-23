@@ -3,6 +3,10 @@ const BOT_SUFFIX = /\[bot\]$/;
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
+const ROOT_RELATIVE = /^\/(?!\/)/;
+
+export const absoluteGitHubUrl = (href: string) => href.replace(ROOT_RELATIVE, `${GITHUB}/`);
+
 export const repoUrl = (repo: string) => `${GITHUB}/${repo}`;
 
 export const profileUrl = (login: string, bot = false) =>

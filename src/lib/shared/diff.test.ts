@@ -21,6 +21,7 @@ import {
 	sharesSideWithEnds,
 	splitPath,
 	splitRows,
+	suggestedChange,
 	suggestionBlock,
 	suggestionIn,
 	threadExcerpt,
@@ -126,10 +127,16 @@ describe('folding', () => {
 		expect(isGeneratedFile('pnpm-lock.yaml')).toBe(true);
 		expect(isGeneratedFile('web/dist/app.min.js')).toBe(true);
 		expect(isGeneratedFile('src/lock.ts')).toBe(false);
-		expect(foldedByDefault(file({ filename: 'a/package-lock.json' }))).toBe('generated');
-		expect(foldedByDefault(file({ status: 'removed' }))).toBe('deleted');
-		expect(foldedByDefault(file({ changes: 401 }))).toBe('large');
-		expect(foldedByDefault(file({ changes: 400 }))).toBe(null);
+		expect(foldedByDefault(file({ filename: 'a/package-lock.json' }), false)).toBe('generated');
+		expect(foldedByDefault(file({ status: 'removed' }), false)).toBe('deleted');
+		expect(foldedByDefault(file({ changes: 401 }), false)).toBe('large');
+		expect(foldedByDefault(file({ changes: 400 }), false)).toBe(null);
+	});
+
+	it('folds the only file of a pull request only when it is generated', () => {
+		expect(foldedByDefault(file({ status: 'removed' }), true)).toBe(null);
+		expect(foldedByDefault(file({ changes: 401 }), true)).toBe(null);
+		expect(foldedByDefault(file({ filename: 'pnpm-lock.yaml' }), true)).toBe('generated');
 	});
 });
 
@@ -400,9 +407,21 @@ describe('suggestions', () => {
 
 	it('builds and reads a suggestion block', () => {
 		const body = `Try this:\n\n${suggestionBlock('B\nc')}\n`;
-		expect(suggestionIn(body)).toBe('B\nc');
+		expect(suggestionIn(body)).toEqual(['B', 'c']);
 		expect(suggestionIn('No block')).toBe(null);
-		expect(suggestionIn(suggestionBlock(''))).toBe('');
+	});
+
+	it('tells an empty line from no lines, as GitHub does', () => {
+		expect(suggestionIn('```suggestion\n\n```')).toEqual(['']);
+		expect(suggestionIn('```suggestion\n```')).toEqual([]);
+	});
+
+	it('shows the change of a suggestion as deleted and added lines', () => {
+		expect(suggestedChange('a\nb', ['B'], 7)).toEqual([
+			{ kind: 'del', text: 'a', oldLine: 7, newLine: null },
+			{ kind: 'del', text: 'b', oldLine: 8, newLine: null },
+			{ kind: 'add', text: 'B', oldLine: null, newLine: 7 }
+		]);
 	});
 });
 

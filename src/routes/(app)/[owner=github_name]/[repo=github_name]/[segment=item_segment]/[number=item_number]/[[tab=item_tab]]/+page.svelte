@@ -252,7 +252,7 @@
 	</a>
 {/snippet}
 
-<div
+<main
 	bind:this={pageContent}
 	data-item-page
 	data-page-width={onFilesTab ? 'files' : kind}
@@ -263,6 +263,7 @@
 		<PullFiles
 			{repo}
 			{number}
+			title={itemTitle}
 			pullRequestId={q.data?.can.id ?? ''}
 			head={q.data?.can.pr?.headOid ?? ''}
 			lastReview={pr.lastReview ?? null}
@@ -283,7 +284,7 @@
 			<ScrollToBottom scroller={window} content={pageContent} class="absolute right-4 bottom-0" />
 		</div>
 	{/if}
-</div>
+</main>
 
 <Dock label="Page">
 	<IconButton icon={ArrowLeft} label="Back" command="list.escape" onclick={back} />

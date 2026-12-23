@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { branchUrl, labelUrl, profileUrl, repoUrl, teamUrl } from './github-links';
+import {
+	absoluteGitHubUrl,
+	branchUrl,
+	labelUrl,
+	profileUrl,
+	repoUrl,
+	teamUrl
+} from './github-links';
 
 describe('github links', () => {
 	it('links a person to their profile', () => {
@@ -29,5 +36,13 @@ describe('github links', () => {
 
 	it('links a repository', () => {
 		expect(repoUrl('PostHog/posthog')).toBe('https://github.com/PostHog/posthog');
+	});
+
+	it('reads a link from the root of the site as a link on GitHub', () => {
+		expect(absoluteGitHubUrl('/PostHog/posthog/commit/343e6f9')).toBe(
+			'https://github.com/PostHog/posthog/commit/343e6f9'
+		);
+		expect(absoluteGitHubUrl('https://posthog.com/docs')).toBe('https://posthog.com/docs');
+		expect(absoluteGitHubUrl('//cdn.example.com/a.png')).toBe('//cdn.example.com/a.png');
 	});
 });

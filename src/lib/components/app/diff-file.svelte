@@ -36,9 +36,9 @@
 		type DiffLine,
 		type DiffLineTarget,
 		type DiffLineSide,
-		type DiffLineKind,
 		type FileViewedState,
 		type FoldReason,
+		type LineAt,
 		type LineRange,
 		type PullFile,
 		type PullFileStatus,
@@ -51,7 +51,8 @@
 	import { fileLinesQuery, queryClient } from '$lib/queries';
 	import { counted } from '$lib/shared/text';
 	import { highlightHunks } from '$lib/highlight';
-	import { DIFF_LINE_PREFIX, DIFF_NUMBER_TONE, DIFF_ROW_TONE } from '$lib/diff-tones';
+	import { changedWordsIn } from '$lib/changed-words';
+	import { DIFF_CELL, DIFF_LINE_LOOK } from '$lib/diff-styles';
 	import type { Tone } from '$lib/tones';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
@@ -61,6 +62,7 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import MessageSquare from '@lucide/svelte/icons/message-square';
 	import Plus from '@lucide/svelte/icons/plus';
+	import CodeLine from './code-line.svelte';
 	import CopyButton from './copy-button.svelte';
 	import DiffStat from './diff-stat.svelte';
 	import Disclosure from './disclosure.svelte';
@@ -117,8 +119,8 @@
 		at <= Math.max(picked.from, picked.to);
 	const isPickedHalf = (line: DiffLine, h: number, at: number) =>
 		!!picked && isPicked(h, at) && sharesSideWithEnds(hunks[h], picked, line);
-	const endsAt = (lines: LineRange, h: number, ats: (number | undefined)[]) =>
-		lines.hunk === h && ats.includes(Math.max(lines.from, lines.to));
+	const endsAt = (lines: LineRange, h: number, cells: (LineAt | null)[]) =>
+		lines.hunk === h && cells.some((cell) => cell?.at === Math.max(lines.from, lines.to));
 	const linesTo = (hunk: number, at: number, extend: boolean): LineRange => ({
 		hunk,
 		from: extend && selection?.hunk === hunk ? selection.from : at,
@@ -144,12 +146,10 @@
 	const isTargetLine = (value: number | null, side: DiffLineSide) =>
 		!!targetLine && targetLine.side === side && targetLine.line === value;
 	const MARKED_NUMBER_TONE = 'bg-signal-review/25 text-foreground';
-	const THREAD_MAX_WIDTH_PX = 768;
-	const THREAD_INSET_PX = 16;
-	let visibleWidth = $state(THREAD_MAX_WIDTH_PX + THREAD_INSET_PX);
+	const COLUMNS = 4;
 	const openThreadCount = $derived(threads.filter((t) => !t.resolved).length);
-	function threadsAt(lines: (DiffLine | undefined)[]): ReviewThreadData[] {
-		const anchors = new Set(lines.flatMap((line) => (line ? lineAnchors(line) : [])));
+	function threadsAt(cells: (LineAt | null)[]): ReviewThreadData[] {
+		const anchors = new Set(cells.flatMap((cell) => (cell ? lineAnchors(cell.line) : [])));
 		return [...anchors].flatMap((anchor) => placed.atLine.get(anchor) ?? []);
 	}
 	const language = $derived(languageForPath(file.filename));
@@ -159,6 +159,7 @@
 		tokens: HighlightedToken[][][] | null;
 	} | null>(null);
 	const tokens = $derived(highlighted?.hunks === hunks ? highlighted.tokens : null);
+	const changedWords = $derived(hunks.map(changedWordsIn));
 	const NEAR_VIEW_MARGIN = '1200px 0px';
 	let section = $state<HTMLElement | null>(null);
 	let nearView = $state(false);
@@ -204,6 +205,11 @@
 	const linesQ = createQuery(() => ({ ...linesQuery, enabled: expandable && reveals.length > 0 }));
 	const fileLines = $derived(linesQ.data ?? null);
 	const gaps = $derived(hunkGaps(hunks, fileLines ? fileLines.length : null));
+	const numberWidth = $derived.by(() => {
+		const { oldStart, newStart, count } = gaps[hunks.length];
+		const lastNumber = Math.max(oldStart, newStart) + (count ?? 0) - 1;
+		return `calc(${String(lastNumber).length}ch + 1rem)`;
+	});
 	const shownGapLines = $derived(
 		gaps.map((gap, g) => revealedGapLines(gap, reveals[g], fileLines ?? []))
 	);
@@ -282,23 +288,16 @@
 	};
 </script>
 
-{#snippet tokensOrText(
-	lineTokens: HighlightedToken[] | undefined,
-	text: string
-)}{#if lineTokens?.length}{#each lineTokens as token, k (k)}<span
-				style:color={token.color}
-				class={token.italic ? 'italic' : undefined}>{token.content}</span
-			>{/each}{:else}{text}{/if}{/snippet}
+{#snippet code(line: DiffLine, h: number, l: number)}<CodeLine
+		{line}
+		tokens={tokens?.[h]?.[l]}
+		changed={changedWords[h].get(l)}
+	/>{/snippet}
 
-{#snippet code(line: DiffLine, h: number, l: number)}{@render tokensOrText(
-		tokens?.[h]?.[l],
-		line.text
-	)}{/snippet}
-
-{#snippet revealedCode(line: DiffLine)}{@render tokensOrText(
-		fileTokens?.[(line.newLine ?? 0) - 1],
-		line.text
-	)}{/snippet}
+{#snippet revealedCode(line: DiffLine)}<CodeLine
+		{line}
+		tokens={fileTokens?.[(line.newLine ?? 0) - 1]}
+	/>{/snippet}
 
 {#snippet expandButton(g: number, from: ExpandFrom, label: string)}
 	<Tip text={label}>
@@ -335,44 +334,13 @@
 
 {#snippet revealedRows(lines: DiffLine[])}
 	{#each lines as line (line.newLine)}
-		{#if split}
-			<tr>
-				<td
-					id={numberCellId(line.oldLine, 'L')}
-					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
-					>{line.oldLine}</td
-				>
-				<td class="pr-3 align-top wrap-anywhere whitespace-pre-wrap"
-					>{@render revealedCode(line)}</td
-				>
-				<td
-					id={numberCellId(line.newLine, 'R')}
-					class="px-2 text-right align-top text-muted-foreground tabular-nums select-none"
-					>{line.newLine}</td
-				>
-				<td class="pr-3 align-top wrap-anywhere whitespace-pre-wrap"
-					>{@render revealedCode(line)}</td
-				>
-			</tr>
-		{:else}
-			<tr>
-				<td
-					id={numberCellId(line.oldLine, 'L')}
-					class="w-px px-2 text-right text-muted-foreground tabular-nums select-none"
-					>{line.oldLine}</td
-				>
-				<td
-					id={numberCellId(line.newLine, 'R')}
-					class="w-px px-2 text-right text-muted-foreground tabular-nums select-none"
-					>{line.newLine}</td
-				>
-				<td class="pr-4 whitespace-pre"
-					><span class="inline-block w-4 text-center select-none"> </span>{@render revealedCode(
-						line
-					)}</td
-				>
-			</tr>
-		{/if}
+		<tr>
+			<td id={numberCellId(line.oldLine, 'L')} class={DIFF_CELL.number}>{line.oldLine}</td>
+			{#if split}<td class={DIFF_CELL.code}>{@render revealedCode(line)}</td>{/if}
+			<td id={numberCellId(line.newLine, 'R')} class={DIFF_CELL.number}>{line.newLine}</td>
+			{#if !split}<td></td>{/if}
+			<td class={DIFF_CELL.code}>{@render revealedCode(line)}</td>
+		</tr>
 	{/each}
 {/snippet}
 
@@ -381,9 +349,7 @@
 	{#if linesAreSkipped(g)}
 		<tr class="bg-foreground/3 text-muted-foreground">
 			<td colspan={split ? 1 : 2} class="h-6 p-0">{@render expandButtons(g)}</td>
-			<td colspan={split ? 3 : 1} class={cn('px-4 whitespace-pre', split && 'truncate')}
-				>{hunk.section}</td
-			>
+			<td colspan={split ? 3 : 2} class={cn('truncate pr-3', !split && 'pl-4')}>{hunk.section}</td>
 		</tr>
 	{/if}
 	{@render revealedRows(shownGapLines[g].bottom)}
@@ -397,7 +363,7 @@
 			{#if hiddenBefore(g) !== 0}
 				<tr class="bg-foreground/3 text-muted-foreground">
 					<td colspan={split ? 1 : 2} class="h-6 p-0">{@render expandButtons(g)}</td>
-					<td colspan={split ? 3 : 1}></td>
+					<td colspan={split ? 3 : 2}></td>
 				</tr>
 			{/if}
 		</tbody>
@@ -405,38 +371,33 @@
 {/snippet}
 
 {#snippet conversations(threads: ReviewThreadData[])}
-	{#each threads as thread (thread.id)}
-		<ReviewThread {thread} onchanged={onthreadschanged} highlighted={thread.id === targetThread} />
-	{/each}
+	<div class="grid max-w-3xl grid-cols-1 gap-2">
+		{#each threads as thread (thread.id)}
+			<ReviewThread
+				{thread}
+				onchanged={onthreadschanged}
+				highlighted={thread.id === targetThread}
+			/>
+		{/each}
+	</div>
 {/snippet}
 
-{#snippet betweenLines(columns: number, content: Snippet)}
-	<tr>
-		<td colspan={columns} class="p-2">
-			<div
-				class="sticky left-2 grid grid-cols-1 gap-2"
-				style:max-width="{Math.min(THREAD_MAX_WIDTH_PX, visibleWidth - THREAD_INSET_PX)}px"
-			>
-				{@render content()}
-			</div>
-		</td>
-	</tr>
-{/snippet}
-
-{#snippet composerRow(lines: LineRange, hunk: DiffHunk, columns: number)}
-	{#snippet content()}{@render composer(lines, hunk)}{/snippet}
-	{@render betweenLines(columns, content)}
-{/snippet}
-
-{#snippet threadRow(lineThreads: ReviewThreadData[], columns: number)}
-	{#if lineThreads.length}
-		{#snippet content()}{@render conversations(lineThreads)}{/snippet}
-		{@render betweenLines(columns, content)}
+{#snippet belowLines(h: number, cells: (LineAt | null)[])}
+	{@const threadsHere = threadsAt(cells)}
+	{#if threadsHere.length}
+		<tr><td colspan={COLUMNS} class="p-2">{@render conversations(threadsHere)}</td></tr>
+	{/if}
+	{#if selection && endsAt(selection, h, cells)}
+		<tr>
+			<td colspan={COLUMNS} class="p-2">
+				<div class="max-w-3xl">{@render composer(selection, hunks[h])}</div>
+			</td>
+		</tr>
 	{/if}
 {/snippet}
 
-{#snippet lineNumber(value: number | null, h: number, at: number, kind: DiffLineKind)}
-	{#if canComment && value !== null && kind !== 'note'}<button
+{#snippet lineNumber(value: number | null, h: number, at: number)}
+	{#if canComment && value !== null}<button
 			type="button"
 			class="w-full cursor-pointer text-right tabular-nums hover:text-foreground"
 			aria-label="Comment on line {value}"
@@ -452,9 +413,9 @@
 		>{:else}{value ?? ''}{/if}
 {/snippet}
 
-{#snippet splitHalf(cell: { line: DiffLine; at: number } | null, h: number, side: 'old' | 'new')}
+{#snippet splitHalf(cell: LineAt | null, h: number, side: 'old' | 'new')}
 	{#if cell}
-		{@const tone = cell.line.kind === 'context' ? '' : DIFF_ROW_TONE[cell.line.kind]}
+		{@const look = DIFF_LINE_LOOK[cell.line.kind]}
 		{@const number = side === 'old' ? cell.line.oldLine : cell.line.newLine}
 		{@const diffSide = side === 'old' ? 'L' : 'R'}
 		{@const onpointerenter = () => dragOver(cell.line, h, cell.at)}
@@ -462,15 +423,14 @@
 			{onpointerenter}
 			id={numberCellId(number, diffSide)}
 			class={cn(
-				'group/line relative px-2 text-right align-top text-muted-foreground tabular-nums select-none',
+				'group/line relative',
+				DIFF_CELL.number,
 				isPickedHalf(cell.line, h, cell.at) || isTargetLine(number, diffSide)
 					? MARKED_NUMBER_TONE
-					: cell.line.kind === 'context'
-						? ''
-						: DIFF_NUMBER_TONE[cell.line.kind]
-			)}>{@render lineNumber(number, h, cell.at, cell.line.kind)}</td
+					: look.number
+			)}>{@render lineNumber(number, h, cell.at)}</td
 		>
-		<td {onpointerenter} class={cn('pr-3 align-top wrap-anywhere whitespace-pre-wrap', tone)}
+		<td {onpointerenter} class={cn(DIFF_CELL.code, look.code)}
 			>{@render code(cell.line, h, cell.at)}</td
 		>
 	{:else}
@@ -479,12 +439,30 @@
 	{/if}
 {/snippet}
 
+{#snippet unifiedRow(line: DiffLine, h: number, at: number)}
+	{@const look = DIFF_LINE_LOOK[line.kind]}
+	{@const marked =
+		isPicked(h, at) || isTargetLine(line.oldLine, 'L') || isTargetLine(line.newLine, 'R')}
+	{@const numberCell = cn('relative', DIFF_CELL.number, marked ? MARKED_NUMBER_TONE : look.number)}
+	<tr class="group/line" onpointerenter={() => dragOver(line, h, at)}>
+		<td id={numberCellId(line.oldLine, 'L')} class={numberCell}
+			>{#if line.kind === 'del'}{@render lineNumber(line.oldLine, h, at)}{:else}{line.oldLine ??
+					''}{/if}</td
+		>
+		<td id={numberCellId(line.newLine, 'R')} class={numberCell}
+			>{@render lineNumber(line.newLine, h, at)}</td
+		>
+		<td class={cn(DIFF_CELL.sign, look.code)}>{look.sign}</td>
+		<td class={cn(DIFF_CELL.code, look.code)}>{@render code(line, h, at)}</td>
+	</tr>
+{/snippet}
+
 <svelte:window onpointerup={release} onpointercancel={() => (pressed = null)} />
 
 <section
 	bind:this={section}
 	id={fileAnchor(file.filename)}
-	class="scroll-mt-(--file-top) [contain-intrinsic-size:auto_20rem] [content-visibility:auto]"
+	class="scroll-mt-(--file-top) contain-content"
 	aria-label={file.filename}
 >
 	<Disclosure
@@ -542,88 +520,37 @@
 				</p>
 			{:else}
 				{#if placed.atTop.length}
-					<div class="grid grid-cols-1 gap-2 border-b border-hairline p-2">
-						{@render conversations(placed.atTop)}
-					</div>
+					<div class="border-b border-hairline p-2">{@render conversations(placed.atTop)}</div>
 				{/if}
-				{#if split}
-					<table class="w-full table-fixed border-collapse font-mono text-xs leading-5">
-						<colgroup>
-							<col class="w-14" />
-							<col />
-							<col class="w-14" />
-							<col />
-						</colgroup>
-						{#each hunks as hunk, h (h)}
-							<tbody>
-								{@render hunkStart(hunk, h)}
-								{#each splitRows(hunk) as row, r (r)}
+				<table class="w-full table-fixed border-collapse font-mono text-xs leading-5">
+					<colgroup>
+						<col style:width={numberWidth} />
+						{#if split}<col />{/if}
+						<col style:width={numberWidth} />
+						{#if !split}<col class="w-4" />{/if}
+						<col />
+					</colgroup>
+					{#each hunks as hunk, h (h)}
+						<tbody>
+							{@render hunkStart(hunk, h)}
+							{#if split}
+								{#each splitRows(hunk) as { left, right }, r (r)}
 									<tr>
-										{@render splitHalf(row.left, h, 'old')}
-										{@render splitHalf(row.right, h, 'new')}
+										{@render splitHalf(left, h, 'old')}
+										{@render splitHalf(right, h, 'new')}
 									</tr>
-									{@render threadRow(threadsAt([row.left?.line, row.right?.line]), 4)}
-									{#if selection && endsAt(selection, h, [row.left?.at, row.right?.at])}
-										{@render composerRow(selection, hunk, 4)}
-									{/if}
+									{@render belowLines(h, [left, right])}
 								{/each}
-							</tbody>
-						{/each}
-						{@render fileEnd()}
-					</table>
-				{:else}
-					<div class="overflow-x-auto" bind:clientWidth={visibleWidth}>
-						<table class="w-full border-collapse font-mono text-xs leading-5">
-							{#each hunks as hunk, h (h)}
-								<tbody>
-									{@render hunkStart(hunk, h)}
-									{#each hunk.lines as line, l (l)}
-										{@const marked =
-											isPicked(h, l) ||
-											isTargetLine(line.oldLine, 'L') ||
-											isTargetLine(line.newLine, 'R')}
-										<tr
-											class={cn('group/line', DIFF_ROW_TONE[line.kind])}
-											onpointerenter={() => dragOver(line, h, l)}
-										>
-											<td
-												id={numberCellId(line.oldLine, 'L')}
-												class={cn(
-													'relative w-px px-2 text-right text-muted-foreground tabular-nums select-none',
-													marked ? MARKED_NUMBER_TONE : DIFF_NUMBER_TONE[line.kind]
-												)}
-												>{@render lineNumber(
-													line.kind === 'del' ? line.oldLine : null,
-													h,
-													l,
-													line.kind
-												)}{#if line.kind !== 'del'}{line.oldLine ?? ''}{/if}</td
-											>
-											<td
-												id={numberCellId(line.newLine, 'R')}
-												class={cn(
-													'relative w-px px-2 text-right text-muted-foreground tabular-nums select-none',
-													marked ? MARKED_NUMBER_TONE : DIFF_NUMBER_TONE[line.kind]
-												)}>{@render lineNumber(line.newLine, h, l, line.kind)}</td
-											>
-											<td class="pr-4 whitespace-pre"
-												><span
-													class="inline-block w-4 text-center text-muted-foreground select-none"
-													>{DIFF_LINE_PREFIX[line.kind]}</span
-												>{@render code(line, h, l)}</td
-											>
-										</tr>
-										{@render threadRow(threadsAt([line]), 3)}
-										{#if selection && endsAt(selection, h, [l])}
-											{@render composerRow(selection, hunk, 3)}
-										{/if}
-									{/each}
-								</tbody>
-							{/each}
-							{@render fileEnd()}
-						</table>
-					</div>
-				{/if}
+							{:else}
+								{#each hunk.lines as line, at (at)}
+									{@render unifiedRow(line, h, at)}
+									{@render belowLines(h, [{ line, at }])}
+								{/each}
+							{/if}
+						</tbody>
+					{/each}
+					{@render fileEnd()}
+				</table>
 			{/if}
 		</div>
 	</Disclosure>
