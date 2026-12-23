@@ -106,7 +106,7 @@ Without this read, search can remove an item before closure is observed, ending 
 Failed or omitted reads get no recovery record and no retention. The 24-hour hold remains best effort in those cases.
 
 Interest is ordinary members, retained items, and all valid source candidates, including candidates hidden by local predicates.
-An unrelated peek does not create background interest. Notifications outside interest can advance discovery.
+An unrelated peek does not create background interest. A webhook outside interest can advance discovery.
 Fact-alert eligibility requires membership before or after the transition; hidden candidates alone cannot authorize alerts.
 Remove unreferenced facts after 30 days and alerts after their history window. Preserve live candidates and explicit live attention state.
 
@@ -230,7 +230,7 @@ Replace held-message counters with alert state. Keep authentication, cryptograph
 Required cases: delayed baseline details/AI; stale categories; obsolete AI versions; fresh-activity classification; reused sources; `@today` rollover;
 independent source failure/recovery; 100-result replacement; departure-read failure; explicit closed searches; retained/ordinary overlap;
 stale seen acknowledgments; equal timestamps with changed CI; pause/deletion during reads; project partial failure;
-read-after-write failure; alarm replay; notification-map eviction; send success followed by receipt failure.
+read-after-write failure; alarm replay; a change that no search shows; send success followed by receipt failure.
 Compare browser, feed, and approved MCP results at the same revision and time, allowing only their explicit output policies.
 Remaining implementation choices are workload limits and checkpoint sizing. Behavioral state and ownership are settled above.
 A new input adapter produces observations or invalidations. It never needs a separate row reconstruction path.
