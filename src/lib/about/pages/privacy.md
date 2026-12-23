@@ -3,7 +3,7 @@ title: Privacy
 description: What Hush stores about you, where it keeps it, who else sees it, and how to delete all of it.
 ---
 
-Hush is a small open-source app. It runs your GitHub searches and reads your GitHub notifications so that it can show your lists and push what changed, and that is all it uses your data for. It has no ads and no analytics, and it does not sell or share your data. Everything below is also in [the source code](https://github.com/ianmatson/hush).
+Hush is a small open-source app. It runs your GitHub searches so that it can show your lists and push what changed, and that is all it uses your data for. It has no ads and no analytics, and it does not sell or share your data. Everything below is also in [the source code](https://github.com/ianmatson/hush).
 
 _Last updated: 22 December 2026._
 
@@ -24,8 +24,7 @@ _Last updated: 22 December 2026._
 
 **What it needs to show your lists:**
 
-- For each GitHub notification: its id and when it last changed, for 30 days. Hush uses this to find the new ones.
-- For each pull request and issue in your lists or notifications: its state, author, labels, CI result, reviews and review requests, size, the first 500 characters of its description, and the 2 newest comments (their author, time, and text).
+- For each pull request and issue in your lists: its state, author, labels, CI result, reviews and review requests, size, the first 500 characters of its description, and the 2 newest comments (their author, time, and text).
 - Unless you turn off [smart decisions](/docs/settings#smartdecisions): Jev's answers for each pull request and issue (whether the newest comments need a reply from you, how urgent it is, which categories fit it, and which of your `about:` conditions it matches), and how many tokens your account used today.
 - The categories of your pull requests and issues, and the ones that you chose by hand.
 - The results of your searches, and the items that you snoozed or muted.
@@ -86,7 +85,7 @@ That is all. There are no analytics, tracking, or advertising services, and no t
 
 ## How long it is kept
 
-- Notification records after 30 days, and the PR and issue facts that nothing uses for 30 days, are deleted by themselves.
+- Alerts after 30 days, and the PR and issue facts that nothing uses for 30 days, are deleted by themselves.
 - Alerts, and the record of when each item pushed, are deleted after 30 days.
 - Everything else is kept until you delete your account. If you stop using Hush, it stops checking GitHub after 14 days (90 with push on), but it keeps your data until you delete it.
 

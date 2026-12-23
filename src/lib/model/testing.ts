@@ -5,7 +5,7 @@ import type { CategoryGroup, ItemView, TeamDTO } from '../shared/types';
 import { identityInputOf, replyInputOf } from './analysis';
 import { compileViews, type CompileContext } from './compile';
 import { createEvaluator, type EvaluationContext } from './evaluate';
-import { newSource } from './sources';
+import { newSource, type Fingerprint, type SourceSighting } from './sources';
 import type { Analysis, Attention, Item, ProjectFacet, Source, SourceSpec } from './types';
 
 export const ME = 'ian';
@@ -110,6 +110,16 @@ export function facts(number: number, over: Partial<SubjectFacts> = {}): Subject
 	};
 }
 
+export const fingerprint = (id: string, over: Partial<Fingerprint> = {}): Fingerprint => {
+	const { updatedAt, ci, reviewDecision, mergeable } = facts(1);
+	return { id, updatedAt, ci, reviewDecision, mergeable, ...over };
+};
+
+export const sighting = (ids: string[], truncated = false): SourceSighting => ({
+	candidates: ids.map((id) => fingerprint(id)),
+	truncated
+});
+
 export const noAttention = (): Attention => ({
 	seen: null,
 	markedUnread: false,
@@ -170,7 +180,7 @@ export function sourceWith(spec: SourceSpec, ids: string[], over: Partial<Source
 	return {
 		...newSource(spec),
 		window: {
-			candidates: ids.map((id) => ({ id, updatedAt: new Date(NOW).toISOString() })),
+			candidates: ids.map((id) => ({ id })),
 			truncated: false
 		},
 		...over

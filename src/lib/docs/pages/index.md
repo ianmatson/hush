@@ -3,7 +3,7 @@ title: Hush docs
 description: How Hush tracks your GitHub pull requests and issues, and how to make it work your way.
 ---
 
-Hush tracks the pull requests and issues that your saved GitHub searches find. It shows them in **views**, with whose turn it is on each one. It reads your GitHub notifications to learn quickly when something changes, and sends a push only for the facts that you choose. You can act on GitHub (approve, comment, merge) without leaving Hush.
+Hush tracks the pull requests and issues that your saved GitHub searches find. It shows them in **views**, with whose turn it is on each one. It checks GitHub about every minute while you use it, and sends a push only for the facts that you choose. You can act on GitHub (approve, comment, merge) without leaving Hush.
 
 ## What Hush is
 

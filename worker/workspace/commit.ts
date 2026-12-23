@@ -54,7 +54,6 @@ export type Observation =
 			kind: 'items';
 			read: SubjectFacts[];
 			inaccessible: ItemId[];
-			quiet: boolean;
 			quietIds?: ItemId[];
 	  }
 	| { kind: 'projects'; facets: [ItemId, ProjectFacet][]; definitions: DashProject[] }
@@ -204,12 +203,11 @@ class Draft {
 	}
 }
 
-function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[], quiet: boolean) {
+function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[]) {
 	for (const facts of read) {
 		const stored = draft.items.get(facts.id);
 		if (olderThan(facts, stored?.facts) || sameJson(facts, stored?.facts)) continue;
 		if (!draft.factsChanged.has(facts.id)) draft.factsChanged.set(facts.id, stored?.facts ?? null);
-		if (quiet) draft.quietItems.add(facts.id);
 		if (stored?.facts.state === 'open' && facts.state !== 'open') draft.closedNow.add(facts.id);
 		draft.putItem(
 			stored
@@ -230,7 +228,7 @@ function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[], 
 function applyInput(draft: Draft, input: Input, now: number) {
 	switch (input.kind) {
 		case 'items':
-			applyFacts(draft, input.read, input.inaccessible, input.quiet);
+			applyFacts(draft, input.read, input.inaccessible);
 			for (const id of input.quietIds ?? []) draft.quietItems.add(id);
 			return;
 		case 'projects': {

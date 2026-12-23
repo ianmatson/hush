@@ -3,20 +3,20 @@ title: Security
 description: For you and your org's owners, what Hush can do with GitHub access, how it keeps your token safe, and how to report a problem.
 ---
 
-Hush needs access to your GitHub notifications and repositories. This page says what it does with that access, and how it protects it. If you own a GitHub org and a member asks you to approve Hush, start with [For org owners](#for-org-owners).
+Hush needs access to your GitHub repositories. This page says what it does with that access, and how it protects it. If you own a GitHub org and a member asks you to approve Hush, start with [For org owners](#for-org-owners).
 
 ## What Hush can do on GitHub
 
-Hush signs you in with a GitHub OAuth app, with the scopes `notifications`, `repo`, `read:org`, and `project` ([why each one](/docs/github-access#what-hush-asks-for)). GitHub's Notifications API accepts only these classic scopes, so Hush cannot ask for less.
+Hush signs you in with a GitHub OAuth app, with the scopes `repo`, `read:org`, and `project` ([why each one](/docs/github-access#what-hush-asks-for)). GitHub's OAuth scopes have no narrower choice that reads private pull requests, so Hush cannot ask for less.
 
-- **Hush reads** your notifications, the pull requests and issues behind them, the results of your saved searches, and your teams.
-- **Hush writes only when you do it.** Each write is one choice that you make in the [peek](/docs/peek): approve, request changes, comment, reply to or resolve a review thread, mark a file as viewed, react, merge, auto-merge, re-run failed jobs, mark ready for review or draft, change project status, add an image or video to a comment, close, or reopen. [All writes](/docs/github-access#what-hush-does-on-github). Hush never changes your notifications on GitHub. Snooze, Mute, and Read stay in Hush.
+- **Hush reads** the results of your saved searches, the pull requests and issues in them, your project boards, and your teams.
+- **Hush writes only when you do it.** Each write is one choice that you make in the [peek](/docs/peek): approve, request changes, comment, reply to or resolve a review thread, mark a file as viewed, react, merge, auto-merge, re-run failed jobs, mark ready for review or draft, change project status, add an image or video to a comment, close, or reopen. [All writes](/docs/github-access#what-hush-does-on-github). Hush never reads or changes your notifications on GitHub. Snooze, Mute, and Read stay in Hush.
 - Hush never writes by itself: no rule, schedule, or background job changes anything on GitHub.
 - Hush reads a PR's changed files only when you open its **Files** tab, and does not keep them. It does not change repositories or settings, or use admin rights.
 
 ## For org owners
 
-Your org may allow only the OAuth apps that an owner approved. Until you approve Hush, GitHub hides your org's private repositories and notifications from Hush.
+Your org may allow only the OAuth apps that an owner approved. Until you approve Hush, GitHub hides your org's private repositories from Hush.
 
 When you approve Hush, each member who signs in to Hush can use it with their own access, and no more: Hush sees what that member sees, and it acts as that member, only when they choose an action. Approval gives Hush no access of its own to your org.
 

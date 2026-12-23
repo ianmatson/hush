@@ -2,8 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { DEFAULT_SETTINGS } from '../../src/lib/shared/settings';
 import type { SubjectFacts } from '../../src/lib/shared/subject';
 import type { ItemView, Settings, TeamDTO } from '../../src/lib/shared/types';
-import { ANALYSIS_VERSION, EFFORT, ME, NOW } from '../../src/lib/model/testing';
-import type { ItemId, SourceSpec, SourceWindow } from '../../src/lib/model/types';
+import { ANALYSIS_VERSION, EFFORT, fingerprint, ME, NOW } from '../../src/lib/model/testing';
+import type { ItemId, SourceSpec } from '../../src/lib/model/types';
+import type { SourceRead } from '../../src/lib/model/sources';
+import type { CallBudget } from '../github';
 import type { Config } from '../workspace/commit';
 import {
 	WorkspaceStore,
@@ -14,12 +16,12 @@ import {
 import type { PushMessage } from '../webpush';
 import type {
 	ItemsResult,
-	NotificationsResult,
 	ProjectStatuses,
 	Readers,
 	Channel,
 	Sender,
-	WorkspaceDeps
+	WorkspaceDeps,
+	WorkspaceMoment
 } from '../workspace/engine';
 
 export function memoryStorage(): SqlStorage & { db: DatabaseSync } {
@@ -70,29 +72,39 @@ export const configWith = (settings: Settings): Config => ({
 	projects: []
 });
 
-export const windowOf = (ids: ItemId[], at = NOW): SourceWindow => ({
-	candidates: ids.map((id) => ({ id, updatedAt: new Date(at).toISOString() })),
-	truncated: false
-});
-
 export class FakeReaders implements Readers {
-	notificationResults: NotificationsResult[] = [];
 	sourceResults: ((specs: SourceSpec[]) => Map<string, SourceRead>)[] = [];
 	facts = new Map<ItemId, SubjectFacts>();
 	itemCalls: ItemId[][] = [];
 	beforeItemsAnswer: (() => void) | null = null;
 	analyze?: Readers['analyze'];
 
-	async notifications(): Promise<NotificationsResult> {
-		return this.notificationResults.shift() ?? { status: 'not-modified', pollIntervalMs: 60_000 };
+	sourceCalls = 0;
+	beforeSourcesAnswer: ((budget: CallBudget) => void) | null = null;
+
+	async sources(specs: SourceSpec[], budget: CallBudget): Promise<Map<string, SourceRead>> {
+		this.sourceCalls++;
+		this.beforeSourcesAnswer?.(budget);
+		const next = this.sourceResults.shift() ?? this.lastSourceResult;
+		this.lastSourceResult = next;
+		return new Map([...(next?.(specs) ?? [])].map(([id, read]) => [id, this.asGithubSeesIt(read)]));
 	}
 
-	sourceCalls = 0;
+	private lastSourceResult: ((specs: SourceSpec[]) => Map<string, SourceRead>) | undefined;
 
-	async sources(specs: SourceSpec[]): Promise<Map<string, SourceRead>> {
-		this.sourceCalls++;
-		const next = this.sourceResults.shift();
-		return next ? next(specs) : new Map();
+	private asGithubSeesIt(read: SourceRead): SourceRead {
+		if (read.outcome !== 'ok') return read;
+		const candidates = read.window.candidates.map((seen) =>
+			fingerprint(seen.id, { ...seen, ...this.fingerprintIn(seen.id) })
+		);
+		return { ...read, window: { ...read.window, candidates } };
+	}
+
+	private fingerprintIn(id: ItemId) {
+		const facts = this.facts.get(id);
+		if (!facts) return {};
+		const { updatedAt, ci, reviewDecision, mergeable } = facts;
+		return { updatedAt, ci, reviewDecision, mergeable };
 	}
 
 	teamsResult: TeamDTO[] | null = [];
@@ -153,7 +165,7 @@ export function harness() {
 	store.migrate();
 	const readers = new FakeReaders();
 	const alarms: (number | null)[] = [];
-	const announced: { revision: number; viewIds: string[] }[] = [];
+	const announced: { before: WorkspaceMoment; after: WorkspaceMoment }[] = [];
 	let rejected = 0;
 	let alertAnnouncements = 0;
 	const sender = new FakeSender();
@@ -162,11 +174,12 @@ export function harness() {
 		store,
 		readers,
 		analysisBudget: 1_000_000,
+		now: () => now,
 		origin: 'https://app.hush-gh.com',
 		sender,
 		announceAlerts: () => void alertAnnouncements++,
 		setAlarm: (at) => void alarms.push(at),
-		announce: (revision, viewIds) => void announced.push({ revision, viewIds }),
+		announce: (before, after) => void announced.push({ before, after }),
 		credentialRejected: () => void rejected++
 	};
 	return {

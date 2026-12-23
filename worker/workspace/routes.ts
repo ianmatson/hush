@@ -7,6 +7,10 @@ export const ROUTE_LEASE_MS = 3 * DAY_MS;
 
 export const routeKey = (repoId: number, number: number) => `${repoId}#${number}`;
 
+export const personRoute = (userId: number) => `@${userId}`;
+
+export const teamRoute = (combinedSlug: string) => `@${combinedSlug.toLowerCase()}`;
+
 const routeOfFacts = (facts: SubjectFacts) =>
 	typeof facts.repoId === 'number' ? routeKey(facts.repoId, facts.number) : null;
 
@@ -24,6 +28,7 @@ export function routesOf(
 }
 
 export interface RouteTable {
+	readonly userId: number;
 	list(): Promise<string[]>;
 	apply(add: string[], remove: string[], now: number): Promise<void>;
 	clear(): Promise<void>;
@@ -31,6 +36,7 @@ export interface RouteTable {
 
 export function d1RouteTable(db: D1Database, userId: number): RouteTable {
 	return {
+		userId,
 		async list() {
 			const { results } = await db
 				.prepare('SELECT route FROM webhook_routes WHERE user_id = ?')

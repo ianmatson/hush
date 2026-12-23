@@ -22,7 +22,7 @@ description: Notifier for GitHub counts unread GitHub notifications on a toolbar
 | Sorting                  | None; can count only threads you participate in                     | Sections by role, status, repository, category, project status, or your rules |
 | Actions                  | None; a click opens GitHub                                          | Snooze, mute, read; approve, comment, merge; categories                       |
 | Alerts                   | Optional desktop alerts with sound; can limit them to chosen owners | Push for the facts that you choose; Web Push and Slack; quiet hours, digests  |
-| How often                | About once a minute, as GitHub allows                               | Every 5 minutes                                                               |
+| How often                | About once a minute, as GitHub allows                               | Every 1 to 3 minutes in use or with push; 15 when idle                        |
 | GitHub Enterprise Server | Yes (custom root URL)                                               | No                                                                            |
 | Latest release           | 25.6.25, 25 June 2025 (Chrome); Firefox listing older               | Beta, updated continuously                                                    |
 
@@ -30,7 +30,7 @@ description: Notifier for GitHub counts unread GitHub notifications on a toolbar
 
 **Notifier for GitHub** checks GitHub about once a minute and shows the number of unread notifications on its toolbar icon. A click opens github.com/notifications. You can turn on desktop alerts and a sound (both off by default), count only threads you participate in, and limit alerts to repositories of chosen owners. It needs a classic personal access token; fine-grained tokens do not work. It does not list, sort, or change notifications: you triage on GitHub.
 
-**Hush** shows the open pull requests and issues that the searches of your [views](/docs/views) find, in sections that you choose with [Group by](/docs/pull-requests-and-issues#group-by). Each row says [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is). You snooze, mute, or mark items read in Hush, and act on pull requests in the [peek](/docs/peek). Hush reads your notifications only to learn quickly that an item changed, and never changes them on GitHub. Push goes to every device that you turn on, and to Slack, for the [facts that you choose](/docs/notifications#what-alerts-you).
+**Hush** shows the open pull requests and issues that the searches of your [views](/docs/views) find, in sections that you choose with [Group by](/docs/pull-requests-and-issues#group-by). Each row says [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is). You snooze, mute, or mark items read in Hush, and act on pull requests in the [peek](/docs/peek). Hush does not read or change your notifications on GitHub. Push goes to every device that you turn on, and to Slack, for the [facts that you choose](/docs/notifications#what-alerts-you).
 
 ## Maintenance
 

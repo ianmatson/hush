@@ -11,12 +11,12 @@ If the org uses SAML single sign-on, and its items do not show in your views, si
 
 ## A pull request or issue is missing
 
-Hush shows only the pull requests and issues that the searches of your views find. A GitHub notification about another item does not show in Hush.
+Hush shows only the pull requests and issues that the searches of your views find. An item that only sent you a GitHub notification does not show in Hush.
 
 - Check that one of your [views](/docs/views) finds the PR or issue. If none finds it, change a view's searches, or add a view that finds it, in **Settings → Views**.
 - Views hide some items by default: drafts that others opened, and PRs and issues that bots or GitHub Apps opened. Show them in **Settings → Views → All views**. See [`dash.hideOthersDrafts`](/docs/settings#dash-hideothersdrafts) and [`dash.hideBots`](/docs/settings#dash-hidebots).
 - Hush does not show releases, CI and workflow runs, discussions, commits, security alerts, or invitations. Read them on GitHub.
-- A new item can show a few minutes after GitHub notifies you: Hush runs the searches of your views again, at most every 5 minutes. Press {{key:list.refresh}} to search now.
+- A new item can take a minute to show, and GitHub's own search can be a little late. When you come back after a pause, Hush checks at once. Press {{key:list.refresh}} to search now.
 - Snoozed and muted items do not show: press {{key:dash.showSnoozed}} to list them.
 
 ## “GitHub rejected the token”
@@ -34,7 +34,7 @@ The token no longer works: you revoked Hush on GitHub, the token expired, or a c
 
 ## An item still says it is your turn
 
-GitHub sends no notification for your own review, reply, or push. Hush sees them on the next search of your views, within about 15 minutes. Press {{key:list.refresh}} to check at once.
+Hush sees a review, reply, or push that you did on GitHub at its next check, within about a minute while you use Hush. Press {{key:list.refresh}} to check at once.
 
 ## Pushes do not arrive
 
@@ -48,7 +48,7 @@ GitHub sends no notification for your own review, reply, or push. Hush sees them
 5. On iPhone and iPad, push works only when Hush is on the Home Screen.
 6. **Remove** the device from the list, and add it again.
 
-Pushes can come a few minutes after the event: Hush checks GitHub every 5 minutes while push is on.
+Pushes can come a few minutes after the event: Hush checks GitHub at least every 3 minutes while push is on.
 
 ## Slack alerts do not arrive
 
@@ -87,7 +87,7 @@ If items of an org with the Hush GH app still update only every few minutes, che
 - **The org approved Hush.** The app sends changes, but Hush reads each item with your own access. See [When an org is missing](/docs/github-access#when-an-org-is-missing).
 - **The app has the repository.** An owner can install the app on selected repositories only. **Manage** in **Settings → Account → Instant updates** opens the list on GitHub.
 - **The app is not suspended.** An owner can suspend it; Hush then says “An owner suspended the app”.
-- **The change is one that webhooks cover.** CI of pull requests from forks, and new items, come from polling. See [Instant updates](/docs/github-access#instant-updates).
+- **The change is one that webhooks cover.** CI of pull requests from forks, and some new items, come from the searches of your views. See [Instant updates](/docs/github-access#instant-updates).
 
 ## Hush looks out of date
 

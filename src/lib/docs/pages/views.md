@@ -68,17 +68,17 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 
 Hush opens your start view when you open the app (`app.hush-gh.com` or `/v`). By default, this is your first view. To change it, choose a view in **Settings → Views → All views → Start with**. This browser remembers the choice.
 
-## Views and GitHub notifications
+## How views stay up to date
 
-Hush tracks the pull requests and issues that your views find. Your GitHub notifications are only a signal: they tell Hush quickly that a tracked item changed, and Hush then reads that item again.
+Hush tracks the pull requests and issues that your views find. It runs the searches of all your views again and again, and reads an item's details only when the result says that the item changed.
 
-- Hush checks your notifications every few minutes. A notification about an item that no view finds is ignored.
-- A notification about an item that Hush does not track yet runs the searches of your views again, at most every 5 minutes. If a search finds the item now, Hush tracks it.
-- Some changes come with no notification, such as CI results or your own review. The next search of your views finds them, within about 15 minutes.
+- While you use Hush, it checks about every minute. With push on, it checks every 3 minutes when you are away. See [Limits](/docs/limits).
+- A check finds new items, and also CI results, reviews, comments, and merge conflicts of the items that you have.
+- With the [Hush GH app](/docs/github-access#instant-updates), changes arrive in seconds.
 - When the searches of all your views stop finding an item (for example, a review request ended), it leaves your views, and Hush stops watching it. A merged or closed item first stays in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed).
 - When you change your views, Hush stops at once to track the items that no view finds now.
 
-Hush never changes your notifications on GitHub: it does not mark them as read or done, and it does not unsubscribe you.
+Hush does not read or change your GitHub notifications. An item that sent you a notification shows in Hush only when a view finds it.
 
 ## Change or delete a view
 

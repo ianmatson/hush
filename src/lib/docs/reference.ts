@@ -51,14 +51,14 @@ import { DEFAULT_ROWS, ROW_PARTS } from '$lib/shared/row-parts';
 import { DEFAULT_TABLE_COLUMNS, ROW_LAYOUTS, TABLE_COLUMNS } from '$lib/shared/row-layout';
 import {
 	ALERT_HISTORY_MS,
-	DISCOVERY_GAP_MS,
 	MAX_INDIVIDUAL_PUSHES,
 	MAX_ANALYSIS_QUEUE,
-	NOTIFICATIONS_ACTIVE_MS,
-	NOTIFICATIONS_IDLE_MS,
 	PAUSE_AFTER_NO_PUSH_MS,
 	PAUSE_AFTER_WITH_PUSH_MS,
-	SOURCE_EVERY_MS,
+	PULSE_ACTIVE_MS,
+	PULSE_IDLE_MS,
+	PULSE_IN_USE_MS,
+	SAFETY_READ_EVERY_MS,
 	TEAMS_EVERY_MS
 } from '../../../worker/workspace/work';
 import {
@@ -139,7 +139,7 @@ A snooze that ends always alerts you.
 	},
 	pushDigestMinutes: {
 		type: 'number or null',
-		body: `Send alerts together: what comes in waits, and one alert lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${NOTIFICATIONS_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each alert goes at once.
+		body: `Send alerts together: what comes in waits, and one alert lists it every this many minutes (${DIGEST_MINUTES.min} to ${DIGEST_MINUTES.max}). Hush checks GitHub every ${PULSE_ACTIVE_MS / MINUTE_MS} minutes, so a digest can come a few minutes late. \`null\` (default): each alert goes at once.
 
 \`\`\`json settings
 { "pushDigestMinutes": 60 }
@@ -208,7 +208,7 @@ When you turn it on, or add an \`about:\` condition, Hush checks the PRs and iss
 - \`sections\` (optional): up to ${MAX_VIEW_SECTIONS} custom sections, each \`{ "name", "rule" }\`: a unique name of up to ${MAX_NAME_CHARS} characters, and a rule in the [query language](/docs/query-language). An item goes into the first section whose rule matches, then **Everything else**. \`"groupBy": "custom"\` needs at least one. See [Custom sections](/docs/pull-requests-and-issues#custom-sections).
 A view needs at least one search, and you keep at least one view.
 
-Hush runs each search about every ${SOURCE_EVERY_MS / MINUTE_MS} minutes while it checks GitHub. A notification about a PR or issue that Hush does not track yet runs them again, at most every ${DISCOVERY_GAP_MS / MINUTE_MS} minutes. An item that no search finds any more leaves the view, and Hush stops watching it. When you change \`views\`, the items that no view finds now stop at once.
+Hush runs each search about every minute while you use it, every ${PULSE_ACTIVE_MS / MINUTE_MS} minutes with push on, and every ${PULSE_IDLE_MS / MINUTE_MS} minutes when idle. An item that no search finds any more leaves the view, and Hush stops watching it. When you change \`views\`, the items that no view finds now stop at once.
 
 A change to \`views\` replaces the whole list. To add a view, write the defaults below and your new one.
 
@@ -543,25 +543,27 @@ function limitsReference(): string {
 			? `${ms / DAY_MS} days`
 			: ms >= HOUR_MS
 				? `${ms / HOUR_MS} hours`
-				: `${ms / MINUTE_MS} minutes`;
+				: ms === MINUTE_MS
+					? 'minute'
+					: `${ms / MINUTE_MS} minutes`;
 	return table(
 		['What', 'Limit'],
 		[
 			[
-				'Poll for new notifications, when Hush is open or push is on',
-				`every ${dur(NOTIFICATIONS_ACTIVE_MS)}`
+				'The searches of your views, while you use Hush',
+				`run every ${dur(PULSE_IN_USE_MS)}; refresh any time`
 			],
 			[
-				'Poll when idle (no open tab for 15 minutes, no push devices)',
-				`every ${dur(NOTIFICATIONS_IDLE_MS)}`
+				'The searches, when you used Hush in the last 15 minutes or push is on',
+				`run every ${dur(PULSE_ACTIVE_MS)}`
 			],
 			[
-				'The searches of your views',
-				`run every ${dur(SOURCE_EVERY_MS)} while Hush polls; refresh any time`
+				'The searches when idle, or when your GitHub quota is almost used',
+				`run every ${dur(PULSE_IDLE_MS)}`
 			],
 			[
-				'Searches run again for a notification about an untracked PR or issue',
-				`at most every ${dur(DISCOVERY_GAP_MS)}`
+				'An item that did not change in any search result',
+				`read again every ${dur(SAFETY_READ_EVERY_MS)}`
 			],
 			['Your teams', `looked up again every ${dur(TEAMS_EVERY_MS)}`],
 			[

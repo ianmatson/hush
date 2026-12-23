@@ -33,6 +33,8 @@ import { authorizationJson, settingsAuthorization } from '../../src/lib/shared/v
 import { compileViews } from '../../src/lib/model/compile';
 import { createEvaluator } from '../../src/lib/model/evaluate';
 import { presentItems, type ItemsResponse, type ViewRow } from '../../src/lib/model/present';
+import { itemsPatch } from '../../src/lib/model/patch';
+import type { SubjectFacts } from '../../src/lib/shared/subject';
 import { parseCategoryFeed, parseViewFeed } from '../../src/lib/shared/views';
 import { itemFeedEntry, type FeedEntry } from '../feed-entries';
 import {
@@ -57,9 +59,10 @@ import {
 	WorkspaceEngine,
 	type Channel,
 	type Sender,
-	type WorkspaceDeps
+	type WorkspaceDeps,
+	type WorkspaceMoment
 } from './engine';
-import type { Sync } from './work';
+import { nextPulse, type Sync } from './work';
 import { githubReaders, modelAnalyzer, type Credential } from './readers';
 import { d1RouteTable } from './routes';
 import { webhooksEnabled } from '../webhooks';
@@ -218,10 +221,11 @@ export class Workspace extends DurableObject<Env> {
 			sender: this.sender(),
 			origin: this.env.APP_URL,
 			analysisBudget: dailyTokenBudget(this.env),
+			now: Date.now,
 			setAlarm: (at) => {
 				this.wantedAlarm = at;
 			},
-			announce: (revision, views) => this.broadcast({ type: 'items', revision, views }),
+			announce: (before, after) => this.announceItems(before, after),
 			announceAlerts: () => this.broadcast({ type: 'alerts' }),
 			credentialRejected: () => {
 				const account = this.account();
@@ -231,6 +235,15 @@ export class Workspace extends DurableObject<Env> {
 					);
 			}
 		};
+	}
+
+	private announceItems(before: WorkspaceMoment, after: WorkspaceMoment) {
+		if (!this.ctx.getWebSockets().length) return;
+		const shown = ({ data, at }: WorkspaceMoment) => this.present(data, at);
+		this.broadcast({
+			type: 'items',
+			patch: before.at > 0 ? itemsPatch(shown(before), shown(after)) : null
+		});
 	}
 
 	private open(): WorkspaceEngine | null {
@@ -397,9 +410,9 @@ export class Workspace extends DurableObject<Env> {
 		const sync = engine.schedule;
 		const now = Date.now();
 		return {
-			lastPollAt: sync.notifications.lastPollAt,
+			lastPollAt: sync.checkedAt,
 			lastError: sync.lastError,
-			nextPollAt: sync.lifecycle === 'active' ? sync.notifications.dueAt : null,
+			nextPollAt: sync.lifecycle === 'active' ? nextPulse(sync, now) : null,
 			lastWebhookAt: sync.lastWebhookAt ?? null,
 			smartDecisionsPaused:
 				sync.retryAt.ai > now && sync.analysisUsage.tokens >= dailyTokenBudget(this.env),
@@ -496,12 +509,16 @@ export class Workspace extends DurableObject<Env> {
 		return { items: engine.schedule.analysis.length };
 	}
 
-	async recheck(repo: string, number: number, nodeId?: string): Promise<{ ok: true }> {
+	async observe(facts: SubjectFacts, startedAt: number): Promise<void> {
+		(await this.active()).observe(facts, startedAt, Date.now());
+		await this.settle();
+	}
+
+	async recheck(repo: string, number: number): Promise<{ ok: true }> {
 		const engine = await this.active();
-		const known = engine.itemAt(repo, number) ?? nodeId;
-		if (!known) return { ok: true };
-		engine.requestRead([known], 'interactive', Date.now());
-		await this.runNow();
+		const id = engine.itemAt(repo, number);
+		if (id) await engine.recheck(id, Date.now);
+		await this.settle();
 		return { ok: true };
 	}
 
@@ -608,7 +625,7 @@ export class Workspace extends DurableObject<Env> {
 			items: this.present(data, Date.now()),
 			status: {
 				lifecycle: sync?.lifecycle ?? 'active',
-				lastPollAt: sync?.notifications.lastPollAt ?? null
+				lastPollAt: sync?.checkedAt ?? null
 			}
 		};
 	}

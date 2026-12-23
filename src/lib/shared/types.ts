@@ -1,6 +1,7 @@
 import type { Activity } from './activity';
 import type { Snapshot } from './changes';
 import type { SnoozeChoice } from './item-snooze';
+import type { ItemsPatch } from '../model/patch';
 // Types shared by the Worker (worker/) and the SPA (src/).
 
 export type Ask =
@@ -586,7 +587,7 @@ export interface PeekStack {
  */
 export type LiveMessage =
 	| { type: 'alerts' }
-	| { type: 'items'; revision: number; views: string[] }
+	| { type: 'items'; patch: ItemsPatch | null }
 	| { type: 'settings' }
 	/** A poll started (on) or ended: open tabs show "Syncing…". */
 	| { type: 'syncing'; on: boolean }

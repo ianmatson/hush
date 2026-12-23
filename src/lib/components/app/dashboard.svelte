@@ -79,7 +79,7 @@
 	import LayoutOffer from './layout-offer.svelte';
 	import { palette } from '$lib/palette.svelte';
 	import AppMenu from './app-menu.svelte';
-	import { meQuery } from '$lib/queries';
+	import { meQuery, peekQuery } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
 	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { keepHeldRow } from '$lib/shared/held-row';
@@ -102,6 +102,7 @@
 	import RowsSkeleton from './rows-skeleton.svelte';
 
 	let { view }: { view: ItemView } = $props();
+	const PREFETCH_AFTER_MS = 500;
 	type Showing = DashKind | 'both';
 	const showingOptions = (v: ItemView): Showing[] => {
 		const kinds = viewKinds(v);
@@ -302,6 +303,16 @@
 	$effect(() => {
 		void cursorPlace;
 		page?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' });
+	});
+	const nextInList = $derived(owns ? navigable[selectedIndex + 1] : undefined);
+	const nextInListId = $derived(nextInList?.id);
+	$effect(() => {
+		if (!nextInListId) return;
+		const timer = setTimeout(
+			() => nextInList && queryClient.prefetchQuery(peekQuery(nextInList.repo, nextInList.number)),
+			PREFETCH_AFTER_MS
+		);
+		return () => clearTimeout(timer);
 	});
 	const peekedId = $derived(peekItem?.id);
 	$effect(() => {

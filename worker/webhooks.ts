@@ -1,20 +1,38 @@
 import type { Env } from './db';
-import { routeKey } from './workspace/routes';
+import { personRoute, routeKey, teamRoute } from './workspace/routes';
 
 export const MAX_ROUTES_PER_DELIVERY = 50;
 
 export const webhooksEnabled = (env: Env) => !!env.GITHUB_APP_ID && !!env.GITHUB_WEBHOOK_SECRET;
 
+interface Person {
+	id?: number;
+}
+
+interface Team {
+	slug?: string;
+}
+
 interface Numbered {
 	number?: number;
+}
+
+interface Subject extends Numbered {
+	user?: Person | null;
+	assignees?: Person[];
+	requested_reviewers?: Person[];
+	requested_teams?: Team[];
 }
 
 export interface WebhookPayload {
 	action?: string;
 	installation?: { id?: number };
-	repository?: { id?: number };
-	pull_request?: Numbered;
-	issue?: Numbered;
+	repository?: { id?: number; owner?: { login?: string } };
+	pull_request?: Subject;
+	issue?: Subject;
+	assignee?: Person | null;
+	requested_reviewer?: Person;
+	requested_team?: Team;
 	check_suite?: { pull_requests?: (Numbered & { base?: { repo?: { id?: number } } })[] };
 }
 
@@ -42,12 +60,48 @@ const ITEMS_OF_EVENT: Record<string, (payload: WebhookPayload) => Located[]> = {
 			: []
 };
 
+const ENTERS_EVERY_VIEW = new Set(['opened', 'reopened', 'ready_for_review']);
+
+function concernedBy(event: string, payload: WebhookPayload): { people: Person[]; teams: Team[] } {
+	const { action = '', assignee, requested_reviewer, requested_team } = payload;
+	const subject =
+		event === 'pull_request' ? payload.pull_request : event === 'issues' ? payload.issue : null;
+	if (subject && ENTERS_EVERY_VIEW.has(action))
+		return {
+			people: [
+				subject.user,
+				...(subject.assignees ?? []),
+				...(subject.requested_reviewers ?? [])
+			].filter((person) => !!person),
+			teams: subject.requested_teams ?? []
+		};
+	if (subject && action === 'assigned') return { people: assignee ? [assignee] : [], teams: [] };
+	if (subject && action === 'review_requested')
+		return {
+			people: requested_reviewer ? [requested_reviewer] : [],
+			teams: requested_team ? [requested_team] : []
+		};
+	return { people: [], teams: [] };
+}
+
+function readerRoutes(event: string, payload: WebhookPayload): string[] {
+	const { people, teams } = concernedBy(event, payload);
+	const org = payload.repository?.owner?.login;
+	return [
+		...people.flatMap(({ id }) => (Number.isInteger(id) ? [personRoute(id!)] : [])),
+		...teams.flatMap(({ slug }) => (org && slug ? [teamRoute(`${org}/${slug}`)] : []))
+	];
+}
+
 export function routeKeysOf(event: string, payload: WebhookPayload): string[] {
 	const located = ITEMS_OF_EVENT[event]?.(payload) ?? [];
-	const keys = located.flatMap(({ repoId, number }) =>
+	const items = located.flatMap(({ repoId, number }) =>
 		Number.isInteger(repoId) && Number.isInteger(number) ? [routeKey(repoId!, number!)] : []
 	);
-	return [...new Set(keys)].slice(0, MAX_ROUTES_PER_DELIVERY);
+	return [...new Set([...items, ...readerRoutes(event, payload)])].slice(
+		0,
+		MAX_ROUTES_PER_DELIVERY
+	);
 }
 
 const HEX_SIGNATURE = /^sha256=([0-9a-f]{64})$/i;

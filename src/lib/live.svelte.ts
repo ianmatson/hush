@@ -1,4 +1,6 @@
 import type { LiveMessage, MeDTO } from '$lib/shared/types';
+import { patchedItems, patchFits, type ItemsPatch } from '$lib/model/patch';
+import type { ItemsResponse } from '$lib/model/present';
 import { keys, queryClient } from '$lib/queries';
 import { live } from '$lib/live-state.svelte';
 import {
@@ -15,12 +17,20 @@ import {
 const PING_EVERY = 30_000;
 const MAX_BACKOFF = 60_000;
 
+function showItems(patch: ItemsPatch | null) {
+	const shown = queryClient.getQueryData<ItemsResponse>(keys.items);
+	const loading = queryClient.isFetching({ queryKey: keys.items }) > 0;
+	if (!patch || !shown || loading || !patchFits(shown, patch))
+		return queryClient.invalidateQueries({ queryKey: keys.items });
+	queryClient.setQueryData(keys.items, patchedItems(shown, patch));
+}
+
 function apply(m: LiveMessage) {
 	switch (m.type) {
 		case 'alerts':
 			return queryClient.invalidateQueries({ queryKey: keys.alerts });
 		case 'items':
-			return queryClient.invalidateQueries({ queryKey: keys.items });
+			return showItems(m.patch);
 		case 'settings':
 			return queryClient.invalidateQueries({ queryKey: keys.me });
 		case 'syncing':

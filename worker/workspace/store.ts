@@ -1,4 +1,5 @@
-import type { Item, Source, ViewState } from '../../src/lib/model/types';
+import type { PushMark } from '../../src/lib/shared/push-policy';
+import type { Item, ItemId, Source, ViewState } from '../../src/lib/model/types';
 import type { AlertCause, CommitResult, Config, WorkspaceData } from './commit';
 
 export type SqlValue = string | number | null;
@@ -16,6 +17,9 @@ export interface SqlStorage {
 }
 
 export const WORKSPACE_SCHEMA_VERSION = 1;
+
+const PENDING = `json_extract(delivery, '$.status') = 'pending'`;
+const SENT = `json_extract(delivery, '$.status') = 'sent'`;
 
 export const WORKSPACE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS items (
@@ -39,6 +43,9 @@ CREATE TABLE IF NOT EXISTS alerts (
   created_at INTEGER NOT NULL,
   delivery TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS alerts_by_age ON alerts (created_at);
+CREATE INDEX IF NOT EXISTS alerts_pending ON alerts (item_id) WHERE ${PENDING};
+CREATE INDEX IF NOT EXISTS alerts_sent ON alerts (item_id) WHERE ${SENT};
 `;
 
 const CONFIG_KEY = 'config';
@@ -208,7 +215,7 @@ export class WorkspaceStore {
 
 	private addAlert(alert: AlertCause, now: number) {
 		const pending = this.rows<AlertRow>(
-			`SELECT * FROM alerts WHERE item_id = ? AND id != ? AND json_extract(delivery, '$.status') = 'pending'`,
+			`SELECT * FROM alerts WHERE item_id = ? AND id != ? AND ${PENDING}`,
 			alert.itemId,
 			alert.id
 		).map(alertOf);
@@ -242,19 +249,18 @@ export class WorkspaceStore {
 	}
 
 	pendingAlerts(): StoredAlert[] {
-		return this.rows<AlertRow>(
-			`SELECT * FROM alerts WHERE json_extract(delivery, '$.status') = 'pending' ORDER BY created_at`
-		).map(alertOf);
+		return this.rows<AlertRow>(`SELECT * FROM alerts WHERE ${PENDING} ORDER BY created_at`).map(
+			alertOf
+		);
 	}
 
-	lastPushes(): Map<string, { pushedAt: number; reason: string }> {
-		const rows = this.rows<{ item_id: string; reasons: string; at: number }>(
-			`SELECT item_id, reasons, json_extract(delivery, '$.at') AS at FROM alerts
-       WHERE json_extract(delivery, '$.status') = 'sent' ORDER BY at`
+	lastPushOf(itemId: ItemId): PushMark | null {
+		const [row] = this.rows<{ reasons: string; at: number }>(
+			`SELECT reasons, json_extract(delivery, '$.at') AS at FROM alerts
+       WHERE item_id = ? AND ${SENT} ORDER BY at DESC LIMIT 1`,
+			itemId
 		);
-		return new Map(
-			rows.map((row) => [row.item_id, { pushedAt: row.at, reason: JSON.parse(row.reasons)[0] }])
-		);
+		return row ? { pushedAt: row.at, reason: JSON.parse(row.reasons)[0] } : null;
 	}
 
 	alertHistory(limit: number): StoredAlert[] {

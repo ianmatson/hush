@@ -58,13 +58,8 @@ export interface SourceSpec {
 	query: string;
 }
 
-export interface SourceCandidate {
-	id: ItemId;
-	updatedAt: string;
-}
-
 export interface SourceWindow {
-	candidates: SourceCandidate[];
+	candidates: { id: ItemId }[];
 	truncated: boolean;
 }
 

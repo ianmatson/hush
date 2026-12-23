@@ -118,7 +118,7 @@ export function refetchUnlessLive(...queryKeys: QueryKey[]): Promise<unknown> {
 }
 
 /**
- * Without the live socket: the server gets new data only when it polls GitHub (every 5 or 15
+ * Without the live socket: the server gets new data only when it polls GitHub (every 1 to 15
  * minutes), so refresh just after each poll; focus still refreshes at once. Falls back to every
  * minute while the next poll time is unknown or past (a poll can run late).
  */
@@ -151,11 +151,13 @@ export const alertsQuery = () =>
 		refetchInterval: afterNextPoll(10_000)
 	});
 
+const LIVE_ITEMS_FRESH_MS = 5 * MINUTE_MS;
+
 export const itemsQuery = () =>
 	queryOptions({
 		queryKey: keys.items,
 		queryFn: api.items,
-		staleTime: MINUTE_MS,
+		staleTime: () => (live.connected ? LIVE_ITEMS_FRESH_MS : MINUTE_MS),
 		refetchInterval: afterNextPoll(5_000)
 	});
 

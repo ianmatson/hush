@@ -37,7 +37,7 @@ export const COMPARE_INDEX: MarkdownPage & { path: string } = {
 
 **GitHub's own inbox is free and built in, and sorts by time. Other tools add a desktop app (Gitify, Neat), a self-hosted web inbox (Octobox), terminal sections of pull requests and issues (gh-dash), a toolbar badge (Notifier for GitHub), team code review (Graphite), or a cleanup command (gh-hush). Hush is a web app for your GitHub work, in views that you define, with pushes for the facts that you choose.**
 
-Most of these tools are notification inboxes. Hush is not: it reads your notifications only to learn that an item changed, and never changes them. gh-dash is the closest match, because it also builds sections from searches.
+Most of these tools are notification inboxes. Hush is not: it runs your saved searches, and does not read or change your notifications. gh-dash is the closest match, because it also builds sections from searches.
 
 Each comparison below lists where the other tool is better, where Hush is better, and its sources. We checked every fact on ${LAST_CHECKED}.
 

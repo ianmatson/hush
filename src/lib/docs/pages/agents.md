@@ -192,4 +192,4 @@ An item with the `security` label is in Security. Jev also puts an item there wh
 
 When a user asks why an item is their turn, the answer is in [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is) and the [turn reasons](/docs/pull-requests-and-issues#order-and-reasons). The item's row also says it: its reason (“CI failing”). Categories show on the row, but they do not change whose turn it is.
 
-When a user asks why a pull request or issue is missing, see [Views and GitHub notifications](/docs/views#views-and-github-notifications): Hush shows only the items that the searches of the user's views find. A GitHub notification about another item does not show in Hush.
+When a user asks why a pull request or issue is missing, see [How views stay up to date](/docs/views#how-views-stay-up-to-date): Hush shows only the items that the searches of the user's views find. An item that only sent a GitHub notification does not show in Hush.

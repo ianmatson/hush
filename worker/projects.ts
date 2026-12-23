@@ -13,6 +13,8 @@ import {
 import { SOURCE_RESULTS_MAX } from '../src/lib/shared/item-views';
 import type { DashProject } from '../src/lib/shared/types';
 import {
+	FINGERPRINT_FIELDS,
+	fingerprintOf,
 	githubStatusMessage,
 	graphql,
 	type CallBudget,
@@ -53,10 +55,7 @@ const friendly = (errors: string[]) =>
 
 const BOARD_ITEMS = `query($o: String!, $n: Int!, $f: String!, $first: Int!) {
   repositoryOwner(login: $o) { ... on ProjectV2Owner { projectV2(number: $n) {
-    items(first: $first, query: $f) { totalCount nodes { content { __typename
-      ... on PullRequest { id number updatedAt repository { nameWithOwner } }
-      ... on Issue { id number updatedAt repository { nameWithOwner } }
-    } } }
+    items(first: $first, query: $f) { totalCount nodes { content { ${FINGERPRINT_FIELDS} } } }
   } } }
 }`;
 
@@ -110,13 +109,7 @@ export async function boardShort(
 				truncatedSections.add(query.section);
 			for (const item of project.items?.nodes ?? []) {
 				const n = item?.content;
-				if (n?.id && n.repository?.nameWithOwner)
-					hits.push({
-						query,
-						id: n.id,
-						key: `${n.repository.nameWithOwner}#${n.number}`,
-						updatedAt: n.updatedAt
-					});
+				if (n?.id) hits.push({ query, ...fingerprintOf(n) });
 			}
 		})
 	);

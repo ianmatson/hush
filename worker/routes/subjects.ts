@@ -10,7 +10,7 @@ const NOT_FOUND = 'GitHub did not find this PR or issue. Maybe you have no acces
 // --- Quick check -----------------------------------------------------------
 
 const app = routes()
-	/** You came back from a PR or issue on GitHub: look at it again now, not in 15 minutes. */
+	/** You came back from a PR or issue on GitHub: look at it again now. */
 	.post('/api/recheck', json<{ repo: string; number: number }>(), async (c) => {
 		const u = c.get('user');
 		const body = c.req.valid('json') as { repo?: unknown; number?: unknown };
@@ -31,13 +31,14 @@ const app = routes()
 		if (!isGitHubName(owner) || !isGitHubName(repo) || !Number.isInteger(number) || number < 1)
 			return c.json({ error: 'Not a PR or issue.' }, 400);
 		try {
+			const startedAt = Date.now();
 			const found = await fetchPeek(await userToken(c.env, u), u.login, owner, repo, number);
 			if (!found) return c.json({ error: NOT_FOUND }, 404);
 			if (found.subject)
 				c.executionCtx.waitUntil(
 					workspace(c.env, u.id)
-						.recheck(`${owner}/${repo}`, number, found.subject.id)
-						.catch((error: Error) => console.error('peek recheck failed', error.message))
+						.observe(found.subject, startedAt)
+						.catch((error: Error) => console.error('peek facts not stored', error.message))
 				);
 			return c.json(found.peek satisfies PeekDTO, 200, {
 				'Cache-Control': 'private, no-store'

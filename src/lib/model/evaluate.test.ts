@@ -99,7 +99,7 @@ describe('membership', () => {
 describe('search filters', () => {
 	const foundBy = (ids: string[]) => () => ({
 		window: {
-			candidates: ids.map((id) => ({ id, updatedAt: new Date(NOW).toISOString() })),
+			candidates: ids.map((id) => ({ id })),
 			truncated: false
 		}
 	});

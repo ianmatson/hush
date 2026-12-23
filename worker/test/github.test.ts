@@ -1,19 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	DETAILS_TTL,
+	CallBudget,
 	failedWriteStatus,
-	fetchDetails,
+	fetchItems,
 	fetchTeams,
 	fetchPeek,
 	fetchPeekOlder,
-	fetchSubjects,
-	forTeams,
 	gh,
 	graphql,
 	graphqlFailure,
 	graphqlWriteFailure,
-	listNotifications,
-	needsDetails,
 	peekEntryFromRest,
 	rateLimitRetryAt,
 	refusal,
@@ -87,7 +83,7 @@ describe('gh', () => {
 });
 
 describe('searchShort', () => {
-	it('asks only for IDs and update times, and keys each hit', async () => {
+	it('asks for a fingerprint of each item, and not for its details', async () => {
 		const sent: string[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -96,9 +92,10 @@ describe('searchShort', () => {
 				const node = {
 					__typename: 'PullRequest',
 					id: 'PR_1',
-					number: 7,
 					updatedAt: '2026-09-02T00:00:00Z',
-					repository: { nameWithOwner: 'o/r' }
+					mergeable: 'MERGEABLE',
+					reviewDecision: 'APPROVED',
+					statusCheckRollup: { state: 'SUCCESS' }
 				};
 				return new Response(
 					JSON.stringify({ data: { s0: { nodes: [node] }, s1: { nodes: [node] } } })
@@ -111,11 +108,15 @@ describe('searchShort', () => {
 		];
 		const r = await searchShort('t', q);
 		expect(sent).toHaveLength(1);
-		expect(sent[0]).not.toMatch(/statusCheckRollup|reviewThreads/);
-		expect(r.hits.map((h) => [h.query.section, h.key])).toEqual([
-			['mine', 'o/r#7'],
-			['reviewed', 'o/r#7']
-		]);
+		expect(sent[0]).not.toMatch(/reviewThreads|comments/);
+		const fingerprint = {
+			id: 'PR_1',
+			updatedAt: '2026-09-02T00:00:00Z',
+			ci: 'SUCCESS',
+			reviewDecision: 'APPROVED',
+			mergeable: 'MERGEABLE'
+		};
+		expect(r.hits).toEqual(q.map((query) => ({ query, ...fingerprint })));
 	});
 
 	it('asks again in halves when GitHub takes too long', async () => {
@@ -153,29 +154,8 @@ describe('searchShort', () => {
 	});
 });
 
-describe('fetchDetails', () => {
-	it('does not replace subject facts from a partial node while retaining other complete nodes', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () =>
-				Response.json({
-					data: {
-						nodes: [
-							{ id: 'PR_1', __typename: 'PullRequest', labels: null },
-							{ id: 'I_2', __typename: 'Issue' }
-						]
-					},
-					errors: [{ message: 'Labels failed', path: ['nodes', 0, 'labels'] }]
-				})
-			)
-		);
-		const result = await fetchDetails('t', 'ian', ['PR_1', 'I_2']);
-		expect(result.subjects.has('PR_1')).toBe(false);
-		expect(result.subjects.has('I_2')).toBe(true);
-		expect(result.errors).toEqual(['Labels failed']);
-	});
-
-	it('reads the full facts by node ID, 20 in a request', async () => {
+describe('fetchItems', () => {
+	it('reads the full facts by node ID, 8 in a request', async () => {
 		const asked: string[][] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -203,13 +183,43 @@ describe('fetchDetails', () => {
 			})
 		);
 		const ids = Array.from({ length: 45 }, (_, i) => `I_${i}`);
-		const r = await fetchDetails('t', 'ian', ids);
-		expect(asked.map((a) => a.length)).toEqual([20, 20, 5]);
-		expect(r.subjects.size).toBe(45);
+		const r = await fetchItems('t', 'ian', ids);
+		expect(asked.map((a) => a.length)).toEqual([8, 8, 8, 8, 8, 5]);
+		expect(r.read).toHaveLength(45);
+	});
+
+	it.each(['FORBIDDEN', 'NOT_FOUND'])(
+		'does not call an item inaccessible after a pathless %s error',
+		async (type) => {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(async () => Response.json({ errors: [{ message: 'Unavailable', type }] }))
+			);
+			const reads = await fetchItems('t', 'ian', ['I_1', 'I_2']);
+			expect(reads).toMatchObject({ inaccessible: [], failed: ['I_1', 'I_2'] });
+		}
+	);
+
+	it('reads a timed-out request again in halves and keeps the half that answered', async () => {
+		const asked: string[][] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				const ids = body(init).variables.ids as string[];
+				asked.push(ids);
+				return ids.includes('I_2')
+					? new Response('', { status: 502 })
+					: Response.json({ data: { nodes: [{ __typename: 'Issue', id: 'I_1' }] } });
+			})
+		);
+		const reads = await fetchItems('t', 'ian', ['I_1', 'I_2']);
+		expect(asked).toEqual([['I_1', 'I_2'], ['I_1'], ['I_2']]);
+		expect(reads.read.map((facts) => facts.id)).toEqual(['I_1']);
+		expect(reads.failed).toEqual(['I_2']);
 	});
 });
 
-describe('notification rate limits', () => {
+describe('rate limits', () => {
 	const now = Date.parse('2026-10-17T12:00:00Z');
 	const resetAt = now + 45 * 60_000;
 	const headers = (values: Record<string, string>) => new Headers(values);
@@ -245,148 +255,29 @@ describe('notification rate limits', () => {
 		).toBeUndefined();
 	});
 
-	it('fails the whole read and keeps the old checkpoint when a later page fails', async () => {
+	it('notes the quota GitHub reports, and a token it rejects', async () => {
+		const quota = {
+			'X-RateLimit-Remaining': '4200',
+			'X-RateLimit-Limit': '5000',
+			'X-RateLimit-Reset': String(resetAt / 1000)
+		};
 		vi.stubGlobal(
 			'fetch',
 			vi
 				.fn()
-				.mockResolvedValueOnce(
-					Response.json([], {
-						headers: {
-							'Last-Modified': 'new',
-							Link: '<https://api.github.com/notifications?page=2>; rel="next"'
-						}
-					})
-				)
-				.mockResolvedValueOnce(
-					new Response('{}', { status: 429, headers: { 'Retry-After': '120' } })
-				)
+				.mockResolvedValueOnce(Response.json({ data: {} }, { headers: quota }))
+				.mockResolvedValueOnce(new Response('{}', { status: 401 }))
 		);
-		const page = await listNotifications('t', { ifModifiedSince: 'old' });
-		expect(page).toMatchObject({ status: 429, items: [], lastModified: null });
-		expect(page.retryAt).toBeGreaterThan(Date.now());
-	});
-
-	it('reports the Retry-After time with the notification page', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () =>
-					new Response('{}', {
-						status: 403,
-						headers: { 'Retry-After': '120', 'X-RateLimit-Remaining': '10' }
-					})
-			)
-		);
-		const before = Date.now();
-		const page = await listNotifications('t', {});
-		expect(page.retryAt).toBeGreaterThanOrEqual(before + 120_000);
-		expect(page.retryAt).toBeLessThanOrEqual(Date.now() + 120_000);
+		const budget = new CallBudget(5);
+		await graphql('t', 'query { viewer { login } }', {}, budget);
+		expect(budget.quota).toEqual({ remaining: 4200, limit: 5000, resetAt });
+		expect(budget.open).toBe(true);
+		await graphql('t', 'query { viewer { login } }', {}, budget);
+		expect(budget).toMatchObject({ unauthorized: true, open: false });
 	});
 });
 
-describe('subject reads with partial GraphQL responses', () => {
-	it.each(['FORBIDDEN', 'NOT_FOUND'])(
-		'does not acknowledge a batch after a pathless %s error',
-		async (type) => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(async () => Response.json({ errors: [{ message: 'Unavailable', type }] }))
-			);
-			const refs = [1, 2].map((number) => ({ key: 'n' + number, owner: 'o', repo: 'r', number }));
-			const reads = await fetchSubjects('t', refs, 'ian');
-			expect(reads.deletedOrNoAccess.size).toBe(0);
-		}
-	);
-	it('marks a definitively missing subject as unavailable instead of retryable', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () => Response.json({ data: { t0: { issueOrPullRequest: null } } }))
-		);
-		const reads = await fetchSubjects(
-			't',
-			[{ key: 'n1', owner: 'o', repo: 'r', number: 1 }],
-			'ian'
-		);
-		expect(reads.deletedOrNoAccess).toEqual(new Set(['n1']));
-		expect(reads.githubDidNotAnswer.size).toBe(0);
-	});
-	it.each([403, 500])(
-		'reports every subject of a chunk that GitHub refused with %i',
-		async (status) => {
-			vi.stubGlobal(
-				'fetch',
-				vi.fn(async () => Response.json({ message: 'Refused' }, { status }))
-			);
-			const refs = [1, 2].map((number) => ({ key: 'n' + number, owner: 'o', repo: 'r', number }));
-			const reads = await fetchSubjects('t', refs, 'ian');
-			expect(reads.subjects.size).toBe(0);
-			expect(reads.githubDidNotAnswer).toEqual(new Set(['n1', 'n2']));
-			expect(reads.errors).toEqual([`GitHub returned ${status}.`]);
-		}
-	);
-	it('reads a timed-out chunk again in halves and keeps the half that answered', async () => {
-		const asked: number[] = [];
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (_url: string, init?: RequestInit) => {
-				const numbers = Object.entries(body(init).variables)
-					.filter(([name]) => /^n\d+$/.test(name))
-					.map(([, value]) => value as number);
-				asked.push(numbers.length);
-				if (numbers.length > 1 || numbers[0] === 2) return new Response('', { status: 502 });
-				return Response.json({
-					data: {
-						t0: {
-							issueOrPullRequest: {
-								__typename: 'Issue',
-								id: 'I_1',
-								number: 1,
-								repository: { nameWithOwner: 'o/r' }
-							}
-						}
-					}
-				});
-			})
-		);
-		const refs = [1, 2].map((number) => ({ key: 'n' + number, owner: 'o', repo: 'r', number }));
-		const reads = await fetchSubjects('t', refs, 'ian');
-		expect(asked).toEqual([2, 1, 1]);
-		expect([...reads.subjects.keys()]).toEqual(['n1']);
-		expect(reads.githubDidNotAnswer).toEqual(new Set(['n2']));
-	});
-	it('does not store partial facts from an aliased recheck or notification read', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async () =>
-				Response.json({
-					data: {
-						t0: {
-							issueOrPullRequest: { id: 'PR_1', __typename: 'PullRequest', reviewRequests: null }
-						},
-						t1: { issueOrPullRequest: { id: 'I_2', __typename: 'Issue' } }
-					},
-					errors: [
-						{
-							message: 'Review requests failed',
-							path: ['t0', 'issueOrPullRequest', 'reviewRequests']
-						}
-					]
-				})
-			)
-		);
-		const result = await fetchSubjects(
-			't',
-			[
-				{ key: 'pr', owner: 'o', repo: 'r', number: 1 },
-				{ key: 'issue', owner: 'o', repo: 'r', number: 2 }
-			],
-			'ian'
-		);
-		expect(result.subjects.has('pr')).toBe(false);
-		expect(result.subjects.has('issue')).toBe(true);
-	});
-
+describe('peek with a partial GraphQL response', () => {
 	it('opens a partial peek without storing its incomplete subject facts', async () => {
 		vi.stubGlobal(
 			'fetch',
@@ -612,58 +503,6 @@ describe('peek comment editing permissions', () => {
 			);
 		}
 	);
-});
-
-const facts = (over: Partial<SubjectFacts> = {}) =>
-	({
-		updatedAt: '2026-09-02T00:00:00Z',
-		ci: 'SUCCESS',
-		reviewRequests: [],
-		...over
-	}) as SubjectFacts;
-
-describe('needsDetails', () => {
-	const now = Date.parse('2026-09-02T12:00:00Z');
-	const recent = now - 60_000;
-	it('reads again what is new, changed, running CI, old, or a full refresh', () => {
-		expect(needsDetails(undefined, '2026-09-02T00:00:00Z', recent, now, false)).toBe(true);
-		expect(needsDetails(facts(), '2026-09-02T01:00:00Z', recent, now, false)).toBe(true);
-		expect(needsDetails(facts({ ci: 'PENDING' }), '2026-09-02T00:00:00Z', recent, now, false)).toBe(
-			true
-		);
-		expect(needsDetails(facts(), '2026-09-02T00:00:00Z', now - DETAILS_TTL - 1, now, false)).toBe(
-			true
-		);
-		expect(needsDetails(facts(), '2026-09-02T00:00:00Z', recent, now, true)).toBe(true);
-	});
-	it('keeps what Hush has for an item that did not change', () => {
-		expect(needsDetails(facts(), '2026-09-02T00:00:00Z', recent, now, false)).toBe(false);
-	});
-});
-
-describe('forTeams', () => {
-	const q = { section: 'review-team', q: 'x', teams: ['o/web'] };
-	it('keeps PRs that ask a tracked team', () => {
-		expect(forTeams(q, facts({ reviewRequests: [{ team: true, name: 'O/Web' }] }), 'ian')).toBe(
-			true
-		);
-		expect(forTeams(q, facts({ reviewRequests: [{ team: false, name: 'ian' }] }), 'ian')).toBe(
-			false
-		);
-		expect(forTeams({ section: 'mine', q: 'x' }, facts(), 'ian')).toBe(true);
-	});
-	it('also keeps PRs that ask you yourself, when the search says so', () => {
-		const both = { ...q, orDirect: true };
-		expect(forTeams(both, facts({ reviewRequests: [{ team: false, name: 'Ian' }] }), 'ian')).toBe(
-			true
-		);
-		expect(forTeams(both, facts({ reviewRequests: [{ team: false, name: 'bob' }] }), 'ian')).toBe(
-			false
-		);
-		expect(
-			forTeams(both, facts({ reviewRequests: [{ team: true, name: 'o/infra' }] }), 'ian')
-		).toBe(false);
-	});
 });
 
 describe('toSubject stack links', () => {

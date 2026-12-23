@@ -1,28 +1,29 @@
-import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/lib/shared/durations';
+import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from '../../src/lib/shared/durations';
 import type { DeliveryState } from '../../src/lib/shared/push-policy';
 import type { ItemId } from '../../src/lib/model/types';
 
-export const NOTIFICATIONS_ACTIVE_MS = 5 * MINUTE_MS;
-export const NOTIFICATIONS_IDLE_MS = 15 * MINUTE_MS;
+export const PULSE_IN_USE_MS = MINUTE_MS;
+export const PULSE_ACTIVE_MS = 3 * MINUTE_MS;
+export const PULSE_IDLE_MS = 15 * MINUTE_MS;
 export const ACTIVE_WINDOW_MS = 15 * MINUTE_MS;
-export const SOURCE_EVERY_MS = 15 * MINUTE_MS;
-export const SAFETY_READ_EVERY_MS = HOUR_MS;
-export const RUNNING_CI_READ_EVERY_MS = 5 * MINUTE_MS;
-export const DISCOVERY_GAP_MS = 5 * MINUTE_MS;
+export const SAFETY_READ_EVERY_MS = 6 * HOUR_MS;
 export const SAFETY_READ_SLACK_MS = 10 * MINUTE_MS;
+export const UNREADABLE_RETRY_MS = HOUR_MS;
+export const DISCOVERY_DELAY_MS = 10 * SECOND_MS;
+export const DISCOVERY_GAP_MS = MINUTE_MS;
+export const LOW_QUOTA_SHARE = 0.2;
 export const CLEANUP_EVERY_MS = DAY_MS;
 export const PROJECTS_EVERY_MS = 15 * MINUTE_MS;
 export const TEAMS_EVERY_MS = 6 * HOUR_MS;
 export const TEAMS_RETRY_MS = 10 * MINUTE_MS;
 export const PAUSE_AFTER_NO_PUSH_MS = 14 * DAY_MS;
 export const PAUSE_AFTER_WITH_PUSH_MS = 90 * DAY_MS;
-export const READ_BATCH = 40;
-export const SOURCE_BATCH = 10;
+export const READ_BATCH = 48;
+export const SOURCE_BATCH = 20;
 export const MAX_PENDING_READS = 500;
 export const MAX_READ_ATTEMPTS = 5;
 export const READ_RETRY_BASE_MS = MINUTE_MS;
 export const READ_RETRY_MAX_MS = 30 * MINUTE_MS;
-export const MAX_NOTIFICATION_VERSIONS = 1000;
 export const MAX_ANALYSIS_QUEUE = 200;
 export const ALERT_HISTORY_MS = 30 * DAY_MS;
 export const MAX_INDIVIDUAL_PUSHES = 3;
@@ -31,26 +32,18 @@ export const ANALYSIS_RETRY_MS = 5 * MINUTE_MS;
 export const ROUTES_RETRY_MS = 5 * MINUTE_MS;
 
 export type Lifecycle = 'active' | 'paused' | 'stopped';
-export type ReadPriority = 'interactive' | 'background';
 export type Resource = 'github' | 'ai';
 
 export interface ReadRequest {
-	priority: ReadPriority;
-	version: number;
+	requestedAt: number;
 	attempts: number;
 	notBefore: number;
-	interactiveVersion?: number;
 }
 
-export type ReadClaims = Record<ItemId, number>;
-
-export interface NotificationCursor {
-	dueAt: number;
-	lastPollAt: number | null;
-	lastModified: string | null;
-	pollIntervalMs: number;
-	initialized: boolean;
-	versions: Record<string, string>;
+export interface GithubQuota {
+	remaining: number;
+	limit: number;
+	resetAt: number;
 }
 
 export interface Sync {
@@ -58,15 +51,15 @@ export interface Sync {
 	lifecycle: Lifecycle;
 	lastActive: number;
 	hasPush: boolean;
-	notifications: NotificationCursor;
-	sourcesDue: Record<string, number>;
+	sourceReadAt: Record<string, number>;
+	discoverAt: number;
+	checkedAt: number | null;
+	quota: GithubQuota | null;
 	projectReadAt: Record<ItemId, number>;
 	quietReads: ItemId[];
 	projectsDue: number;
 	teamsDue: number;
-	discoveryAt: number;
-	reads: Record<ItemId, ReadRequest>;
-	readSeq: number;
+	pendingReads: Record<ItemId, ReadRequest>;
 	readAt: Record<ItemId, number>;
 	analysis: ItemId[];
 	boundaryAt: number | null;
@@ -80,11 +73,11 @@ export interface Sync {
 	focusedUntil: number;
 	analysisUsage: { day: string; tokens: number };
 	lastError: string | null;
+	committedAt: number;
 }
 
 export interface Plan {
 	delivery: boolean;
-	notifications: boolean;
 	teams: boolean;
 	projects: boolean;
 	sources: string[];
@@ -95,33 +88,21 @@ export interface Plan {
 	routes: boolean;
 }
 
-export interface Interest {
-	ids: ReadonlySet<ItemId>;
-	ciRunning: ReadonlySet<ItemId>;
-}
-
 export function initialSync(now: number): Sync {
 	return {
 		generation: 1,
 		lifecycle: 'active',
 		lastActive: now,
 		hasPush: false,
-		notifications: {
-			dueAt: now,
-			lastPollAt: null,
-			lastModified: null,
-			pollIntervalMs: 60_000,
-			initialized: false,
-			versions: {}
-		},
-		sourcesDue: {},
+		sourceReadAt: {},
+		discoverAt: 0,
+		checkedAt: null,
+		quota: null,
 		projectReadAt: {},
 		quietReads: [],
 		projectsDue: now,
 		teamsDue: now,
-		discoveryAt: 0,
-		reads: {},
-		readSeq: 0,
+		pendingReads: {},
 		readAt: {},
 		analysis: [],
 		boundaryAt: null,
@@ -134,23 +115,39 @@ export function initialSync(now: number): Sync {
 		appSeenAt: 0,
 		focusedUntil: 0,
 		analysisUsage: { day: '', tokens: 0 },
-		lastError: null
+		lastError: null,
+		committedAt: 0
 	};
 }
 
-const isActive = (sync: Sync, now: number) =>
-	sync.hasPush || now - sync.lastActive < ACTIVE_WINDOW_MS;
-
-export const notificationGap = (sync: Sync, now: number) =>
-	Math.max(
-		sync.notifications.pollIntervalMs,
-		isActive(sync, now) ? NOTIFICATIONS_ACTIVE_MS : NOTIFICATIONS_IDLE_MS
-	);
-
-export function safetyReadDue(sync: Sync, id: ItemId, interest: Interest): number {
-	const every = interest.ciRunning.has(id) ? RUNNING_CI_READ_EVERY_MS : SAFETY_READ_EVERY_MS;
-	return (sync.readAt[id] ?? 0) + every;
+export function restoredSync(stored: Partial<Sync> | null, now: number): Sync {
+	const fresh = initialSync(now);
+	return Object.fromEntries(
+		Object.entries(fresh).map(([key, value]) => [key, stored?.[key as keyof Sync] ?? value])
+	) as unknown as Sync;
 }
+
+const inUse = (sync: Sync, now: number) => now < sync.focusedUntil;
+
+const isActive = (sync: Sync, now: number) =>
+	sync.hasPush || now - Math.max(sync.lastActive, sync.appSeenAt) < ACTIVE_WINDOW_MS;
+
+const quotaIsLow = ({ quota }: Sync, now: number) =>
+	quota !== null && now < quota.resetAt && quota.remaining < quota.limit * LOW_QUOTA_SHARE;
+
+export function pulseGap(sync: Sync, now: number): number {
+	if (quotaIsLow(sync, now)) return PULSE_IDLE_MS;
+	if (inUse(sync, now)) return PULSE_IN_USE_MS;
+	return isActive(sync, now) ? PULSE_ACTIVE_MS : PULSE_IDLE_MS;
+}
+
+export function sourceDue(sync: Sync, id: string, now: number): number {
+	const readAt = sync.sourceReadAt[id] ?? 0;
+	const due = readAt + pulseGap(sync, now);
+	return readAt < sync.discoverAt ? Math.min(due, sync.discoverAt) : due;
+}
+
+const safetyReadDue = (sync: Sync, id: ItemId) => (sync.readAt[id] ?? 0) + SAFETY_READ_EVERY_MS;
 
 const earliest = (values: (number | null | undefined)[]) =>
 	values.reduce<number | null>(
@@ -163,25 +160,27 @@ const earliest = (values: (number | null | undefined)[]) =>
 		null
 	);
 
-function githubDue(sync: Sync, interest: Interest): number | null {
+export const nextPulse = (sync: Sync, now: number): number | null => {
+	const due = earliest(Object.keys(sync.sourceReadAt).map((id) => sourceDue(sync, id, now)));
+	return due === null ? null : Math.max(due, sync.retryAt.github);
+};
+
+function githubDue(sync: Sync, interest: ReadonlySet<ItemId>, now: number): number | null {
 	const due = earliest([
-		sync.notifications.dueAt,
 		sync.teamsDue,
 		sync.projectsDue,
-		...Object.values(sync.sourcesDue),
-		...Object.values(sync.reads).map((request) => request.notBefore),
-		...[...interest.ids]
-			.filter((id) => !(id in sync.reads))
-			.map((id) => safetyReadDue(sync, id, interest))
+		nextPulse(sync, now),
+		...Object.values(sync.pendingReads).map((request) => request.notBefore),
+		...[...interest].filter((id) => !(id in sync.pendingReads)).map((id) => safetyReadDue(sync, id))
 	]);
 	return due === null ? null : Math.max(due, sync.retryAt.github);
 }
 
-export function nextWake(sync: Sync, interest: Interest): number | null {
+export function nextWake(sync: Sync, interest: ReadonlySet<ItemId>, now: number): number | null {
 	if (sync.lifecycle !== 'active') return null;
 	const analysisDue = sync.analysis.length ? sync.retryAt.ai : null;
 	return earliest([
-		githubDue(sync, interest),
+		githubDue(sync, interest, now),
 		analysisDue,
 		sync.boundaryAt,
 		sync.cleanupAt,
@@ -190,177 +189,125 @@ export function nextWake(sync: Sync, interest: Interest): number | null {
 	]);
 }
 
-export function planRun(sync: Sync, interest: Interest, now: number): Plan {
-	const none: Plan = {
-		delivery: false,
-		notifications: false,
-		teams: false,
-		projects: false,
-		sources: [],
-		reads: [],
-		analysis: [],
-		boundary: false,
-		cleanup: false,
-		routes: false
-	};
-	if (sync.lifecycle !== 'active') return none;
-	const github = githubOpen(sync, now);
-	const ready = (priority: ReadPriority) =>
-		Object.entries(sync.reads)
-			.filter(([, request]) => request.priority === priority && request.notBefore <= now)
-			.map(([id]) => id);
-	const interactive = ready('interactive');
-	const background = ready('background');
-	const safety = [...interest.ids]
-		.filter((id) => !(id in sync.reads))
-		.map((id) => [id, safetyReadDue(sync, id, interest)] as const)
-		.filter(([id, due]) => due <= now + (interest.ciRunning.has(id) ? 0 : SAFETY_READ_SLACK_MS))
+function sourcesToRead(sync: Sync, now: number): string[] {
+	const due = Object.keys(sync.sourceReadAt)
+		.map((id) => [id, sourceDue(sync, id, now)] as const)
+		.sort(([, a], [, b]) => a - b);
+	if (!due.length || due[0][1] > now) return [];
+	const readTogether = now + pulseGap(sync, now) / 2;
+	return due
+		.filter(([, at]) => at <= readTogether)
+		.slice(0, SOURCE_BATCH)
+		.map(([id]) => id);
+}
+
+function itemsToRead(sync: Sync, interest: ReadonlySet<ItemId>, now: number): ItemId[] {
+	const requested = Object.entries(sync.pendingReads)
+		.filter(([, request]) => request.notBefore <= now)
+		.map(([id]) => id);
+	const safety = [...interest]
+		.filter((id) => !(id in sync.pendingReads))
+		.map((id) => [id, safetyReadDue(sync, id)] as const)
+		.filter(([, due]) => due <= now + SAFETY_READ_SLACK_MS)
 		.sort(([, a], [, b]) => a - b)
 		.map(([id]) => id);
+	return [...requested, ...safety].slice(0, READ_BATCH);
+}
+
+export function planRun(sync: Sync, interest: ReadonlySet<ItemId>, now: number): Plan {
+	const active = sync.lifecycle === 'active';
+	const github = active && githubOpen(sync, now);
+	const due = (at: number | null) => active && at !== null && at <= now;
 	return {
-		delivery: sync.deliveryDue !== null && sync.deliveryDue <= now,
-		notifications: github && sync.notifications.dueAt <= now,
+		delivery: due(sync.deliveryDue),
 		teams: github && sync.teamsDue <= now,
 		projects: github && sync.projectsDue <= now,
-		sources: github
-			? Object.entries(sync.sourcesDue)
-					.filter(([, due]) => due <= now)
-					.sort(([, a], [, b]) => a - b)
-					.slice(0, SOURCE_BATCH)
-					.map(([id]) => id)
-			: [],
-		reads: github ? [...interactive, ...background, ...safety].slice(0, READ_BATCH) : [],
-		analysis: now >= sync.retryAt.ai ? sync.analysis.slice(0, ANALYSIS_BATCH) : [],
-		boundary: sync.boundaryAt !== null && sync.boundaryAt <= now,
-		cleanup: sync.cleanupAt <= now,
-		routes: sync.routesDue !== null && sync.routesDue <= now
+		sources: github ? sourcesToRead(sync, now) : [],
+		reads: github ? itemsToRead(sync, interest, now) : [],
+		analysis: active && now >= sync.retryAt.ai ? sync.analysis.slice(0, ANALYSIS_BATCH) : [],
+		boundary: due(sync.boundaryAt),
+		cleanup: due(sync.cleanupAt),
+		routes: due(sync.routesDue)
 	};
 }
 
-export function withSources(sync: Sync, sourceIds: Iterable<string>, now: number): Sync {
-	const wanted = new Set(sourceIds);
-	const sourcesDue = Object.fromEntries([...wanted].map((id) => [id, sync.sourcesDue[id] ?? now]));
-	return { ...sync, sourcesDue };
+export function withSources(sync: Sync, sourceIds: Iterable<string>): Sync {
+	const sourceReadAt = Object.fromEntries(
+		[...new Set(sourceIds)].map((id) => [id, sync.sourceReadAt[id] ?? 0])
+	);
+	return { ...sync, sourceReadAt };
 }
 
 export const githubOpen = (sync: Sync, now: number) => now >= sync.retryAt.github;
 
-function withReads(
-	sync: Sync,
-	ids: Iterable<ItemId>,
-	next: (current: ReadRequest | undefined, version: number) => ReadRequest
-): Sync {
-	const reads = { ...sync.reads };
-	let readSeq = sync.readSeq;
-	for (const id of ids) reads[id] = next(reads[id], ++readSeq);
-	const bounded = Object.entries(reads)
-		.sort(([, a], [, b]) => a.version - b.version)
+export function requestReads(sync: Sync, ids: Iterable<ItemId>, now: number): Sync {
+	const pendingReads = { ...sync.pendingReads };
+	for (const id of ids) {
+		const { attempts, notBefore } = pendingReads[id] ?? { attempts: 0, notBefore: now };
+		pendingReads[id] = { requestedAt: now, attempts, notBefore };
+	}
+	const newest = Object.entries(pendingReads)
+		.sort(([, a], [, b]) => a.requestedAt - b.requestedAt)
 		.slice(-MAX_PENDING_READS);
-	return { ...sync, reads: Object.fromEntries(bounded), readSeq };
+	return { ...sync, pendingReads: Object.fromEntries(newest) };
 }
 
-export const requestReads = (
-	sync: Sync,
-	ids: Iterable<ItemId>,
-	priority: ReadPriority,
-	now: number
-): Sync =>
-	withReads(sync, ids, (current, version) => ({
-		priority: current?.priority === 'interactive' ? 'interactive' : priority,
-		version,
-		attempts: 0,
-		notBefore: now,
-		interactiveVersion: priority === 'interactive' ? version : current?.interactiveVersion
-	}));
-
-export const renewReads = (sync: Sync, ids: Iterable<ItemId>, now: number): Sync =>
-	withReads(sync, ids, (current, version) =>
-		current
-			? { ...current, version }
-			: { priority: 'background', version, attempts: 0, notBefore: now }
-	);
-
-export const claimReads = (sync: Sync, ids: ItemId[]): ReadClaims =>
-	Object.fromEntries(ids.map((id) => [id, sync.reads[id]?.version ?? 0]));
-
-export function readsDone(sync: Sync, claims: ReadClaims, now: number): Sync {
-	const reads = { ...sync.reads };
+export function readsDone(sync: Sync, ids: Iterable<ItemId>, startedAt: number): Sync {
+	const pendingReads = { ...sync.pendingReads };
 	const readAt = { ...sync.readAt };
-	for (const [id, version] of Object.entries(claims)) {
-		readAt[id] = now;
-		if ((reads[id]?.version ?? 0) === version) delete reads[id];
+	const done = new Set(ids);
+	for (const id of done) {
+		readAt[id] = Math.max(readAt[id] ?? 0, startedAt);
+		if (pendingReads[id]?.requestedAt <= startedAt) delete pendingReads[id];
 	}
-	const quietReads = sync.quietReads.filter((id) => !(id in claims));
-	return { ...sync, reads, readAt, quietReads };
+	const quietReads = sync.quietReads.filter((id) => !done.has(id));
+	return { ...sync, pendingReads, readAt, quietReads };
 }
 
 export const readRetryDelay = (attempts: number) =>
 	Math.min(READ_RETRY_BASE_MS * 2 ** (attempts - 1), READ_RETRY_MAX_MS);
 
-export function readsFailed(sync: Sync, claims: ReadClaims, now: number): Sync {
-	const reads = { ...sync.reads };
+export function readsFailed(
+	sync: Sync,
+	ids: Iterable<ItemId>,
+	startedAt: number,
+	now: number
+): Sync {
+	const pendingReads = { ...sync.pendingReads };
 	const readAt = { ...sync.readAt };
-	for (const [id, version] of Object.entries(claims)) {
-		const current = reads[id];
-		if ((current?.interactiveVersion ?? 0) > version) continue;
-		const attempts = (current?.attempts ?? 0) + 1;
+	for (const id of ids) {
+		const attempts = (pendingReads[id]?.attempts ?? 0) + 1;
 		if (attempts >= MAX_READ_ATTEMPTS) {
-			delete reads[id];
-			readAt[id] = now;
+			delete pendingReads[id];
+			readAt[id] = startedAt;
 			continue;
 		}
-		reads[id] = {
-			priority: current?.priority ?? 'background',
-			version: current?.version ?? version,
+		pendingReads[id] = {
+			requestedAt: pendingReads[id]?.requestedAt ?? startedAt,
 			attempts,
 			notBefore: now + readRetryDelay(attempts)
 		};
 	}
-	return { ...sync, reads, readAt };
+	return { ...sync, pendingReads, readAt };
 }
 
-export function forgetReads(
-	sync: Sync,
-	pending: ReadonlySet<ItemId>,
-	stored: ReadonlySet<ItemId>
-): Sync {
-	const kept = <T>(record: Record<ItemId, T>, keep: ReadonlySet<ItemId>) =>
-		Object.fromEntries(Object.entries(record).filter(([id]) => keep.has(id)));
-	return { ...sync, reads: kept(sync.reads, pending), readAt: kept(sync.readAt, stored) };
+export function forgetReads(sync: Sync, remembered: ReadonlySet<ItemId>): Sync {
+	const readAt = Object.fromEntries(
+		Object.entries(sync.readAt).filter(([id]) => remembered.has(id))
+	);
+	return { ...sync, readAt };
 }
 
-export function sourcesRan(sync: Sync, ids: Iterable<string>, now: number): Sync {
-	const sourcesDue = { ...sync.sourcesDue };
-	for (const id of ids) if (id in sourcesDue) sourcesDue[id] = now + SOURCE_EVERY_MS;
-	return { ...sync, sourcesDue };
+export function sourcesRead(sync: Sync, ids: Iterable<string>, startedAt: number): Sync {
+	const sourceReadAt = { ...sync.sourceReadAt };
+	for (const id of ids) if (id in sourceReadAt) sourceReadAt[id] = startedAt;
+	return { ...sync, sourceReadAt };
 }
 
-export function bringDiscoveryForward(sync: Sync, sourceIds: Iterable<string>, now: number): Sync {
-	if (now - sync.discoveryAt < DISCOVERY_GAP_MS) return sync;
-	const sourcesDue = { ...sync.sourcesDue };
-	for (const id of sourceIds) if (id in sourcesDue) sourcesDue[id] = Math.min(sourcesDue[id], now);
-	return { ...sync, sourcesDue, discoveryAt: now };
-}
-
-export function notificationsPolled(
-	sync: Sync,
-	now: number,
-	cursor: Partial<Pick<NotificationCursor, 'lastModified' | 'pollIntervalMs' | 'versions'>>
-): Sync {
-	const versions = { ...sync.notifications.versions, ...cursor.versions };
-	const bounded = Object.fromEntries(Object.entries(versions).slice(-MAX_NOTIFICATION_VERSIONS));
-	const notifications: NotificationCursor = {
-		...sync.notifications,
-		...cursor,
-		versions: bounded,
-		lastPollAt: now,
-		initialized: true
-	};
-	const next = { ...sync, notifications };
-	return {
-		...next,
-		notifications: { ...notifications, dueAt: now + notificationGap(next, now) }
-	};
+export function discoverSoon(sync: Sync, now: number): Sync {
+	if (sync.discoverAt > now) return sync;
+	const discoverAt = Math.max(now + DISCOVERY_DELAY_MS, sync.discoverAt + DISCOVERY_GAP_MS);
+	return { ...sync, discoverAt };
 }
 
 export function rateLimited(sync: Sync, resource: Resource, until: number, error: string): Sync {
@@ -374,16 +321,11 @@ export function rateLimited(sync: Sync, resource: Resource, until: number, error
 export function touched(sync: Sync, now: number): Sync {
 	if (sync.lifecycle === 'stopped') return sync;
 	const resumed = sync.lifecycle === 'paused';
-	const lastPollAt = sync.notifications.lastPollAt ?? 0;
 	return {
 		...sync,
 		lifecycle: 'active',
 		generation: resumed ? sync.generation + 1 : sync.generation,
-		lastActive: now,
-		notifications: {
-			...sync.notifications,
-			dueAt: Math.min(sync.notifications.dueAt, Math.max(now, lastPollAt + NOTIFICATIONS_ACTIVE_MS))
-		}
+		lastActive: now
 	};
 }
 
@@ -391,7 +333,13 @@ export function pausedIfIdle(sync: Sync, now: number): Sync {
 	if (sync.lifecycle !== 'active') return sync;
 	const limit = sync.hasPush ? PAUSE_AFTER_WITH_PUSH_MS : PAUSE_AFTER_NO_PUSH_MS;
 	if (now - sync.lastActive < limit) return sync;
-	return { ...sync, lifecycle: 'paused', generation: sync.generation + 1, reads: {}, analysis: [] };
+	return {
+		...sync,
+		lifecycle: 'paused',
+		generation: sync.generation + 1,
+		pendingReads: {},
+		analysis: []
+	};
 }
 
 export function stopped(sync: Sync, error: string): Sync {
@@ -399,7 +347,7 @@ export function stopped(sync: Sync, error: string): Sync {
 		...sync,
 		lifecycle: 'stopped',
 		generation: sync.generation + 1,
-		reads: {},
+		pendingReads: {},
 		analysis: [],
 		lastError: error
 	};
@@ -409,7 +357,7 @@ export const restarted = (sync: Sync): Sync => ({
 	...sync,
 	lifecycle: 'active',
 	generation: sync.generation + 1,
-	reads: {},
+	pendingReads: {},
 	analysis: [],
 	lastError: null
 });

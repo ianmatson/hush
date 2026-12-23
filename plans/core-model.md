@@ -41,8 +41,7 @@ Renames and transfers change locators, not item identity or user marks.
 Keep item facets in typed columns. Each input changes only its own columns.
 Attention holds the seen baseline, explicit unread choice, typed snooze, mute boolean, pins, and repeat state.
 `config` holds settings, views, categories, teams, and project definitions. Channel records hold devices and channel references.
-`sync` holds bounded schedules, freshness, source health, work, generations, rate limits, revision, and notification checkpoints.
-Its notification checkpoint includes a bounded thread-ID/version map. Eviction can cause redundant work; alerts depend on item transitions, not map presence.
+`sync` holds bounded schedules, freshness, source health, work, generations, rate limits, and revision.
 Freshness stays out of item rows. An unchanged read of 200 items must not write 200 item rows.
 Do not put item bodies or source result arrays in `sync`. Bound all maps; partition only if measured size requires it.
 D1 holds accounts, encrypted credentials, sessions, feed capabilities, Slack connections, and later webhook dispatch metadata.
@@ -152,18 +151,16 @@ Project edits invalidate the affected facet and board sources. Complete siblings
 
 | Input          | Work and commit                                                                       |
 | -------------- | ------------------------------------------------------------------------------------- |
-| Notifications  | Read interested items; unknown references can advance discovery once per five minutes |
-| Source         | Replace successful windows; hydrate candidates; include bounded departure reads       |
+| Source (pulse) | Replace successful windows; read candidates whose fingerprint changed, and departures |
 | Safety refresh | Read interested candidates even when GitHub timestamps stay unchanged                 |
-| Webhook        | Invalidate known interested items; use the same read work                             |
+| Webhook        | Invalidate known interested items; advance discovery for items routed to the person   |
 | Peek/recheck   | Request a high-priority summary read through the dispatcher                           |
 | GitHub action  | Execute with the user's credential; preserve success; request subsequent reads        |
 | Local command  | Commit attention/configuration and necessary further work                             |
 | AI answer      | Check input identity; commit analysis and dependent transitions                       |
 | Time           | Commit due expiry, wake, or delivery transitions                                      |
 
-Keep the OAuth/classic-token notification reader. App tokens do not replace it.
-Persist work before advancing notification checkpoints; retry pending reads even after 304 responses. Use no notification-specific retry pipeline.
+Do not read GitHub notifications: one search request returns a fingerprint for each candidate, costs about one point, and also finds changes that send no notification.
 All authoritative summary reads run through Workspace. Transient conversation/file routes cannot call `recordFetched`.
 A successful GitHub write stays successful if refresh fails. Do not blindly retry an ambiguous non-idempotent write as read work.
 
@@ -173,9 +170,8 @@ Use bounded batches; local commits remain possible during network waits. Priorit
 Allow one summary read per item. Hints before its start share it; later hints request another read.
 Check generations before I/O and commit. Pause, deletion, and credential replacement invalidate outstanding work.
 Resume uses an explicit activation/baseline policy. `updatedAt` is a hint, not a revision; retain read ownership and command ordering.
-Store due times for notifications, sources, item reads, analysis, delivery, and cleanup; the alarm is the earliest runnable deadline.
-Start with notifications every five minutes active/with alerts, fifteen minutes idle; discovery every fifteen minutes; safety reads within one hour.
-Budget faster CI/webhook work. Respect integration-specific retry deadlines; one failed integration must not pause everything.
+Store due times for sources, item reads, analysis, delivery, and cleanup; the alarm is the earliest runnable deadline.
+Run the pulse every minute in use, three minutes active/with alerts, fifteen minutes idle or low on quota; safety reads within six hours. Respect integration-specific retry deadlines; one failed integration must not pause everything.
 Persist continuations and their wake together. Bound work; overflow requests bounded reconciliation. No debounce keepalive is needed.
 Webhook acknowledgment must not depend on GitHub or AI reads completing in `waitUntil`.
 
@@ -186,7 +182,7 @@ Record outcomes per channel. Stable tags and bounded retries limit duplicates af
 
 ## 12. Webhooks and consumers
 
-Start with item-only routing. D1 maps interested item IDs to users; it proves neither permission nor query membership.
+Route by item, and by person or team for new items, assignments, and review requests. D1 maps interested item IDs to users; it proves neither permission nor query membership.
 Verify deliveries and dispatch bounded invalidations. Workspace rechecks interest and reads with the user's credential.
 Maintain route differences through idempotent work with generation/lease repair; route failure cannot block local commits or deletion.
 Searches retain discovery; safety reads cover unmappable CI events. Add no owner-wide routing, shared item reads, or automatic suspension.

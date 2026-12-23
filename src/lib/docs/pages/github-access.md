@@ -5,16 +5,15 @@ description: What Hush can read and do on GitHub, why an org can be missing, and
 
 ## What Hush asks for
 
-You sign in with GitHub. Hush asks for four scopes:
+You sign in with GitHub. Hush asks for three scopes:
 
-| Scope           | Why Hush needs it                                                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `notifications` | Read your notifications, to learn quickly when a pull request or issue of your views changes. Hush never changes them.    |
-| `repo`          | Read your pull requests and issues (CI, reviews, comments), and act on them when you ask: approve, comment, merge, close. |
-| `read:org`      | Find your teams, for team review requests and `@team` searches.                                                           |
-| `project`       | Read project boards for [board searches](/docs/views#project-boards), and change an item's project status from the peek.  |
+| Scope      | Why Hush needs it                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `repo`     | Read your pull requests and issues (CI, reviews, comments), and act on them when you ask: approve, comment, merge, close. |
+| `read:org` | Find your teams, for team review requests and `@team` searches.                                                           |
+| `project`  | Read project boards for [board searches](/docs/views#project-boards), and change an item's project status from the peek.  |
 
-GitHub's Notifications API accepts only classic scopes, and classic scopes cannot be narrower than these.
+GitHub's OAuth scopes cannot be narrower than these: `repo` is the only one that reads private pull requests. Hush does not ask for your notifications or your email address.
 
 ### Project boards
 
@@ -24,7 +23,7 @@ For a [custom token](#custom-token) from the GitHub CLI, run `gh auth refresh -s
 
 ## What Hush does on GitHub
 
-Hush reads your notifications, and never changes them. It does not mark them as read or done, and it does not unsubscribe you. Hush writes to GitHub only when you act:
+Hush writes to GitHub only when you act. It does not touch your GitHub notifications.
 
 | In Hush                          | On GitHub                                                                  |
 | -------------------------------- | -------------------------------------------------------------------------- |
@@ -51,12 +50,13 @@ If an org uses SAML SSO, GitHub asks you to authorize Hush for it when you sign 
 
 ## Instant updates
 
-Hush learns about changes by polling: your notifications every 5 minutes, and the searches of your views every 15 minutes. An org can also install the **Hush GH** app. Then GitHub tells Hush at once when a pull request or issue in that org changes, and the items that you track there update in seconds. For everything else, polling continues as before.
+Hush learns about changes by running the searches of your views: about every minute while you use it, and every 3 minutes with push on. An org can also install the **Hush GH** app. Then GitHub tells Hush at once when a pull request or issue in that org changes, and your views update in seconds. For everything else, the searches continue as before.
 
 - **To install it,** go to **Settings → Account → Instant updates**. It lists your own account and the orgs that your sign-in can see, with the state of the app on each. Choose **Install**. If you are not an owner of an org, GitHub asks one for you. An owner can install the app on all repositories or only on some.
 - **The app can only read** metadata, pull requests, issues, and checks. It cannot change anything on GitHub, and it gives Hush no access of its own: when an item changes, Hush reads it again with the access of each person who tracks it.
 - **The app does not replace the [org approval](#when-an-org-is-missing).** If an org has not approved Hush, Hush still cannot read the org's private items, and the app cannot change that.
-- **Polling still brings** new items (the next search of a view finds them), an item that joins or leaves a view because of a GitHub-only search term such as a label, CI results of pull requests from forks, and everything in orgs without the app.
+- **New items come in seconds too** when you open them, when someone assigns them to you, or when someone asks you or your team for a review.
+- **The searches still bring** other new items, an item that joins or leaves a view because of a GitHub-only search term such as a label, CI results of pull requests from forks, and everything in orgs without the app.
 - **To remove it,** choose **Manage** next to the account, and then **Uninstall** on GitHub. Only an owner can uninstall it from an org.
 
 The same place shows when the last update for one of your items came in.
@@ -65,13 +65,13 @@ The same place shows when the last update for one of your items came in.
 
 A custom token is a token that you give Hush in place of your GitHub sign-in. Use one only when an org has not approved Hush yet.
 
-1. Get a token for **your own account** that can read notifications:
+1. Get a token for **your own account**:
    - The GitHub CLI's token: run `gh auth token`. Many orgs already approved the GitHub CLI.
-   - Or a classic personal access token with the `notifications`, `repo`, `read:org`, and `project` scopes, if the org allows classic tokens.
+   - Or a classic personal access token with the `repo`, `read:org`, and `project` scopes, if the org allows classic tokens.
 2. In **Settings → Account → GitHub access**, choose **Use a token**.
 3. Paste the token and choose **Save**. Hush checks that it belongs to the account you signed in with, and syncs again at once.
 
-Fine-grained tokens do not work: GitHub's Notifications API does not accept them.
+Do not use a fine-grained token: it covers only one owner, so your views miss the items of all others.
 
 While Hush uses a custom token, GitHub access shows **Custom token**. Signing in again keeps it. To stop using it, choose **Use GitHub sign-in**; to change it, choose **Replace**.
 

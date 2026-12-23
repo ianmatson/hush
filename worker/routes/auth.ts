@@ -13,9 +13,9 @@ import type { SessionDTO } from '../../src/lib/shared/types';
 
 // --- Auth: Sign in with GitHub (an OAuth app), and your own token as an option ------------
 
-/** The scopes Hush asks for: read notifications, private repos, your teams, and project boards. */
-const SCOPES = 'notifications repo read:org project';
-/** The OAuth `state`, and whether the sign-in replaces your own token with the app's. */
+/** The scopes Hush asks for: private repos, your teams, and project boards. */
+const SCOPES = 'repo read:org project';
+/** The OAuth `state`, the PKCE verifier, and whether the sign-in replaces your own token. */
 const STATE_COOKIE = 'hush_oauth';
 
 /** The user of a token, and its scopes; or why Hush cannot use it. */
@@ -28,11 +28,10 @@ async function inspect(
 	} catch (err) {
 		return { error: (err as Error).message };
 	}
-	// Classic and OAuth tokens report scopes; fine-grained tokens report none and cannot read
-	// notifications.
+	// Classic and OAuth tokens report scopes; fine-grained tokens report none.
 	const { scopes } = viewer;
-	if (scopes.length && !scopes.includes('notifications') && !scopes.includes('repo'))
-		return { error: 'The token needs the "notifications" scope (and "repo" for private repos).' };
+	if (scopes.length && !scopes.includes('repo'))
+		return { error: 'The token needs the "repo" scope.' };
 	return viewer;
 }
 
@@ -114,28 +113,36 @@ const callbackUrl = (env: Env) => `${env.APP_URL}/api/auth/callback`;
 
 const app = routes()
 	/** Start Sign in with GitHub. `?use=app` also replaces your own token with the app's. */
-	.get('/api/auth/github', (c) => {
+	.get('/api/auth/github', async (c) => {
 		const state = randomToken(16);
-		setCookie(c, STATE_COOKIE, `${state}.${c.req.query('use') === 'app' ? 'app' : ''}`, {
-			httpOnly: true,
-			secure: true,
-			sameSite: 'Lax',
-			path: '/api/auth',
-			maxAge: 600
-		});
+		const verifier = randomToken();
+		setCookie(
+			c,
+			STATE_COOKIE,
+			`${state}.${verifier}.${c.req.query('use') === 'app' ? 'app' : ''}`,
+			{
+				httpOnly: true,
+				secure: true,
+				sameSite: 'Lax',
+				path: '/api/auth',
+				maxAge: 600
+			}
+		);
 		const url = new URL('https://github.com/login/oauth/authorize');
 		url.search = new URLSearchParams({
 			client_id: c.env.GITHUB_CLIENT_ID,
 			redirect_uri: callbackUrl(c.env),
 			scope: SCOPES,
 			state,
+			code_challenge: await sha256(verifier),
+			code_challenge_method: 'S256',
 			allow_signup: 'false'
 		}).toString();
 		return c.redirect(url.toString());
 	})
 	/** GitHub sends you back here: check the state, get the token, and start the session. */
 	.get('/api/auth/callback', async (c) => {
-		const [state, use] = (getCookie(c, STATE_COOKIE) ?? '').split('.');
+		const [state, verifier, use] = (getCookie(c, STATE_COOKIE) ?? '').split('.');
 		// A switch back from a custom token starts in Settings, while you are signed in: its errors
 		// go there (the sign-in page would send a signed-in user on to their views).
 		const fail = (message: string) =>
@@ -161,7 +168,8 @@ const app = routes()
 				client_id: c.env.GITHUB_CLIENT_ID,
 				client_secret: c.env.GITHUB_CLIENT_SECRET,
 				code: c.req.query('code'),
-				redirect_uri: callbackUrl(c.env)
+				redirect_uri: callbackUrl(c.env),
+				code_verifier: verifier
 			})
 		});
 		const data = (await res.json().catch(() => ({}))) as {

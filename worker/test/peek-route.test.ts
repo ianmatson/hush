@@ -15,11 +15,11 @@ const { default: subjects } = await import('../routes/subjects');
 const { fetchPeek } = await import('../github');
 
 describe('peek', () => {
-	it('answers at once, and asks the workspace to read the item again', async () => {
+	it('answers at once, and gives the facts it read to the workspace', async () => {
 		const subject = subjectFixture();
-		const recheck = vi.fn(() => new Promise<void>(() => {}));
+		const observe = vi.fn(() => new Promise<void>(() => {}));
 		const env = {
-			WORKSPACE: { idFromName: () => 'test', get: () => ({ recheck }) }
+			WORKSPACE: { idFromName: () => 'test', get: () => ({ observe }) }
 		} as unknown as Env;
 		const waitUntil = vi.fn();
 		const app = new Hono<AppEnv>();
@@ -39,7 +39,7 @@ describe('peek', () => {
 		} as unknown as ExecutionContext);
 		expect(res.status).toBe(200);
 		expect(await res.json()).toEqual({ kind: 'pr', number: 1, title: 'Fix' });
-		expect(recheck).toHaveBeenCalledWith('sandbox/web', 1, subject.id);
+		expect(observe).toHaveBeenCalledWith(subject, expect.any(Number));
 		expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise));
 	});
 });

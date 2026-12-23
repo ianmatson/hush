@@ -66,11 +66,11 @@ export const FAQ: FaqItem[] = [
 	},
 	{
 		question: 'What access does it need?',
-		answerHtml: `You sign in with GitHub. Hush asks for the <code>notifications</code>, <code>repo</code>, <code>read:org</code>, and <code>project</code> scopes, because GitHub’s Notifications API accepts only classic scopes. Hush stores the token encrypted, and it acts on GitHub only when you do. See <a href="/docs/github-access">GitHub access</a> and <a href="/security">security</a>.`
+		answerHtml: `You sign in with GitHub. Hush asks for the <code>repo</code>, <code>read:org</code>, and <code>project</code> scopes, the narrowest that read private pull requests, your teams, and your boards. Hush stores the token encrypted, and it acts on GitHub only when you do. See <a href="/docs/github-access">GitHub access</a> and <a href="/security">security</a>.`
 	},
 	{
 		question: 'Does it change my GitHub notifications?',
-		answerHtml: `No. Hush reads your notifications only to see what changed, and it never marks them read or done. Snooze, mute, and unread stay in Hush. See <a href="/docs/views#views-and-github-notifications">views and GitHub notifications</a>.`
+		answerHtml: `No. Hush does not read or change your GitHub notifications. Snooze, mute, and unread stay in Hush. See <a href="/docs/views#how-views-stay-up-to-date">how views stay up to date</a>.`
 	},
 	{
 		question: 'Does my org need to approve it?',

@@ -3,7 +3,7 @@ title: Pull requests and issues
 description: The list in each view, how Group by puts it into sections, and how Sort orders them.
 ---
 
-Each [view](/docs/views) lists its open pull requests and issues, also when GitHub sent no notification about them. An item that is merged or closed stays for 24 hours, at the end of the list: see [Merged and closed](#merged-and-closed). When the view finds both types, a menu at the top has **Pull requests** and **Issues**: check one, or both to see all. {{key:dash.kind}} changes it, and this browser remembers the choice for each view. Each item has its [categories](#categories).
+Each [view](/docs/views) lists its open pull requests and issues. An item that is merged or closed stays for 24 hours, at the end of the list: see [Merged and closed](#merged-and-closed). When the view finds both types, a menu at the top has **Pull requests** and **Issues**: check one, or both to see all. {{key:dash.kind}} changes it, and this browser remembers the choice for each view. Each item has its [categories](#categories).
 
 ## Row layout
 
@@ -90,7 +90,6 @@ When Hush sees a pull request or issue in a view get merged or closed, it does n
 - The numbers on the tabs and on the app icon do not count these items: they need nothing from you.
 - To remove one before the 24 hours end, snooze it until new activity ({{key:dash.snooze}}).
 - To turn this off for a view, turn off **Merged and closed** in the **Display** button. Each view keeps its own choice (the [`keepClosed`](/docs/settings#views) of the view).
-- When GitHub sends no notification about the change, Hush finds it at the next search of your views, within about 15 minutes.
 - A view whose searches find merged or closed items themselves, for example with `is:merged`, lists them in their usual sections, for as long as the searches find them.
 
 ## Order and reasons
@@ -227,6 +226,6 @@ Select many items to snooze, mute, mark as read, or copy them together.
 
 ## Refresh
 
-Hush runs the searches of your views about every 15 minutes while it checks GitHub, also when no view is open, and keeps each result until the next one. A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. **Refresh** runs every search again at once. If a search drops a closed item before Hush reads it again, the item can leave at once, without its 24 hours in Merged and closed.
+Hush runs the searches of your views about every minute while you use it, and less often when you are away, and keeps each result until the next one. A view opens at once from what Hush stored, and changes while you look when new results or changes arrive. **Refresh** runs every search again at once. If a search drops a closed item before Hush reads it again, the item can leave at once, without its 24 hours in Merged and closed.
 
 A refresh is fast, also for large accounts. The searches ask only for each item's ID and update time (up to 100 results for each search). Then Hush reads the full details (CI, reviews, review threads, conflicts) only for items that are new, changed on GitHub, still running CI, or that it last read more than an hour ago. So a PR that did not change can show details up to an hour old. Press {{key:list.refresh}}, or “Updated …” at the left of the toolbar, to run every search and check notifications again now; Hush then reads the items that changed. The peek always reads the item fresh. When a search fails, a message says which one; if GitHub needs more access for it (for example an org that has not approved Hush), the message links to [GitHub access](/docs/github-access).

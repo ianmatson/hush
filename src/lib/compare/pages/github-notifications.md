@@ -5,7 +5,7 @@ description: GitHub notifications in the github.com inbox and GitHub Mobile, nex
 
 ## Summary
 
-**GitHub's own inbox is free, built in, and works on every GitHub plan, including Enterprise Server, with native mobile apps. Hush is not a notification inbox: it shows your GitHub pull requests and issues in views that you define, and pushes the facts that you choose. It reads your notifications only as a signal, and never changes them.**
+**GitHub's own inbox is free, built in, and works on every GitHub plan, including Enterprise Server, with native mobile apps. Hush is not a notification inbox: it shows your GitHub pull requests and issues in views that you define, and pushes the facts that you choose. It does not read or change your notifications.**
 
 - Choose GitHub's inbox if you want a notification inbox: every type of notification, sorted by time, with filters. It is also the choice for GitHub Enterprise Server, or for an app from GitHub itself.
 - Choose Hush if you want your pull requests and issues as views, with pushes for the facts that you choose.
@@ -25,7 +25,7 @@ description: GitHub notifications in the github.com inbox and GitHub Mobile, nex
 | Review a PR              | Yes, with the full diff (web and Mobile)                                                  | Diff and line comments on the full page; approve, merge, and re-run CI in the peek        |
 | GitHub Enterprise Server | Yes                                                                                       | No (github.com only)                                                                      |
 | Several accounts         | Yes, in GitHub Mobile                                                                     | No (one GitHub account per Hush account)                                                  |
-| How fast                 | At once                                                                                   | Reads notifications every 5 minutes; finds changes with no notification within about 15   |
+| How fast                 | At once                                                                                   | About every minute while you use it; every 3 minutes with push on                         |
 | History kept             | Web notifications for 3 months; saved ones without a limit                                | Alert history for 30 days                                                                 |
 
 ## What each one shows
@@ -36,7 +36,7 @@ The reason that GitHub gives is fixed when the notification arrives. A thread wi
 
 **Hush** shows the open pull requests and issues that the searches of your [views](/docs/views) find. A search can use GitHub words and Hush words, such as `size:<50` or `repo:acme/*` (see [the query language](/docs/query-language#in-a-views-search)). Each view puts its items into sections with [Group by](/docs/pull-requests-and-issues#group-by), or into [custom sections](/docs/pull-requests-and-issues#custom-sections) with a rule each. Each row says [whose turn it is](/docs/pull-requests-and-issues#whose-turn-it-is), from CI, reviews, review requests, and comments.
 
-Hush reads your notifications only to learn quickly that an item changed. It does not list them, and it never changes them on GitHub. Releases, CI runs, discussions, and security alerts stay on GitHub. [Categories](/docs/categories) sort your pull requests and issues, for example by review effort or impact.
+Hush does not list, read, or change your notifications. Releases, CI runs, discussions, and security alerts stay on GitHub. [Categories](/docs/categories) sort your pull requests and issues, for example by review effort or impact.
 
 ## Pull requests and reviews
 
@@ -61,7 +61,7 @@ Hush reads your notifications only to learn quickly that an item changed. It doe
 - It is built in and free, and nothing else gets access to your account.
 - It works with GitHub Enterprise Server and GHE.com, and with several accounts in one app.
 - Native iOS and Android apps, with push that needs no install step.
-- It is complete at once; Hush waits up to 5 minutes for its next check.
+- It is complete at once; Hush waits a minute or more for its next check.
 - It shows every type of notification, also releases, CI runs, discussions, and security alerts.
 - It is mature and maintained by GitHub. Hush is in beta.
 
