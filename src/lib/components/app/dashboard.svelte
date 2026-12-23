@@ -6,11 +6,11 @@
 	import {
 		markItemsSeen,
 		pinItems,
-		setItemsRead,
 		snoozeItems,
 		toggleMuteItems,
 		unsnoozeItems
 	} from '$lib/item-actions';
+	import { readWhileOpen } from '$lib/read-while-open.svelte';
 	import type { SnoozeChoice } from '$lib/shared/item-snooze';
 	import SnoozeButton from './snooze-button.svelte';
 	import { itemKeys } from '$lib/item-keys';
@@ -308,11 +308,7 @@
 		);
 		return () => clearTimeout(timer);
 	});
-	const peekedId = $derived(peekItem?.id);
-	$effect(() => {
-		const id = peekedId;
-		if (id) untrack(() => peekItem?.unread && markItemsSeen([id]));
-	});
+	const setRead = readWhileOpen(() => peekItem);
 	$effect(() => {
 		void showing;
 		untrack(() => {
@@ -549,7 +545,7 @@
 	}
 
 	const markAllRead = () =>
-		setItemsRead(
+		setRead(
 			visibleItems.filter((i) => i.unread).map((i) => i.id),
 			true
 		);
@@ -701,7 +697,7 @@
 		toggleShowSnoozed: () => (showSnoozed = !showSnoozed),
 		snooze,
 		unsnooze,
-		setRead: setItemsRead,
+		setRead,
 		markAllRead
 	};
 	const menuFor = (ids: string[]) => listMenu(actions, ids);

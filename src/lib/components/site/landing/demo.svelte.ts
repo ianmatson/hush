@@ -147,7 +147,8 @@ export class Demo implements ItemActions {
 	}
 
 	setRead(ids: string[], read: boolean) {
-		this.#change(ids, (s) => ({ ...s, unread: !read, changes: read ? [] : s.changes }));
+		const look = read ? { seenAt: Date.now(), changes: [] } : {};
+		this.#change(ids, (s) => ({ ...s, unread: !read, ...look }));
 	}
 
 	snooze(ids: string[], snooze: SnoozeChoice) {

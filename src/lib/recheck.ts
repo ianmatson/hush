@@ -1,6 +1,6 @@
-import type { QueryKey } from '@tanstack/svelte-query';
 import { api } from '$lib/api';
-import { keys, queryClient, refetchLists } from '$lib/queries';
+import { refreshItemDetails } from '$lib/peek-cache';
+import { refetchLists } from '$lib/queries';
 import { parseGitHubItemUrl } from '$lib/shared/item-page';
 import { subjectKey } from '$lib/shared/subject';
 
@@ -44,16 +44,6 @@ async function checkReturned() {
 		)
 	);
 	await refetchLists();
-}
-
-export function refreshItemDetails(repo: string, number: number) {
-	const queryKeys: QueryKey[] = [
-		keys.peek(repo, number),
-		keys.reviewThreads(repo, number),
-		keys.pullViewed(repo, number),
-		keys.pullFiles(repo, number)
-	];
-	return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 /** Start listening; returns the cleanup. Call once, from the app shell. */

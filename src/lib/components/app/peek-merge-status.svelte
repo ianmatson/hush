@@ -63,6 +63,7 @@
 	<PeekFiles
 		repo={p.repo}
 		number={p.number}
+		base={pr.base}
 		head={p.can.pr?.headOid ?? ''}
 		changedFiles={pr.files}
 		additions={pr.additions}

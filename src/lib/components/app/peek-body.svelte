@@ -5,7 +5,6 @@
 	import { setAttachTarget } from '$lib/attachments.svelte';
 	import { setSuggestSource } from '$lib/comment-suggest.svelte';
 	import { suggestionsFromGitHub } from '$lib/github-suggestions.svelte';
-	import { sanitize } from '$lib/html';
 	import { externalFact } from '$lib/item-facts';
 	import { headOf } from '$lib/item-head';
 	import { SLOW_MS, fold, rise } from '$lib/motion';
@@ -26,6 +25,7 @@
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import CommentBox from './comment-box.svelte';
 	import EmptyState from './empty-state.svelte';
+	import GhHtml from './gh-html.svelte';
 	import GhLink from './gh-link.svelte';
 	import ItemHeader from './item-header.svelte';
 	import Notice from './notice.svelte';
@@ -177,9 +177,7 @@
 
 		<section aria-label="Description" in:rise={{ y: 0 }}>
 			{#if p.html.trim()}
-				<div class="gh-html" {@attach descriptionTasks}>
-					{@html sanitize(p.html, { editableTasks: !!descriptionTasks })}
-				</div>
+				<GhHtml html={p.html} tasks={descriptionTasks} />
 			{:else}
 				<p class="text-ui text-muted-foreground">No description.</p>
 			{/if}

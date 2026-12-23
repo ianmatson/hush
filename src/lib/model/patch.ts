@@ -14,16 +14,19 @@ export interface ItemsPatch extends Partial<Pick<ItemsResponse, 'views' | 'proje
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function itemsPatch(before: ItemsResponse, after: ItemsResponse): ItemsPatch | null {
-	const known = new Map(before.rows.map((row) => [row.itemId, row]));
-	const rows = after.rows.filter((row) => !same(row, known.get(row.itemId)));
-	if (rows.length > MAX_PATCH_ROWS) return null;
-	const kept = new Set(after.rows.map((row) => row.itemId));
+	const left = new Map(before.rows.map((row) => [row.itemId, row]));
+	const rows: ViewRow[] = [];
+	for (const row of after.rows) {
+		if (!same(row, left.get(row.itemId))) rows.push(row);
+		if (rows.length > MAX_PATCH_ROWS) return null;
+		left.delete(row.itemId);
+	}
 	return {
 		from: before.revision,
 		revision: after.revision,
 		evaluatedAt: after.evaluatedAt,
 		rows,
-		gone: [...known.keys()].filter((id) => !kept.has(id)),
+		gone: [...left.keys()],
 		...(!same(before.views, after.views) && { views: after.views }),
 		...(!same(before.projects, after.projects) && { projects: after.projects }),
 		...(!same(before.teams, after.teams) && { teams: after.teams })

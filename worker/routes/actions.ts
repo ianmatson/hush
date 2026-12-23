@@ -196,11 +196,9 @@ const app = routes()
 			case 'merge': {
 				if (!b.method || !METHODS.has(b.method))
 					return c.json({ error: 'Choose a merge method.' }, 400);
-				const read = await readPrRefs(token, repo, number)
-					.then(async (refs) => ({
-						refs,
-						plan: stackMergePlan(number, await readStack(token, repo, refs))
-					}))
+				const refsRead = readPrRefs(token, repo, number);
+				const read = await Promise.all([refsRead, readStack(token, repo, number, refsRead)])
+					.then(([refs, stack]) => ({ refs, plan: stackMergePlan(number, stack) }))
 					.catch((e: Error) => e);
 				if (read instanceof Error)
 					return c.json({ error: `Hush could not read the stack: ${read.message}` }, 502);

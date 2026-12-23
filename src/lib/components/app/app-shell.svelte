@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { createQuery, useIsRestoring } from '@tanstack/svelte-query';
 	import { ApiError } from '$lib/api';
-	import { keys, leaveTo, meQuery, queryClient } from '$lib/queries';
+	import { keys, knownItemsQuery, leaveTo, meQuery, queryClient } from '$lib/queries';
 	import AppHeader from './app-header.svelte';
 	import TabStatus from './tab-status.svelte';
 	import CommandPalette from './command-palette.svelte';
@@ -25,6 +25,7 @@
 	import NavigationProgress from './navigation-progress.svelte';
 	import Notice from './notice.svelte';
 	import { peek } from '$lib/peek.svelte';
+	import { refreshOutdatedPeeks } from '$lib/peek-cache';
 	import { closeOpenMenu } from '$lib/components/ui/layers';
 	import RetryButton from './retry-button.svelte';
 
@@ -59,6 +60,9 @@
 		if (me.data && !stopLive) stopLive = connectLive();
 	});
 	onDestroy(() => stopLive?.());
+
+	const items = createQuery(knownItemsQuery);
+	$effect(() => refreshOutdatedPeeks(items.data?.rows ?? []));
 
 	const clearMode = $derived(me.data?.settings.clearNotifications);
 	$effect(() => {

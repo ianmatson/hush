@@ -54,7 +54,7 @@ describe('keys', () => {
 	});
 
 	it('find the files of a pull request at every commit', () => {
-		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'abc123'), []);
+		queryClient.setQueryData(keys.pullFiles('acme/web', 7, 'main', 'abc123'), []);
 		expect(queryClient.getQueriesData({ queryKey: keys.pullFiles('acme/web', 7) })).toHaveLength(1);
 	});
 });
@@ -115,14 +115,15 @@ describe('peekQuery', () => {
 		expect(merged.timeline.before).toBeNull();
 	});
 
-	it('reads an open pull request again while GitHub computes if it can merge', () => {
+	it('reads an open item again: soon while GitHub computes if it can merge', () => {
 		const { refetchInterval } = peekQuery('acme/web', 1);
 		const nextRead = (state: string, mergeState: string, error: Error | null = null) =>
 			typeof refetchInterval === 'function' &&
 			refetchInterval({ state: { data: { state, can: { pr: { mergeState } } }, error } } as never);
+		const beforeSignaturesEnd = 4 * 60_000;
 		expect(nextRead('open', 'UNKNOWN')).toBe(3000);
-		expect(nextRead('open', 'CLEAN')).toBe(false);
-		expect(nextRead('merged', 'UNKNOWN')).toBe(false);
-		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(false);
+		expect(nextRead('open', 'CLEAN')).toBe(beforeSignaturesEnd);
+		expect(nextRead('merged', 'UNKNOWN')).toBe(beforeSignaturesEnd);
+		expect(nextRead('open', 'UNKNOWN', new Error('offline'))).toBe(beforeSignaturesEnd);
 	});
 });

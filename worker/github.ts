@@ -3,6 +3,7 @@ import type {
 	CiState,
 	CloseReason,
 	DashKind,
+	DashLabel,
 	LastComment,
 	LinkedItem,
 	PeekDTO,
@@ -26,7 +27,7 @@ import { SECOND_MS } from '../src/lib/shared/durations';
 import type { Fingerprint, SourceRead } from '../src/lib/model/sources';
 import type { SourceSpec } from '../src/lib/model/types';
 import type { GithubQuota } from './workspace/work';
-import { readStack } from './stacks';
+import { prRefsOf, readStack, type PrRefs, type PrRefsNode } from './stacks';
 
 const API = 'https://api.github.com';
 const UA = 'hush-notifications (+https://github.com)';
@@ -289,10 +290,6 @@ export function rateLimitRetryAt(headers: Headers, now = Date.now()): number | u
 	return quotaUsedUp && reset > 0 ? reset * SECOND_MS : undefined;
 }
 
-// ---------------------------------------------------------------------------
-// PR and issue facts: one fragment set and one parser for every read (item read, quick check,
-// peek), so every view sees the same facts (see SubjectFacts).
-
 const MAX_STACK_LEVELS_BELOW = 3;
 const stackBelowFields = (depth: number): string =>
 	depth === 0
@@ -413,6 +410,12 @@ function teamMentionsOf(n: Node, recentComments: Node[], me: string): TeamMentio
 	return [...newestPerTeam].map(([team, at]) => ({ team, at }));
 }
 
+const labelsOf = (n: Node): DashLabel[] =>
+	(n.labels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color }));
+
+const openThreadsOf = (n: Node): number =>
+	(n.reviewThreads?.nodes ?? []).filter((t: Node) => t && t.isResolved === false).length;
+
 /** A PR or issue node (fragments P and I) as SubjectFacts. */
 export function toSubject(n: Node, me: string): SubjectFacts {
 	const pr = n.__typename === 'PullRequest';
@@ -440,7 +443,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		closedAt: n.closedAt ?? null,
 		closeReason: closeReasonOf(n),
 		draft: !!n.isDraft,
-		labels: (n.labels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
+		labels: labelsOf(n),
 		assignees: (n.assignees?.nodes ?? []).map((a: Node) => a.login),
 		comments: n.comments?.totalCount ?? 0,
 		commits: pr ? (n.commits?.totalCount ?? 0) : 0,
@@ -473,9 +476,7 @@ export function toSubject(n: Node, me: string): SubjectFacts {
 		verdicts: (n.verdicts?.nodes ?? [])
 			.filter((v: Node) => v?.author?.login && v.submittedAt)
 			.map((v: Node) => ({ by: v.author.login, at: v.submittedAt, state: v.state })),
-		openThreads: pr
-			? (n.reviewThreads?.nodes ?? []).filter((t: Node) => t && t.isResolved === false).length
-			: 0,
+		openThreads: openThreadsOf(n),
 		...(pr && { stackBelowNearestFirst: openPrsBelowInStack(n) })
 	};
 }
@@ -698,9 +699,6 @@ export async function fetchItems(
 	return reads;
 }
 
-// ---------------------------------------------------------------------------
-// Peek: one PR or issue with its description, checks, and latest comments. About 1 point.
-
 const PEEK_TIMELINE_PAGE = 25;
 const PEEK_LABELS = 100;
 const PEEK_LINKED = 10;
@@ -724,58 +722,68 @@ const peekTimeline = (
         nodes { __typename ${timeline.entries} }
       }`;
 
-const PEEK_OLDER_QUERY = `query($o: String!, $r: String!, $n: Int!, $before: String!) {
+const itemQuery = (fields: { pr: string; issue: string }, moreVariables = '') =>
+	`query($o: String!, $r: String!, $n: Int!${moreVariables}) {
   repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) {
     __typename
-    ... on PullRequest { ${peekTimeline(PR_TIMELINE, ', before: $before')} }
-    ... on Issue { ${peekTimeline(ISSUE_TIMELINE, ', before: $before')} }
+    ... on PullRequest { ${fields.pr} }
+    ... on Issue { ${fields.issue} }
   } }
 }`;
 
-// The peek also asks for fragments P and I, so each peek refreshes the stored facts too.
-const PEEK_QUERY = `query($me: String!, $o: String!, $r: String!, $n: Int!) {
-  repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) {
-    __typename ...P ...I
-    ... on PullRequest {
-      id number title url state isDraft merged createdAt body bodyHTML additions deletions changedFiles
-      baseRefName headRefName headRefOid headRepository { nameWithOwner } reviewDecision mergeable mergeStateStatus locked
+const PEEK_OLDER_QUERY = itemQuery(
+	{
+		pr: peekTimeline(PR_TIMELINE, ', before: $before'),
+		issue: peekTimeline(ISSUE_TIMELINE, ', before: $before')
+	},
+	', $before: String!'
+);
+
+const PEEK_SHARED = `
+      id number title url state createdAt updatedAt authorAssociation body bodyHTML locked
       ${REACTION_FIELDS}
-      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate viewerCanMergeAsAdmin viewerCanUpdateBranch
-      viewerCanEnableAutoMerge viewerCanDisableAutoMerge autoMergeRequest { mergeMethod }
-      repository { nameWithOwner viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge }
+      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate
       author { ${PERSON} }
-      peekLabels: labels(first: ${PEEK_LABELS}) { nodes { name color } }
-      assignees(first: 10) { nodes { ${PERSON} } }
+      labels(first: ${PEEK_LABELS}) { nodes { name color } }
+      assignees(first: 10) { nodes { ${PERSON} } }`;
+
+const PEEK_QUERY = itemQuery({
+	pr: `${PEEK_SHARED}
+      isDraft merged additions deletions changedFiles
+      baseRefName headRefName headRefOid headRepository { nameWithOwner } reviewDecision mergeable mergeStateStatus
+      viewerCanMergeAsAdmin viewerCanUpdateBranch
+      viewerCanEnableAutoMerge viewerCanDisableAutoMerge autoMergeRequest { mergeMethod }
+      repository { nameWithOwner viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge defaultBranchRef { name } }
       latestOpinionatedReviews(first: 20) { nodes { state author { ${PERSON} } } }
       viewerLatestReview { submittedAt commit { oid } }
       ${THREAD_STATES}
       reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login avatarUrl(size: 48) } ... on Bot { login avatarUrl(size: 48) } ... on Mannequin { login avatarUrl(size: 48) } ... on Team { name combinedSlug avatarUrl(size: 48) } } } }
-      closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
-        totalCount
-        nodes {
-          __typename
-          ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
-          ... on StatusContext { context state targetUrl createdAt }
-        }
-      } } } } }
-      ${peekTimeline(PR_TIMELINE)}
-    }
-    ... on Issue {
-      id number title url state createdAt body bodyHTML locked ${REACTION_FIELDS}
-      viewerDidAuthor viewerCanClose viewerCanReopen viewerCanUpdate
+      closingIssuesReferences(first: ${PEEK_LINKED}) { nodes { number title state repository { nameWithOwner } } }`,
+	issue: `${PEEK_SHARED}
       repository { nameWithOwner viewerPermission }
-      author { ${PERSON} }
-      peekLabels: labels(first: ${PEEK_LABELS}) { nodes { name color } }
-      assignees(first: 10) { nodes { ${PERSON} } }
       closedByPullRequestsReferences(first: ${PEEK_LINKED}, includeClosedPrs: true) {
         nodes { number title state isDraft merged repository { nameWithOwner } }
-      }
-      ${peekTimeline(ISSUE_TIMELINE)}
-    }
-  } }
-}
-${SUBJECT_FIELDS}`;
+      }`
+});
+
+const PEEK_ACTIVITY_QUERY = itemQuery({
+	pr: `
+      updatedAt state headRefName baseRefName isCrossRepository repository { defaultBranchRef { name } }
+      statusCheckRollup { state }
+      commits(last: 1) { nodes { commit {
+        statusCheckRollup { contexts(first: 100) {
+          totalCount
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { app { databaseId } workflowRun { databaseId workflow { databaseId } } } }
+            ... on StatusContext { context state targetUrl createdAt }
+          }
+        } }
+        checkSuites(first: 100) { nodes { conclusion workflowRun { databaseId } } }
+      } } }
+      ${peekTimeline(PR_TIMELINE)}`,
+	issue: `updatedAt ${peekTimeline(ISSUE_TIMELINE)}`
+});
 
 const person = (a: Node | null | undefined): PeekPerson => ({
 	login: a?.login ?? 'ghost',
@@ -869,12 +877,6 @@ function checkState(n: Node): CheckState {
 	}
 }
 
-function stateOfChecks(checks: { state: CheckState }[]): CiState {
-	if (checks.some((c) => c.state === 'failure')) return 'FAILURE';
-	if (checks.some((c) => c.state === 'pending')) return 'PENDING';
-	return 'SUCCESS';
-}
-
 const CHECK_ORDER: Record<CheckState, number> = { failure: 0, pending: 1, neutral: 2, success: 3 };
 
 function peekTimelinePage(timeline: Node | null | undefined): PeekTimelinePage {
@@ -927,37 +929,58 @@ export async function runsAwaitingApproval(
 	return (answer.workflow_runs ?? []).map((run) => run.id);
 }
 
-/**
- * Fetch one PR or issue for the peek panel, with its facts for the store. Returns null when it
- * does not exist or is hidden.
- */
+const waitsForApproval = (suite: Node | null) =>
+	suite?.conclusion === 'ACTION_REQUIRED' && !!suite.workflowRun;
+
+const openPrRefs = (n: Node | null): PrRefs | null =>
+	n?.__typename === 'PullRequest' && n.state === 'OPEN'
+		? prRefsOf(n as PrRefsNode, n.repository)
+		: null;
+
+async function readItemNode(
+	token: string,
+	query: string,
+	variables: { o: string; r: string; n: number }
+): Promise<Node | null> {
+	const { ok, status, data, errors } = await graphql(token, query, variables);
+	if (!ok) throw new GitHubError(status, githubStatusMessage(status));
+	const node: Node | null = data?.repository?.issueOrPullRequest ?? null;
+	if (!node && errors.length && data?.repository !== null)
+		throw new GitHubError(502, errors[0].message);
+	return node;
+}
+
 export async function fetchPeek(
 	token: string,
-	me: string,
 	owner: string,
 	repo: string,
 	number: number
-): Promise<{ peek: PeekDTO; subject: SubjectFacts | null } | null> {
-	const result = await graphql(token, PEEK_QUERY, { me, o: owner, r: repo, n: number });
-	if (!result.ok) throw new GitHubError(result.status, githubStatusMessage(result.status));
-	const n: Node | null | undefined = result.data?.repository?.issueOrPullRequest;
-	if (!n) {
-		if (result.errors.length && result.data?.repository !== null)
-			throw new GitHubError(502, result.errors[0].message);
-		return null;
-	}
+): Promise<PeekDTO | null> {
+	const fullName = `${owner}/${repo}`;
+	const item = { o: owner, r: repo, n: number };
+	const activityRead = readItemNode(token, PEEK_ACTIVITY_QUERY, item);
+	const [n, activity, stack] = await Promise.all([
+		readItemNode(token, PEEK_QUERY, item),
+		activityRead,
+		readStack(token, fullName, number, activityRead.then(openPrRefs)).catch(() => null)
+	]);
+	if (!n || !activity) return null;
 	const pr = n.__typename === 'PullRequest';
-	const parsedSubject = toSubject(n, me);
-	const subject = hasGraphqlErrorAt(result.errors, ['repository', 'issueOrPullRequest'])
-		? null
-		: parsedSubject;
-	const page = peekTimelinePage(n.timelineItems);
+	const page = peekTimelinePage(activity.timelineItems);
+	const commit: Node | undefined = activity.commits?.nodes?.[0]?.commit;
+	const contexts: Node | undefined = commit?.statusCheckRollup?.contexts;
+	const fingerprint = fingerprintOf({
+		...n,
+		updatedAt: n.updatedAt < activity.updatedAt ? n.updatedAt : activity.updatedAt,
+		statusCheckRollup: activity.statusCheckRollup
+	});
 	const base: PeekDTO = {
 		kind: pr ? 'pr' : 'issue',
+		fingerprint,
 		number: n.number,
 		title: n.title,
 		url: n.url,
-		repo: n.repository?.nameWithOwner ?? `${owner}/${repo}`,
+		repo: n.repository?.nameWithOwner ?? fullName,
 		state: itemState(n),
 		draft: !!n.isDraft,
 		author: person(n.author),
@@ -966,12 +989,12 @@ export async function fetchPeek(
 		body: n.body ?? '',
 		html: n.bodyHTML ?? '',
 		reactions: reactionsOf(n),
-		labels: (n.peekLabels?.nodes ?? []).map((l: Node) => ({ name: l.name, color: l.color })),
+		labels: labelsOf(n),
 		assignees: (n.assignees?.nodes ?? []).map(person),
 		linked: pr
 			? (n.closingIssuesReferences?.nodes ?? []).filter(Boolean).map(linkedItem('issue'))
 			: (n.closedByPullRequestsReferences?.nodes ?? []).filter(Boolean).map(linkedItem('pr')),
-		timeline: { total: n.timelineItems?.filteredCount ?? page.items.length, ...page },
+		timeline: { total: activity.timelineItems?.filteredCount ?? page.items.length, ...page },
 		can: {
 			id: n.id,
 			author: !!n.viewerDidAuthor,
@@ -982,11 +1005,10 @@ export async function fetchPeek(
 			permission: n.repository?.viewerPermission ?? null
 		}
 	};
-	if (!pr) return { peek: base, subject };
+	if (!pr) return base;
 
-	const rollup = n.commits?.nodes?.[0]?.commit?.statusCheckRollup;
 	const latestChecks: Node[] = latestRunOfEachCheck<Node>(
-		(rollup?.contexts?.nodes ?? []).filter((c: Node) => c?.__typename),
+		(contexts?.nodes ?? []).filter((c: Node) => c?.__typename),
 		(c) =>
 			c.__typename === 'CheckRun'
 				? {
@@ -1006,10 +1028,8 @@ export async function fetchPeek(
 			(a: { state: CheckState }, b: { state: CheckState }) =>
 				CHECK_ORDER[a.state] - CHECK_ORDER[b.state]
 		);
-	const rollupState = (rollup?.state as CiState | undefined) ?? null;
-	const listedTotal: number = rollup?.contexts?.totalCount ?? checks.length;
-	const everyCheckListed =
-		checks.length > 0 && listedTotal <= (rollup?.contexts?.nodes?.length ?? 0);
+	const runsTotal: number = contexts?.totalCount ?? 0;
+	const everyRunListed = runsTotal <= (contexts?.nodes?.length ?? 0);
 	const r = n.repository ?? {};
 	const failedRuns = [
 		...new Set<number>(
@@ -1019,20 +1039,7 @@ export async function fetchPeek(
 				.filter((id: unknown): id is number => typeof id === 'number')
 		)
 	];
-	const isOpen = n.state === 'OPEN';
-	const [stack, waitingRuns] = await Promise.all([
-		isOpen
-			? readStack(token, `${owner}/${repo}`, {
-					number: n.number,
-					head: n.headRefName,
-					base: n.baseRefName,
-					defaultBranch: r.defaultBranchRef?.name ?? ''
-				}).catch(() => null)
-			: NO_STACK,
-		isOpen && hasWritePermission(r.viewerPermission)
-			? runsAwaitingApproval(token, `${owner}/${repo}`, n.headRefOid).catch(() => [])
-			: []
-	]);
+	const mayApproveRuns = n.state === 'OPEN' && hasWritePermission(r.viewerPermission);
 	base.can.pr = {
 		headOid: n.headRefOid,
 		mergeState: n.mergeStateStatus ?? 'UNKNOWN',
@@ -1046,7 +1053,7 @@ export async function fetchPeek(
 		headBranchDeletable:
 			stack !== null &&
 			hushCanDeleteHeadBranch({
-				repo: r.nameWithOwner ?? `${owner}/${repo}`,
+				repo: r.nameWithOwner ?? fullName,
 				head: n.headRefName,
 				headRepo: n.headRepository?.nameWithOwner ?? null,
 				defaultBranch: r.defaultBranchRef?.name ?? '',
@@ -1059,10 +1066,12 @@ export async function fetchPeek(
 			canDisable: !!n.viewerCanDisableAutoMerge
 		},
 		failedRuns,
-		runsAwaitingApproval: waitingRuns.length,
+		runsAwaitingApproval: mayApproveRuns
+			? (commit?.checkSuites?.nodes ?? []).filter(waitsForApproval).length
+			: 0,
 		stack: stack ?? NO_STACK
 	};
-	const peek: PeekDTO = {
+	return {
 		...base,
 		pr: {
 			base: n.baseRefName,
@@ -1071,7 +1080,7 @@ export async function fetchPeek(
 			additions: n.additions ?? 0,
 			deletions: n.deletions ?? 0,
 			files: n.changedFiles ?? 0,
-			openThreads: parsedSubject.openThreads,
+			openThreads: openThreadsOf(n),
 			reviewDecision: n.reviewDecision ?? null,
 			mergeable: n.mergeable ?? null,
 			reviews: (n.latestOpinionatedReviews?.nodes ?? []).map((r: Node) => ({
@@ -1087,13 +1096,12 @@ export async function fetchPeek(
 					slug: r.combinedSlug ?? null,
 					avatar: r.avatarUrl ?? null
 				})),
-			ci: everyCheckListed ? stateOfChecks(checks) : rollupState,
+			ci: fingerprint.ci,
 			checks,
-			checksTotal: everyCheckListed ? checks.length : listedTotal,
+			checksTotal: everyRunListed ? checks.length : runsTotal,
 			lastReview: n.viewerLatestReview?.commit?.oid
 				? { oid: n.viewerLatestReview.commit.oid, at: n.viewerLatestReview.submittedAt }
 				: null
 		}
 	};
-	return { peek, subject };
 }

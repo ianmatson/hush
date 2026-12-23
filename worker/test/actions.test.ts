@@ -20,7 +20,7 @@ const executionCtx = {
 
 type GitHubSetup = {
 	headRepo?: string | null;
-	prsOnBranch?: { number: number; headRefName: string }[];
+	prsOnBranch?: number[];
 	deleteStatus?: number;
 	gitHubStacks?: boolean;
 };
@@ -43,13 +43,23 @@ function gitHub({
 							headRefName: 'ian/delete-branch',
 							headRefOid: HEAD,
 							baseRefName: 'main',
+							isCrossRepository: headRepo !== REPO,
 							headRepository: headRepo ? { nameWithOwner: headRepo } : null
 						}
 					}
 				}
 			});
-		if (query?.includes('pullRequests(baseRefName'))
-			return Response.json({ data: { repository: { pullRequests: { nodes: prsOnBranch } } } });
+		if (url.includes('/pulls?')) {
+			const base = new URL(url).searchParams.get('base');
+			const built = base === 'ian/delete-branch' ? prsOnBranch : [];
+			return Response.json(
+				built.map((number) => ({
+					number,
+					head: { ref: `on-${number}`, repo: { id: 1 } },
+					base: { repo: { id: 1 } }
+				}))
+			);
+		}
 		if (url.includes('/stacks'))
 			return gitHubStacks
 				? Response.json([])
@@ -148,10 +158,7 @@ describe('deleting the branch after a merge', () => {
 	});
 
 	it('keeps a branch that other open PRs are built on', async () => {
-		const fetchMock = gitHub({
-			prsOnBranch: [{ number: 8, headRefName: 'ian/next' }],
-			gitHubStacks: false
-		});
+		const fetchMock = gitHub({ prsOnBranch: [8], gitHubStacks: false });
 		const { body } = await merge(true);
 		expect(body).toMatchObject({ ok: true, deletedBranch: false });
 		expect(branchDeletes(fetchMock)).toEqual([]);

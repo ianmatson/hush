@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { lastingUrl, signedUrlsIn, withoutSignatures } from '$lib/shared/attachments';
 import { absoluteGitHubUrl } from '$lib/shared/github-links';
 import { inAppPathForGitHubUrl } from '$lib/shared/in-app-links';
 
@@ -14,7 +15,7 @@ function setTaskCheckboxState(input: Element) {
 function pointLink(link: Element) {
 	const href = link.getAttribute('href');
 	if (!href || href.startsWith('#')) return;
-	const url = absoluteGitHubUrl(href);
+	const url = lastingUrl(absoluteGitHubUrl(href));
 	const inAppPath = inAppPathForGitHubUrl(url);
 	link.setAttribute('href', inAppPath ?? url);
 	if (inAppPath) {
@@ -50,5 +51,18 @@ export function sanitize(html: string, { editableTasks = false } = {}): string {
 		});
 	} finally {
 		taskCheckboxesEnabled = false;
+	}
+}
+
+type Media = HTMLImageElement | HTMLVideoElement;
+
+const isInUse = (media: Media) =>
+	media instanceof HTMLVideoElement ? media.currentTime > 0 : media.naturalWidth > 0;
+
+export function renewSignatures(shown: Element, html: string) {
+	const renewed = new Map(signedUrlsIn(html).map((url) => [withoutSignatures(url), url]));
+	for (const media of shown.querySelectorAll<Media>('img, video')) {
+		const url = renewed.get(withoutSignatures(media.src));
+		if (url && !isInUse(media)) media.src = url;
 	}
 }

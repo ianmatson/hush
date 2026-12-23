@@ -21,10 +21,9 @@ vi.mock('$lib/api', () => ({
 
 const { api } = await import('$lib/api');
 const { keys, queryClient } = await import('./queries');
-const { pinItems, setItemsRead, snoozeItems, toggleMuteItems, unsnoozeItems } =
+const { markItemsSeen, pinItems, setItemsRead, snoozeItems, toggleMuteItems, unsnoozeItems } =
 	await import('./item-actions');
 const { undo } = await import('./undo.svelte');
-const { refreshItemDetails } = await import('./recheck');
 
 const failing = () => Promise.reject(new Error('GitHub is down'));
 
@@ -219,20 +218,36 @@ describe('undo', () => {
 	});
 });
 
-describe('refreshItemDetails', () => {
-	it('marks the item details stale after a recheck', async () => {
+describe('markItemsSeen', () => {
+	const ciFails = { kind: 'ci', text: 'CI fails', tone: 'bad' } as const;
+
+	beforeEach(() => {
 		queryClient.clear();
-		const details = [
-			keys.peek('acme/web', 7),
-			keys.reviewThreads('acme/web', 7),
-			keys.pullViewed('acme/web', 7),
-			keys.pullFiles('acme/web', 7, 'abc123')
-		];
-		for (const queryKey of details) queryClient.setQueryData(queryKey, {});
-		queryClient.setQueryData(keys.peek('acme/web', 8), {});
-		await refreshItemDetails('acme/web', 7);
-		for (const queryKey of details)
-			expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
-		expect(queryClient.getQueryState(keys.peek('acme/web', 8))?.isInvalidated).toBe(false);
+		queryClient.setQueryData(keys.items, {
+			rows: [
+				item('new'),
+				item('changed', { unread: false, changes: [ciFails] }),
+				item('known', { unread: false })
+			]
+		} as unknown as ItemsResponse);
+		vi.mocked(api.seen).mockReset();
+	});
+
+	it('tells the server only about items with news', async () => {
+		vi.mocked(api.seen).mockResolvedValue(undefined as never);
+		await markItemsSeen(['new', 'changed', 'known']);
+		expect(cachedItem('new')).toMatchObject({ unread: false });
+		expect(cachedItem('changed')).toMatchObject({ changes: [] });
+		const sent = vi.mocked(api.seen).mock.calls.flatMap(([marks]) => marks);
+		expect(sent.map(({ itemId }) => itemId)).toEqual(['node-new', 'node-changed']);
+		await markItemsSeen(['new', 'changed', 'known']);
+		expect(api.seen).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the news again when the server refuses', async () => {
+		vi.mocked(api.seen).mockImplementation(failing);
+		await markItemsSeen(['new', 'changed']);
+		expect(cachedItem('new')).toMatchObject({ unread: true });
+		expect(cachedItem('changed')).toMatchObject({ changes: [ciFails] });
 	});
 });

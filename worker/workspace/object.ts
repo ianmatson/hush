@@ -26,7 +26,7 @@ import { compileViews } from '../../src/lib/model/compile';
 import { createEvaluator } from '../../src/lib/model/evaluate';
 import { presentItems, type ItemsResponse, type ViewRow } from '../../src/lib/model/present';
 import { changesNothing, itemsPatch } from '../../src/lib/model/patch';
-import type { SubjectFacts } from '../../src/lib/shared/subject';
+import type { Fingerprint } from '../../src/lib/model/sources';
 import { parseCategoryFeed, parseViewFeed } from '../../src/lib/shared/views';
 import { itemFeedEntry, type FeedEntry } from '../feed-entries';
 import {
@@ -512,8 +512,8 @@ export class Workspace extends DurableObject<Env> {
 		return { items: engine.schedule.analysis.length };
 	}
 
-	async observe(facts: SubjectFacts, startedAt: number): Promise<void> {
-		(await this.active()).observe(facts, startedAt, Date.now());
+	async sighted(seen: Fingerprint): Promise<void> {
+		await (await this.active()).sighted(seen, Date.now);
 		await this.settle();
 	}
 

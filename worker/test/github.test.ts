@@ -338,7 +338,7 @@ describe('rate limits', () => {
 });
 
 describe('peek with a partial GraphQL response', () => {
-	it('opens a partial peek without storing its incomplete subject facts', async () => {
+	it('shows what GitHub could read', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () =>
@@ -354,9 +354,99 @@ describe('peek with a partial GraphQL response', () => {
 				})
 			)
 		);
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.can.id).toBe('PR_1');
-		expect(result?.subject).toBeNull();
+		expect((await fetchPeek('t', 'o', 'r', 1))?.can.id).toBe('PR_1');
+	});
+});
+
+describe('the two parts of a peek', () => {
+	const pr = {
+		id: 'PR_1',
+		__typename: 'PullRequest',
+		number: 1,
+		state: 'OPEN',
+		headRefName: 'ian/feature',
+		baseRefName: 'main',
+		reviewDecision: 'APPROVED',
+		mergeable: 'MERGEABLE',
+		repository: { nameWithOwner: 'o/r', viewerPermission: 'WRITE' }
+	};
+	const suite = (conclusion: string, workflowRun: { databaseId: number } | null) => ({
+		conclusion,
+		workflowRun
+	});
+	const run = (attempt: number, conclusion: string) => ({
+		__typename: 'CheckRun',
+		name: 'build',
+		status: 'COMPLETED',
+		conclusion,
+		checkSuite: {
+			app: { databaseId: 1 },
+			workflowRun: { databaseId: attempt, workflow: { databaseId: 1 } }
+		}
+	});
+	const activity = {
+		...pr,
+		statusCheckRollup: { state: 'SUCCESS' },
+		commits: {
+			nodes: [
+				{
+					commit: {
+						statusCheckRollup: {
+							state: 'FAILURE',
+							contexts: {
+								totalCount: 2,
+								nodes: [run(11, 'CANCELLED'), run(12, 'SUCCESS')]
+							}
+						},
+						checkSuites: {
+							nodes: [
+								suite('ACTION_REQUIRED', { databaseId: 1 }),
+								suite('ACTION_REQUIRED', null),
+								suite('SUCCESS', { databaseId: 2 })
+							]
+						}
+					}
+				}
+			]
+		}
+	};
+	const gitHub = (headAt: string, activityAt: string) =>
+		vi.fn(async (url: string, init?: RequestInit) => {
+			if (!url.endsWith('/graphql')) return Response.json([]);
+			const node = body(init).query.includes('checkSuites')
+				? { ...activity, updatedAt: activityAt }
+				: { ...pr, updatedAt: headAt };
+			return Response.json({ data: { repository: { issueOrPullRequest: node } } });
+		});
+	const EARLIER = '2026-12-01T10:00:00Z';
+	const LATER = '2026-12-01T10:00:01Z';
+
+	it.each([
+		['the description', EARLIER, LATER],
+		['the activity', LATER, EARLIER]
+	])('is only as new as its older part: %s', async (_, headAt, activityAt) => {
+		vi.stubGlobal('fetch', gitHub(headAt, activityAt));
+		expect((await fetchPeek('t', 'o', 'r', 1))?.fingerprint).toEqual({
+			id: 'PR_1',
+			updatedAt: EARLIER,
+			ci: 'SUCCESS',
+			reviewDecision: 'APPROVED',
+			mergeable: 'MERGEABLE'
+		});
+	});
+
+	it('says what GitHub says about the checks, and lists the last run of each', async () => {
+		vi.stubGlobal('fetch', gitHub(EARLIER, EARLIER));
+		expect((await fetchPeek('t', 'o', 'r', 1))?.pr).toMatchObject({
+			ci: 'SUCCESS',
+			checks: [{ name: 'build', state: 'success' }],
+			checksTotal: 1
+		});
+	});
+
+	it('counts the workflow runs that wait for your approval', async () => {
+		vi.stubGlobal('fetch', gitHub(EARLIER, EARLIER));
+		expect((await fetchPeek('t', 'o', 'r', 1))?.can.pr?.runsAwaitingApproval).toBe(1);
 	});
 });
 
@@ -384,20 +474,18 @@ describe('peek timeline pages', () => {
 
 	it('counts only the comments and reviews, not every timeline event', async () => {
 		vi.stubGlobal('fetch', answer({ hasPreviousPage: true, startCursor: 'Y3Vyc29y' }));
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.timeline.total).toBe(30);
+		expect((await fetchPeek('t', 'o', 'r', 1))?.timeline.total).toBe(30);
 	});
 
 	it('gives the cursor of the page before the newest items', async () => {
 		vi.stubGlobal('fetch', answer({ hasPreviousPage: true, startCursor: 'Y3Vyc29y' }));
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.timeline).toMatchObject({ total: 30, before: 'Y3Vyc29y' });
+		const peek = await fetchPeek('t', 'o', 'r', 1);
+		expect(peek?.timeline).toMatchObject({ total: 30, before: 'Y3Vyc29y' });
 	});
 
 	it('gives no cursor at the first item', async () => {
 		vi.stubGlobal('fetch', answer({ hasPreviousPage: false, startCursor: 'Y3Vyc29y' }));
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.timeline.before).toBeNull();
+		expect((await fetchPeek('t', 'o', 'r', 1))?.timeline.before).toBeNull();
 	});
 
 	it('asks for the items before a cursor', async () => {
@@ -427,19 +515,18 @@ describe('peek head branch', () => {
 		}
 	};
 	const gitHub = (branchWalk: () => Response) =>
-		vi.fn(async (url: string, init?: RequestInit) => {
+		vi.fn(async (url: string) => {
 			if (url.includes('/stacks')) return Response.json([]);
-			if (body(init).query.includes('pullRequests(baseRefName')) return branchWalk();
+			if (url.includes('/pulls?')) return branchWalk();
 			return Response.json({ data: { repository: { issueOrPullRequest: openPr } } });
 		});
 
 	it('offers to delete a branch that no open PR is built on', async () => {
 		vi.stubGlobal(
 			'fetch',
-			gitHub(() => Response.json({ data: { repository: { pullRequests: { nodes: [] } } } }))
+			gitHub(() => Response.json([]))
 		);
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.can.pr?.headBranchDeletable).toBe(true);
+		expect((await fetchPeek('t', 'o', 'r', 1))?.can.pr?.headBranchDeletable).toBe(true);
 	});
 
 	it('does not offer it when Hush could not read the PRs built on the branch', async () => {
@@ -447,23 +534,21 @@ describe('peek head branch', () => {
 			'fetch',
 			gitHub(() => Response.json({ message: 'Server Error' }, { status: 500 }))
 		);
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.can.pr?.headBranchDeletable).toBe(false);
+		expect((await fetchPeek('t', 'o', 'r', 1))?.can.pr?.headBranchDeletable).toBe(false);
 	});
 });
 
 describe('peek labels and assignees', () => {
 	it('shows every applied label, past the ten that the stored facts keep', async () => {
 		const labels = Array.from({ length: 12 }, (_, i) => ({ name: `label-${i}`, color: 'ededed' }));
-		const fetchMock = vi.fn(async () =>
+		const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
 			Response.json({
 				data: {
 					repository: {
 						issueOrPullRequest: {
 							id: 'I_1',
 							__typename: 'Issue',
-							labels: { nodes: labels.slice(0, 10) },
-							peekLabels: { nodes: labels },
+							labels: { nodes: labels },
 							assignees: { nodes: [{ login: 'ada', avatarUrl: 'https://a', __typename: 'User' }] }
 						}
 					}
@@ -471,11 +556,11 @@ describe('peek labels and assignees', () => {
 			})
 		);
 		vi.stubGlobal('fetch', fetchMock);
-		const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-		expect(result?.peek.labels).toHaveLength(12);
-		expect(result?.peek.assignees).toEqual([{ login: 'ada', avatar: 'https://a', bot: false }]);
-		const query = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).query as string;
-		expect(query).toContain('peekLabels: labels(first: 100)');
+		const peek = await fetchPeek('t', 'o', 'r', 1);
+		expect(peek?.labels).toHaveLength(12);
+		expect(peek?.assignees).toEqual([{ login: 'ada', avatar: 'https://a', bot: false }]);
+		const queries = fetchMock.mock.calls.map(([, init]) => String(init?.body));
+		expect(queries.some((query) => query.includes('labels(first: 100)'))).toBe(true);
 	});
 });
 
@@ -509,15 +594,15 @@ describe('peek comment editing permissions', () => {
 					})
 				)
 			);
-			const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-			expect(result?.peek.timeline.items.map((entry) => entry.canEdit)).toEqual([
+			const peek = await fetchPeek('t', 'o', 'r', 1);
+			expect(peek?.timeline.items.map((entry) => entry.canEdit)).toEqual([
 				false,
 				false,
 				false,
 				false,
 				true
 			]);
-			expect(result?.peek.timeline.items.map((entry) => entry.inline)).toEqual([2, 2, 2, 2, 2]);
+			expect(peek?.timeline.items.map((entry) => entry.inline)).toEqual([2, 2, 2, 2, 2]);
 		}
 	);
 
@@ -551,16 +636,14 @@ describe('peek comment editing permissions', () => {
 					})
 				)
 			);
-			const result = await fetchPeek('t', 'ian', 'o', 'r', 1);
-			expect(result?.peek.timeline.items.map((entry) => entry.canEdit)).toEqual([
+			const peek = await fetchPeek('t', 'o', 'r', 1);
+			expect(peek?.timeline.items.map((entry) => entry.canEdit)).toEqual([
 				true,
 				false,
 				false,
 				true
 			]);
-			expect(result?.peek.timeline.items.every((entry) => entry.body === '**Markdown**')).toBe(
-				true
-			);
+			expect(peek?.timeline.items.every((entry) => entry.body === '**Markdown**')).toBe(true);
 		}
 	);
 });

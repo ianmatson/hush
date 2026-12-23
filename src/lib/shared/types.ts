@@ -2,6 +2,7 @@ import type { Activity } from './activity';
 import type { Snapshot } from './changes';
 import type { SnoozeChoice } from './item-snooze';
 import type { ItemsPatch } from '../model/patch';
+import type { Fingerprint } from '../model/sources';
 // Types shared by the Worker (worker/) and the SPA (src/).
 
 export type Ask =
@@ -242,6 +243,7 @@ export interface Change {
 	/** The labels added (kind "labels"), so a row that shows labels can mark them. */
 	labels?: string[];
 	reviewer?: string;
+	count?: number;
 }
 
 export interface StackLink {
@@ -475,6 +477,7 @@ export interface AlertDTO {
 
 export interface PeekDTO {
 	kind: DashKind;
+	fingerprint: Fingerprint;
 	number: number;
 	title: string;
 	url: string;

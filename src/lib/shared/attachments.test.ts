@@ -4,7 +4,10 @@ import {
 	attachmentName,
 	attachmentProblem,
 	canAttach,
-	insertBlock
+	insertBlock,
+	lastingUrl,
+	signedUrlsIn,
+	withoutSignatures
 } from './attachments';
 
 const MB = 1024 * 1024;
@@ -37,6 +40,28 @@ describe('canAttach', () => {
 	it('refuses read and triage', () => {
 		expect(canAttach('READ')).toBe(false);
 		expect(canAttach('TRIAGE')).toBe(false);
+	});
+});
+
+describe('signed addresses', () => {
+	const uuid = '0b1f6a3c-52d1-4c55-9a44-1f2e3d4c5b6a';
+	const image = `https://private-user-images.githubusercontent.com/12/345-${uuid}.png`;
+	const html = (signature: string) =>
+		`<p><img src="${image}?jwt=${signature}" alt="a"> <a href="https://x.dev/?jwt=a.b.c">x</a></p>`;
+
+	it('finds the signed addresses of attached files', () => {
+		expect(signedUrlsIn(html('aa.b-b.c_c'))).toEqual([`${image}?jwt=aa.b-b.c_c`]);
+		expect(signedUrlsIn('<p>No files</p>')).toEqual([]);
+	});
+	it('sees that two reads of a text differ only in their signatures', () => {
+		expect(withoutSignatures(html('aa.bb.cc'))).toBe(withoutSignatures(html('dd.ee.ff')));
+		expect(withoutSignatures(html('aa.bb.cc'))).not.toBe(withoutSignatures('<p></p>'));
+	});
+	it('gives the address of a file that does not end', () => {
+		expect(lastingUrl(`${image}?jwt=aa.bb.cc`)).toBe(
+			`https://github.com/user-attachments/assets/${uuid}`
+		);
+		expect(lastingUrl('https://github.com/acme/web')).toBe('https://github.com/acme/web');
 	});
 });
 

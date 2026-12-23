@@ -15,15 +15,9 @@
 	import { itemKeys } from '$lib/item-keys';
 	import { compose, focusComposer } from '$lib/compose.svelte';
 	import { copyLinks } from '$lib/copy-links';
-	import {
-		markItemsSeen,
-		pinItems,
-		setItemsRead,
-		snoozeItems,
-		toggleMuteItems,
-		unsnoozeItems
-	} from '$lib/item-actions';
+	import { pinItems, snoozeItems, toggleMuteItems, unsnoozeItems } from '$lib/item-actions';
 	import { palette } from '$lib/palette.svelte';
+	import { readWhileOpen } from '$lib/read-while-open.svelte';
 	import { PAGE_SCOPES } from '$lib/shared/keymap';
 	import { START_PAGE_KEY, startPath } from '$lib/start-page';
 	import {
@@ -160,30 +154,11 @@
 		});
 	});
 
-	const isPageVisible = () => document.visibilityState === 'visible';
-	let pageVisible = $state(isPageVisible());
-	const itemLoaded = $derived(!!q.data);
-	let seenSettledFor: string | null = null;
-	let seenTimer: ReturnType<typeof setTimeout> | undefined;
-	$effect(() => {
-		const key = itemKey;
-		if (!itemLoaded || !pageVisible || seenSettledFor === key) return;
-		seenTimer = setTimeout(() => {
-			seenSettledFor = key;
-			markItemsSeen([key]);
-		}, SEEN_AFTER_MS);
-		return () => clearTimeout(seenTimer);
-	});
+	const setRead = readWhileOpen(() => (q.data ? dashItem : undefined), SEEN_AFTER_MS);
 
 	$effect(() => {
 		if (me.data?.settings.clearNotifications === 'item') clearNotificationsFor(itemKey);
 	});
-
-	function setReadHere(ids: string[], read: boolean) {
-		clearTimeout(seenTimer);
-		seenSettledFor = itemKey;
-		return setItemsRead(ids, read);
-	}
 
 	const itemActions: ItemContext = {
 		byId: (id) => (id === dashItem?.id ? dashItem : undefined),
@@ -192,7 +167,7 @@
 		snooze: snoozeItems,
 		unsnooze: unsnoozeItems,
 		toggleMute: toggleMuteItems,
-		setRead: setReadHere,
+		setRead,
 		get categoryGroups() {
 			return me.data?.settings.categoryGroups ?? [];
 		},
@@ -221,7 +196,6 @@
 
 <svelte:head><title>{title} · Hush</title></svelte:head>
 <svelte:window onkeydown={onKey} />
-<svelte:document onvisibilitychange={() => (pageVisible = isPageVisible())} />
 
 {#snippet stackCard()}
 	{#if stack}
@@ -266,6 +240,7 @@
 				{number}
 				title={itemTitle}
 				pullRequestId={q.data?.can.id ?? ''}
+				base={pr.base}
 				head={q.data?.can.pr?.headOid ?? ''}
 				lastReview={pr.lastReview ?? null}
 				canComment={!!q.data?.can.comment}

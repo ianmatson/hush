@@ -19,14 +19,16 @@ export type SourceRead =
 	| { outcome: 'failed'; error: string }
 	| { outcome: 'gone'; error: string };
 
-export function changedSince(facts: SubjectFacts, seen: Fingerprint): boolean {
-	const newerBy = Date.parse(seen.updatedAt) - Date.parse(facts.updatedAt);
+type Version = Omit<Fingerprint, 'id'>;
+
+export function changedSince(known: Version, seen: Version): boolean {
+	const newerBy = Date.parse(seen.updatedAt) - Date.parse(known.updatedAt);
 	if (newerBy !== 0) return newerBy > 0;
 	return (
-		seen.ci !== facts.ci ||
-		seen.reviewDecision !== facts.reviewDecision ||
+		seen.ci !== known.ci ||
+		seen.reviewDecision !== known.reviewDecision ||
 		(seen.mergeable !== 'UNKNOWN' &&
-			(seen.mergeable === 'CONFLICTING') !== (facts.mergeable === 'CONFLICTING'))
+			(seen.mergeable === 'CONFLICTING') !== (known.mergeable === 'CONFLICTING'))
 	);
 }
 

@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mergeStackThrough, readStack } from '../stacks';
+import { NO_STACK } from '../../src/lib/shared/stack-merge';
+import { mergeStackThrough, readStack, type PrRefs } from '../stacks';
 
 type Reply = { status?: number; body: unknown };
+
+const THIS_REPO = { id: 1 };
+const A_FORK = { id: 2 };
+const openPr = (number: number, ref: string, repo = THIS_REPO) => ({
+	number,
+	head: { ref, repo },
+	base: { repo: THIS_REPO }
+});
 
 function gitHub(route: (url: string, init: RequestInit) => Reply) {
 	const calls: { url: string; init: RequestInit }[] = [];
@@ -16,30 +25,31 @@ function gitHub(route: (url: string, init: RequestInit) => Reply) {
 	return calls;
 }
 
-const prsOnBranch = (init: RequestInit) =>
-	(JSON.parse(String(init.body)) as { variables: { b: string } }).variables.b;
+const baseIn = (url: string) => new URL(url).searchParams.get('base') ?? '';
 
-const branchOnly: Record<string, { number: number; headRefName: string }[]> = {
-	'forum-frontend': [{ number: 20765, headRefName: 'forum-cutover' }],
-	'forum-cutover': [{ number: 20800, headRefName: 'forum-polish' }]
+function branches(prsOn: Record<string, ReturnType<typeof openPr>[]>) {
+	return gitHub((url) => ({ body: url.includes('/stacks') ? [] : (prsOn[baseIn(url)] ?? []) }));
+}
+
+const bottom: PrRefs = {
+	head: 'forum-frontend',
+	base: 'master',
+	defaultBranch: 'master',
+	fromFork: false
 };
 
-const bottom = { number: 20508, head: 'forum-frontend', base: 'master', defaultBranch: 'master' };
+const stackOf = (repo: string, refs: PrRefs | null = bottom) =>
+	readStack('t', repo, 20508, Promise.resolve(refs));
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('readStack', () => {
 	it('walks the open PRs built on a branch-only stack', async () => {
-		gitHub((url, init) =>
-			url.includes('/stacks')
-				? { body: [] }
-				: {
-						body: {
-							data: { repository: { pullRequests: { nodes: branchOnly[prsOnBranch(init)] ?? [] } } }
-						}
-					}
-		);
-		expect(await readStack('t', 'PostHog/posthog.com', bottom)).toEqual({
+		branches({
+			'forum-frontend': [openPr(20765, 'forum-cutover')],
+			'forum-cutover': [openPr(20800, 'forum-polish')]
+		});
+		expect(await stackOf('PostHog/posthog.com')).toEqual({
 			gitHubStacksEnabled: true,
 			baseOnGitHub: null,
 			openPrsBelowOnGitHub: [],
@@ -47,6 +57,26 @@ describe('readStack', () => {
 			openPrsAboveNearestFirst: [20765, 20800],
 			branchesAbove: false
 		});
+	});
+
+	it('does not count the PRs on a branch of the same name when the PR comes from a fork', async () => {
+		const calls = branches({ main: [openPr(1, 'a'), openPr(2, 'b')] });
+		const s = await stackOf('vitejs/vite', { ...bottom, head: 'main', fromFork: true });
+		expect(s.openPrsAboveNearestFirst).toEqual([]);
+		expect(calls.map((call) => call.url)).toEqual([expect.stringContaining('/stacks')]);
+	});
+
+	it('ends at a PR from a fork: nothing in this repository is built on it', async () => {
+		branches({
+			'forum-frontend': [openPr(20765, 'main', A_FORK)],
+			main: [openPr(1, 'a')]
+		});
+		expect((await stackOf('PostHog/posthog.com')).openPrsAboveNearestFirst).toEqual([20765]);
+	});
+
+	it('has no stack for an issue or a closed PR', async () => {
+		branches({});
+		expect(await stackOf('acme/web', null)).toEqual(NO_STACK);
 	});
 
 	it('reads the members of a stack on GitHub', async () => {
@@ -61,9 +91,9 @@ describe('readStack', () => {
 							}
 						]
 					}
-				: { body: { data: { repository: { pullRequests: { nodes: [] } } } } }
+				: { body: [] }
 		);
-		const s = await readStack('t', 'acme/web', { ...bottom, base: 'below' });
+		const s = await stackOf('acme/web', { ...bottom, base: 'below' });
 		expect(s.baseOnGitHub).toBe('master');
 		expect(s.openPrsBelowOnGitHub).toEqual([2]);
 		expect(s.openPrsAboveNearestFirst).toEqual([4]);
@@ -74,22 +104,9 @@ describe('readStack', () => {
 		gitHub((url) =>
 			url.includes('/stacks')
 				? { status: 404, body: { message: 'Not Found' } }
-				: {
-						body: {
-							data: {
-								repository: {
-									pullRequests: {
-										nodes: [
-											{ number: 2, headRefName: 'a' },
-											{ number: 3, headRefName: 'b' }
-										]
-									}
-								}
-							}
-						}
-					}
+				: { body: [openPr(2, 'a'), openPr(3, 'b')] }
 		);
-		const s = await readStack('t', 'acme/web', bottom);
+		const s = await stackOf('acme/web');
 		expect(s.gitHubStacksEnabled).toBe(false);
 		expect(s.openPrsAboveNearestFirst).toEqual([2, 3]);
 		expect(s.branchesAbove).toBe(true);

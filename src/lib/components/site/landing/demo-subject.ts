@@ -55,6 +55,7 @@ export interface DemoSubject {
 	pr?: DemoPull;
 	closed?: { as: 'merged' | 'closed'; at: string };
 	unread?: boolean;
+	seenAt?: number;
 	changes?: Change[];
 	aside?: { muted: true } | { snooze: SnoozeChoice };
 	effort: 'low-effort' | 'medium-effort' | 'high-effort';
@@ -152,6 +153,7 @@ export function itemOf(s: DemoSubject): DashItem {
 		muted: !!s.aside && 'muted' in s.aside,
 		snooze: s.aside && 'snooze' in s.aside ? s.aside.snooze : undefined,
 		unread: s.unread,
+		seenAt: s.seenAt,
 		changes: s.changes,
 		categories: [s.effort],
 		projectStatus: s.board && { [DEMO_PROJECT.key]: s.board }
@@ -212,6 +214,7 @@ export function peekOf(s: DemoSubject): PeekDTO {
 	const pr = s.pr && pullOf(s, s.pr);
 	return {
 		kind: s.kind,
+		fingerprint: factsOf(s),
 		number: s.number,
 		title: s.title,
 		url: urlOf(s),

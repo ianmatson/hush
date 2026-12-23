@@ -130,19 +130,19 @@ describe('Workspace', () => {
 		expect(nextPulse(h.workspace.schedule, h.clock())).toBe(h.clock() + PULSE_IDLE_MS);
 	});
 
-	it('takes the facts another request read, unless it knows newer ones', async () => {
+	it('reads an item again at once when somebody saw a newer version, and only then', async () => {
 		const h = started();
-		h.readers.facts.set('PR_1', facts(1));
+		h.readers.facts.set('PR_1', facts(1, { ci: 'PENDING' }));
 		h.readers.sourceResults.push(answerSearch(['PR_1']));
 		await h.workspace.run(h.clock);
-		const readAt = h.clock();
 		const calls = h.readers.itemCalls.length;
-		h.advance(MINUTE_MS);
-		h.workspace.observe(facts(1, { ci: 'FAILURE' }), h.clock() - 1, h.clock());
-		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
-		h.workspace.observe(facts(1, { ci: 'PENDING' }), readAt, h.clock());
-		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
+		await h.workspace.sighted(facts(1, { ci: 'PENDING' }), h.clock);
+		await h.workspace.sighted(facts(2), h.clock);
 		expect(h.readers.itemCalls.length).toBe(calls);
+		h.readers.facts.set('PR_1', facts(1, { ci: 'FAILURE' }));
+		await h.workspace.sighted(facts(1, { ci: 'FAILURE' }), h.clock);
+		expect(h.readers.itemCalls.slice(calls)).toEqual([['PR_1']]);
+		expect(h.workspace.snapshot.items.get('PR_1')?.facts.ci).toBe('FAILURE');
 	});
 
 	it('rechecks one item with no other GitHub work', async () => {

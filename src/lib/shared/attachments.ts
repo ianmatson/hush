@@ -57,6 +57,14 @@ export function attachmentName(name: string): string {
 	return (base || 'attachment').slice(-MAX_ATTACHMENT_NAME);
 }
 
+const SIGNED_URL =
+	/(https:\/\/private-user-images\.githubusercontent\.com\/\d+\/\d+-([\da-f-]{36})\.\w+)\?jwt=[\w.-]+/g;
+
+export const signedUrlsIn = (html: string): string[] => html.match(SIGNED_URL) ?? [];
+export const withoutSignatures = (html: string) => html.replace(SIGNED_URL, '$1');
+export const lastingUrl = (url: string) =>
+	url.replace(SIGNED_URL, 'https://github.com/user-attachments/assets/$2');
+
 const escapeAlt = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
 
 export function attachmentMarkdown(name: string, url: string, kind: AttachmentKind): string {

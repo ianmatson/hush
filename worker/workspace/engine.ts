@@ -356,6 +356,11 @@ export class WorkspaceEngine {
 		if (this.mayCallGithub(run)) await this.readItems([id], run);
 	}
 
+	async sighted(seen: Fingerprint, clock: () => number) {
+		if (this.interest.has(seen.id) && this.needsRead(seen, clock()))
+			await this.recheck(seen.id, clock);
+	}
+
 	async search(search: string, clock: () => number): Promise<ItemsResponse> {
 		const run = this.newRun(clock);
 		if (!this.mayCallGithub(run)) throw new Error(tryAgainAfter(this.sync.retryAt.github, clock()));
@@ -368,12 +373,6 @@ export class WorkspaceEngine {
 		this.saveSync();
 		if (!settled) throw new Error(this.sync.lastError ?? 'Hush stopped this search. Try again.');
 		return searchAnswer(asked, reads, found, this.data, this.interest, clock());
-	}
-
-	observe(facts: SubjectFacts, startedAt: number, now: number) {
-		if (this.sync.lifecycle !== 'active') return;
-		const read = { read: [facts], inaccessible: [], failed: [] };
-		this.apply(this.acceptItems(read, startedAt, now), now);
 	}
 
 	stop(reason: string) {

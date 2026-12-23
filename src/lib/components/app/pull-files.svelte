@@ -8,7 +8,7 @@
 	import { withProgress } from '$lib/progress-toast';
 	import { api } from '$lib/api';
 	import { moveDraft } from '$lib/drafts';
-	import { followLines } from '$lib/follow-lines';
+	import { followLineElement, followLines } from '$lib/follow-lines';
 	import { ignoreKey, runCommand } from '$lib/keys.svelte';
 	import {
 		commitDiffQuery,
@@ -20,7 +20,7 @@
 		queryClient,
 		reviewThreadsQuery
 	} from '$lib/queries';
-	import { refreshItemDetails } from '$lib/recheck';
+	import { refreshItemDetails } from '$lib/peek-cache';
 	import { ago } from '$lib/time';
 	import { goto } from '$app/navigation';
 	import {
@@ -84,6 +84,7 @@
 		number,
 		title,
 		pullRequestId,
+		base,
 		head,
 		lastReview,
 		canComment,
@@ -95,6 +96,7 @@
 		number: number;
 		title: string;
 		pullRequestId: string;
+		base: string;
 		head: string;
 		lastReview: { oid: string; at: string } | null;
 		canComment: boolean;
@@ -116,9 +118,9 @@
 	let layout = $state<Layout>(savedLayout());
 	const split = $derived(layout === 'split' && wideScreen.current);
 	function setLayout(next: Layout) {
-		const line = lineInView();
+		const place = placeInView();
 		void keepInPlace(
-			() => (line ? document.getElementById(line) : null),
+			() => place && document.getElementById(place.id),
 			() => (layout = next)
 		);
 		localStorage.setItem(LAYOUT_KEY, next);
@@ -142,7 +144,7 @@
 
 	const COMMIT_PARAM = 'commit';
 
-	const allQ = createQuery(() => pullFilesQuery(repo, number, head, changedFiles));
+	const allQ = createQuery(() => pullFilesQuery(repo, number, { base, head, changedFiles }));
 	const commitsQ = createQuery(() => ({
 		...pullCommitsQuery(repo, number, head),
 		enabled: sinceReview
@@ -397,6 +399,7 @@
 
 	const CURRENT_FILE_OFFSET_PX = 80;
 	const STICKY_FILE_HEADER_PX = 100;
+	const LINE_OR_THREAD = `[data-filename] :is(td[id], [id^="${threadElementId('')}"])`;
 	const PAGE_END_SLACK_PX = 2;
 	let treeNav = $state<HTMLElement | null>(null);
 
@@ -413,10 +416,33 @@
 		return current;
 	}
 
-	function lineInView(): string | undefined {
-		const file = currentFile && document.getElementById(fileAnchor(currentFile.filename));
-		const lines = [...(file?.querySelectorAll('td[id]') ?? [])];
-		return lines.find((l) => l.getBoundingClientRect().top >= STICKY_FILE_HEADER_PX)?.id;
+	function placeInView() {
+		const places = [...document.querySelectorAll(LINE_OR_THREAD)];
+		const place = places.find((p) => p.getBoundingClientRect().bottom > STICKY_FILE_HEADER_PX);
+		const card = place?.closest<HTMLElement>('[data-filename]');
+		return place && { id: place.id, filename: card?.dataset.filename };
+	}
+
+	let listedFiles: PullFile[] = [];
+	$effect.pre(() => {
+		void threadsOfFile;
+		const listedBefore = listedFiles;
+		listedFiles = files;
+		untrack(() => holdPlace(listedBefore, files));
+	});
+
+	function holdPlace(before: PullFile[], after: PullFile[]) {
+		const place = window.scrollY > 0 ? placeInView() : undefined;
+		if (!place) return;
+		const [old, now] = [before, after].map((list) =>
+			list.find((file) => file.filename === place.filename)
+		);
+		const idNow = old && now ? followLineElement(place.id, old, now) : place.id;
+		let id = place.id;
+		void keepInPlace(
+			() => document.getElementById(id),
+			() => (id = idNow)
+		);
 	}
 
 	$effect(() => {

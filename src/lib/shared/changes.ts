@@ -2,7 +2,7 @@ import { ciFailing, ciPassing } from './ci';
 import { requestedByName, sameLogin } from './logins';
 import type { SubjectFacts } from './subject';
 import { counted } from './text';
-import type { Change } from './types';
+import type { Change, DashItem } from './types';
 
 /**
  * "Since you last looked": when you see an item, Hush keeps a small snapshot of its facts. Each
@@ -35,6 +35,21 @@ export function snapshotOf(s: SubjectFacts, me: string): Snapshot {
 	};
 }
 
+const COUNT_IN_WORDS = {
+	commits: (count: number) => `+${counted(count, 'commit')}`,
+	comments: (count: number) => counted(count, 'new comment')
+};
+type CountedKind = keyof typeof COUNT_IN_WORDS;
+
+const isCounted = (kind: Change['kind']): kind is CountedKind => kind in COUNT_IN_WORDS;
+
+const countedChange = (kind: CountedKind, count: number): Change => ({
+	kind,
+	text: COUNT_IN_WORDS[kind](count),
+	tone: null,
+	count
+});
+
 /** What changed from `before` to `now`, most important first. Your own changes do not count. */
 export function changesSince(before: Snapshot, now: SubjectFacts, me: string): Change[] {
 	const after = snapshotOf(now, me);
@@ -56,11 +71,7 @@ export function changesSince(before: Snapshot, now: SubjectFacts, me: string): C
 	}
 	// 0 is "not known" (a PR has at least one commit; facts from before the count existed).
 	if (before.commits > 0 && after.commits > before.commits)
-		out.push({
-			kind: 'commits',
-			text: `+${counted(after.commits - before.commits, 'commit')}`,
-			tone: null
-		});
+		out.push(countedChange('commits', after.commits - before.commits));
 	if (after.ci !== before.ci && after.ci)
 		out.push(
 			ciPassing(after.ci)
@@ -70,11 +81,7 @@ export function changesSince(before: Snapshot, now: SubjectFacts, me: string): C
 					: { kind: 'ci', text: 'CI running', tone: null }
 		);
 	if (after.comments > before.comments)
-		out.push({
-			kind: 'comments',
-			text: counted(after.comments - before.comments, 'new comment'),
-			tone: null
-		});
+		out.push(countedChange('comments', after.comments - before.comments));
 	// Only the author moves a PR in and out of draft: on your own PR, that was you.
 	if (after.draft !== before.draft && !sameLogin(now.author, me))
 		out.push({
@@ -103,21 +110,41 @@ const KIND_ORDER: Change['kind'][] = [
 	'draft',
 	'labels'
 ];
-const COUNTS_KEPT_FROM_OPENING = new Set<Change['kind']>(['commits', 'comments']);
 
-const sameSubject = (c: Change) =>
+const subjectOf = (c: Change) =>
 	c.kind === 'review' ? `review:${(c.reviewer ?? c.text).toLowerCase()}` : c.kind;
 
-export function withChangesSinceOpening(atOpening: Change[], now: Change[]): Change[] {
-	const subjectsNow = new Set(now.map(sameSubject));
-	const subjectsAtOpening = new Set(atOpening.map(sameSubject));
-	const kept = atOpening.filter(
-		(c) => !subjectsNow.has(sameSubject(c)) || COUNTS_KEPT_FROM_OPENING.has(c.kind)
-	);
-	const added = now.filter(
-		(c) => !subjectsAtOpening.has(sameSubject(c)) || !COUNTS_KEPT_FROM_OPENING.has(c.kind)
-	);
-	return [...kept, ...added].sort(
+function together(earlier: Change[], later: Change[]): Change[] {
+	const bySubject = new Map(earlier.map((c) => [subjectOf(c), c]));
+	for (const change of later) {
+		const { kind } = change;
+		const count = (bySubject.get(subjectOf(change))?.count ?? 0) + (change.count ?? 0);
+		bySubject.set(
+			subjectOf(change),
+			count && isCounted(kind) ? countedChange(kind, count) : change
+		);
+	}
+	return [...bySubject.values()].sort(
 		(a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
 	);
 }
+
+export type OpenItem = Pick<DashItem, 'id' | 'revision' | 'unread' | 'seenAt' | 'changes'>;
+
+export interface Visit {
+	item: OpenItem;
+	seenBefore: number | null;
+	readHere: Change[];
+}
+
+export function visitWith(item: OpenItem, visit: Visit | null): Visit {
+	const last = visit?.item;
+	const markedUnread = item.unread && !last?.unread && item.revision === last?.revision;
+	if (!visit || last?.id !== item.id || markedUnread)
+		return { item, seenBefore: item.seenAt ?? null, readHere: [] };
+	const readAgain = item.seenAt !== last.seenAt;
+	return { ...visit, item, readHere: readAgain ? changesDuring(visit) : visit.readHere };
+}
+
+export const changesDuring = ({ item, readHere }: Visit): Change[] =>
+	together(readHere, item.changes ?? []);

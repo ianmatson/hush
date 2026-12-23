@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { followLines } from './follow-lines';
-import { parsePatch, type LineRange } from './shared/diff';
+import { followLineElement, followLines } from './follow-lines';
+import { lineElementId, parsePatch, type LineRange, type PullFile } from './shared/diff';
 
 const added = (...lines: string[]) =>
 	[`@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)].join('\n');
@@ -45,5 +45,29 @@ describe('followLines', () => {
 
 	it('has no place when the file has no diff any more', () => {
 		expect(followLines(added('a'), '', line(0))).toBeNull();
+	});
+});
+
+describe('followLineElement', () => {
+	const file = (patch: string) => ({ filename: 'src/a.ts', patch }) as PullFile;
+	const right = (line: number) => lineElementId('src/a.ts', { side: 'R', line });
+	const left = (line: number) => lineElementId('src/a.ts', { side: 'L', line });
+
+	it('finds the element of a line that moved down', () => {
+		const [before, after] = [file(added('a', 'b')), file(added('new', 'a', 'b'))];
+		expect(followLineElement(right(2), before, after)).toBe(right(3));
+	});
+
+	it('finds a removed line on its own side', () => {
+		const before = file('@@ -5,2 +5 @@\n-gone\n kept');
+		const after = file('@@ -4,3 +4,2 @@\n early\n-gone\n kept');
+		expect(followLineElement(left(5), before, after)).toBe(left(5));
+		expect(followLineElement(left(6), before, after)).toBe(right(5));
+	});
+
+	it('keeps an element that is not a line of the diff', () => {
+		const [before, after] = [file(added('a')), file(added('new', 'a'))];
+		expect(followLineElement('thread-1', before, after)).toBe('thread-1');
+		expect(followLineElement(right(1), before, file(''))).toBe(right(1));
 	});
 });

@@ -95,9 +95,10 @@ export const keys = {
 	slackMentions: (repo: string, number: number, kind: DashKind) =>
 		inRepo('slack-mentions', repo, number, kind),
 	teams: ['teams'] as const,
+	peeks: ['peek'] as const,
 	peek: (repo: string, number: number) => inRepo('peek', repo, number),
-	pullFiles: (repo: string, number: number, ...head: string[]) =>
-		inRepo('pull-files', repo, number, ...head),
+	pullFiles: (repo: string, number: number, ...ends: string[]) =>
+		inRepo('pull-files', repo, number, ...ends),
 	pullCompare: (repo: string, number: number, base: string, head: string) =>
 		inRepo('pull-compare', repo, number, base, head),
 	pullViewed: (repo: string, number: number) => inRepo('pull-viewed', repo, number),
@@ -304,9 +305,13 @@ export const fieldOptionsQuery = (field: ItemField, repo: string, q: string) =>
 		refetchOnWindowFocus: false
 	});
 
-export const pullFilesQuery = (repo: string, number: number, head: string, changedFiles: number) =>
+export const pullFilesQuery = (
+	repo: string,
+	number: number,
+	{ base, head, changedFiles }: { base: string; head: string; changedFiles: number }
+) =>
 	queryOptions({
-		queryKey: keys.pullFiles(repo, number, head),
+		queryKey: keys.pullFiles(repo, number, base, head),
 		queryFn: async () => {
 			const pages = Array.from({ length: pullFilePageCount(changedFiles) }, (_, i) => i + 1);
 			const results = await Promise.all(
@@ -374,6 +379,7 @@ export const pullViewedQuery = (repo: string, number: number) =>
 	});
 
 const MERGE_STATE_READ_MS = 3 * SECOND_MS;
+const OPEN_ITEM_READ_MS = 4 * MINUTE_MS;
 
 export const peekQuery = (repo: string, number: number) =>
 	queryOptions({
@@ -384,7 +390,6 @@ export const peekQuery = (repo: string, number: number) =>
 		},
 		staleTime: 2 * MINUTE_MS,
 		gcTime: 10 * MINUTE_MS,
-		refetchOnWindowFocus: false,
 		refetchInterval: ({ state: { data, error } }) =>
-			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : false
+			data && !error && awaitsMergeState(data) ? MERGE_STATE_READ_MS : OPEN_ITEM_READ_MS
 	});

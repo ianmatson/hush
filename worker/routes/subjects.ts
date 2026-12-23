@@ -31,18 +31,14 @@ const app = routes()
 		if (!isGitHubName(owner) || !isGitHubName(repo) || !Number.isInteger(number) || number < 1)
 			return c.json({ error: 'Not a PR or issue.' }, 400);
 		try {
-			const startedAt = Date.now();
-			const found = await fetchPeek(await userToken(c.env, u), u.login, owner, repo, number);
-			if (!found) return c.json({ error: NOT_FOUND }, 404);
-			if (found.subject)
-				c.executionCtx.waitUntil(
-					workspace(c.env, u.id)
-						.observe(found.subject, startedAt)
-						.catch((error: Error) => console.error('peek facts not stored', error.message))
-				);
-			return c.json(found.peek satisfies PeekDTO, 200, {
-				'Cache-Control': 'private, no-store'
-			});
+			const peek = await fetchPeek(await userToken(c.env, u), owner, repo, number);
+			if (!peek) return c.json({ error: NOT_FOUND }, 404);
+			c.executionCtx.waitUntil(
+				workspace(c.env, u.id)
+					.sighted(peek.fingerprint)
+					.catch((error: Error) => console.error('peeked item not compared', error.message))
+			);
+			return c.json(peek satisfies PeekDTO, 200, { 'Cache-Control': 'private, no-store' });
 		} catch (err) {
 			const status = err instanceof GitHubError && err.status === 401 ? 401 : 502;
 			return c.json({ error: (err as Error).message }, status);
