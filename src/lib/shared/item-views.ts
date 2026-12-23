@@ -62,7 +62,7 @@ export const DEFAULT_VIEWS: ItemView[] = [
 ];
 
 const ONLY_PRS =
-	/(?:^|\s)(?:is:pr|type:pr|is:merged|is:unmerged|draft:|review:|reviewed-by:|review-requested:|user-review-requested:|team-review-requested:|base:|head:|size:)/i;
+	/(?:^|\s)(?:(?:is:(?:pr|merged|unmerged)|type:pr)(?!\S)|(?:draft|review|reviewed-by|review-requested|user-review-requested|team-review-requested|base|head|size):)/i;
 const ONLY_ISSUES = /(?:^|\s)(?:is:issue|type:issue)(?:\s|$)/i;
 const NAMES_A_KIND = /(?:^|\s)(?:is:pr|is:issue|type:pr|type:issue)(?:\s|$)/i;
 const DASH_KINDS: DashKind[] = ['pr', 'issue'];

@@ -66,6 +66,17 @@ describe('searchChoices', () => {
 		expect(onGithub('repo:acme/*,*/web is:open')).toEqual(['is:open']);
 		expect(onGithub('-repo:acme/* is:open')).toEqual(['is:open']);
 	});
+	it('means both when a Hush word is there twice, except for places and people', () => {
+		const accepts = (search: string, lines: number) => {
+			const change = item({ additions: lines, deletions: 0 });
+			return choicesOf(search).some(({ hush }) => queryMatches(hush, change));
+		};
+		for (const search of ['size:>10 size:<100', 'size:>10 AND size:<100'])
+			expect([5, 50, 200].map((lines) => accepts(search, lines))).toEqual([false, true, false]);
+		expect(choicesOf('author:al* author:bots').map(({ hush }) => hush)).toEqual([
+			'author:al* author:bots'
+		]);
+	});
 	it('sends unknown words and free text to GitHub as written', () => {
 		expect(onGithub('in:title login is:locked "exact phrase"')).toEqual([
 			'in:title login is:locked "exact phrase"'

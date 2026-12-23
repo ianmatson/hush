@@ -190,10 +190,17 @@ describe('expandTeams', () => {
 		expect(searches[0].teams).toHaveLength(21);
 		expect(skipped).toBeNull();
 	});
-	it('runs a negated team review search once per team, as written', () => {
-		expect(expandTeams('is:pr -team-review-requested:@team', [], teams).searches).toEqual([
-			{ team: 'o/web', q: 'is:pr -team-review-requested:o/web' },
-			{ team: 'o/infra', q: 'is:pr -team-review-requested:o/infra' }
+	it('leaves out all your teams in one search', () => {
+		const searchesOf = (q: string, excluded: string[] = [], mine = teams) =>
+			expandTeams(q, excluded, mine).searches.map((search) => search.q);
+		expect(searchesOf('is:pr -team-review-requested:@team is:open')).toEqual([
+			'is:pr -team-review-requested:o/web -team-review-requested:o/infra is:open'
+		]);
+		expect(searchesOf('is:open -team:@team', ['o/infra'])).toEqual(['is:open -team:o/web']);
+		expect(searchesOf('is:open -team:@team', [], [])).toEqual(['is:open']);
+		expect(searchesOf('team:@team -team-review-requested:@team')).toEqual([
+			'team:o/web -team-review-requested:o/web -team-review-requested:o/infra',
+			'team:o/infra -team-review-requested:o/web -team-review-requested:o/infra'
 		]);
 	});
 	it('explains team searches without teams, and with more teams than it searches', () => {

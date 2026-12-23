@@ -34,6 +34,10 @@ describe('searchKinds', () => {
 		expect(kindsOf('reviewed-by:@me')).toEqual(['pr']);
 		expect(kindsOf('is:open draft:false')).toEqual(['pr']);
 	});
+	it('does not take a private repository for a pull request', () => {
+		expect(kindsOf('org:acme is:private')).toEqual(['pr', 'issue']);
+		expect(kindsOf('org:acme NOT is:public')).toEqual(['pr', 'issue']);
+	});
 });
 
 describe('viewKinds', () => {

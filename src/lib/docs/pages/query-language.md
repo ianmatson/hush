@@ -32,6 +32,7 @@ Here GitHub finds the pull requests in `acme/web`. Hush keeps the ones that peop
 - Hush checks the Hush words only on the 100 newest results of each search. Give each search a GitHub word that narrows it: a person, a team, a repository, or an organization.
 - A search can give GitHub a **choice**: each side of an `OR`, and each value of a list such as `review:none,required`. Hush sends one GitHub search for each choice, and puts the results together. All the searches of a view can have {{value:max-search-choices}} choices together.
 - A list of repositories, organizations, authors, assignees, or labels is one choice: GitHub reads `author:alice,bob` as either person. So a list is faster than an `OR`, but its values share the 100 newest results.
+- The same word twice means both: `label:bug label:crash` has both labels, and `size:>10 size:<100` is between the two. For `repo:`, `org:`, `author:`, and `assignee:`, it means either, as on GitHub.
 - A search cannot use `about:`. Make a category whose rule uses it, then use `category:` in the search.
 - Other words go to GitHub as you wrote them, so every [GitHub search word](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) works.
 - A search that reads a [project board](/docs/views#project-boards) goes to the board as you wrote it. It uses the board's filter words.
@@ -45,7 +46,7 @@ repo:acme/* type:pr -author:bots (label:bug OR label:crash)
 ```
 
 - A rule cannot use GitHub only words, or `category:`: a rule cannot depend on another category.
-- The same word twice matches either value: `label:bug label:crash` is `label:bug,crash`. In a view's search, GitHub reads it as both labels.
+- The same word twice matches either value: `label:bug label:crash` is `label:bug,crash`. For both, put `AND` between them: `label:bug AND label:crash`.
 
 ## In a custom section
 

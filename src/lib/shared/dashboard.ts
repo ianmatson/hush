@@ -28,13 +28,18 @@ export interface TeamSearch {
  */
 const TEAM_REVIEW = /(?<![\w-])team-review-requested:@team\b/g;
 const REVIEW_REQUESTED_ME = /(?<![\w-])review-requested:@me\b/;
+const NO_TEAM_OF_MINE = /(?<!\S)-([\w-]+):@team(?!\S)\s?/g;
+
+const withoutTeams = (q: string, teams: string[]) =>
+	q.replace(NO_TEAM_OF_MINE, (_, word) => teams.map((team) => `-${word}:${team} `).join('')).trim();
 
 export function expandTeams(
-	q: string,
+	search: string,
 	excludedTeams: string[],
 	teams: TeamDTO[]
 ): { searches: TeamSearch[]; skipped: string | null } {
 	const tracked = teams.map((t) => t.slug).filter((slug) => !excludedTeams.includes(slug));
+	const q = withoutTeams(search, tracked);
 	if (!q.includes('@team')) {
 		const leavesTeamsOut = excludedTeams.length > 0 && REVIEW_REQUESTED_ME.test(q);
 		return {

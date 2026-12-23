@@ -514,6 +514,18 @@ function ownersOf(repoWord: string): Words {
 const sayToGithub = (word: string) =>
 	isNegated(word) && !parseTerm(word) ? `NOT ${word.slice(1)}` : word;
 
+function allOf(words: Words): string {
+	const written = new Set<string>();
+	return words
+		.map((word) => {
+			const key = parseTerm(word)?.key.toLowerCase() ?? '';
+			const wouldMeanEither = written.has(key) && !GITHUB_READS_REPEATS_AS_EITHER.has(key);
+			written.add(key);
+			return wouldMeanEither ? `(${word})` : word;
+		})
+		.join(' ');
+}
+
 function choiceOf(words: Words): SearchChoice {
 	const text = words.join(' ');
 	if (readsBoard(text)) return { text, github: text, hush: '' };
@@ -523,7 +535,7 @@ function choiceOf(words: Words): SearchChoice {
 	return {
 		text,
 		github: forGithub.join(' '),
-		hush: words.filter(checkedByHush).join(' ')
+		hush: allOf(words.filter(checkedByHush))
 	};
 }
 
@@ -659,6 +671,7 @@ export type QueryExpr = Expr<RuleMatch>;
 type Token =
 	| { type: 'open' }
 	| { type: 'close' }
+	| { type: 'and' }
 	| { type: 'or' }
 	| { type: 'not' }
 	| { type: 'term'; text: string };
@@ -669,11 +682,11 @@ const OR_WORD = 'OR';
 const NOT_WORD = 'NOT';
 const EVERYTHING: QueryExpr = { kind: 'match', when: {} };
 
-function tokensOfWord(text: string): Token[] {
-	if (text === AND_WORD) return [];
-	if (text === OR_WORD) return [{ type: 'or' }];
-	if (text === NOT_WORD) return [{ type: 'not' }];
-	return [{ type: 'term', text }];
+function tokenOfWord(text: string): Token {
+	if (text === AND_WORD) return { type: 'and' };
+	if (text === OR_WORD) return { type: 'or' };
+	if (text === NOT_WORD) return { type: 'not' };
+	return { type: 'term', text };
 }
 
 function tokenize(query: string): Token[] {
@@ -692,7 +705,7 @@ function tokenize(query: string): Token[] {
 				if (query[j] === '"') quoted = !quoted;
 				j++;
 			}
-			out.push(...tokensOfWord(query.slice(i, j)));
+			out.push(tokenOfWord(query.slice(i, j)));
 			i = j;
 		}
 	}
@@ -737,6 +750,10 @@ function readExpr<Leaf>(
 				words.push(negated ? opposite(token.text) : token.text);
 				pos++;
 			} else if (negated) errors.push('“NOT” needs a condition after it.');
+			else {
+				flush();
+				pos++;
+			}
 		}
 		flush();
 		return joined('and', parts);

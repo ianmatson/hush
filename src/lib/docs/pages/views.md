@@ -46,7 +46,7 @@ The search page (`/search`) answers a question once. It asks GitHub when you sea
 
 - A search uses the [query language](/docs/query-language): GitHub search words, and Hush words such as `size:<50`, `-author:bots`, or `category:effort/low`. Hush sends the GitHub words to GitHub, then keeps the results that match the Hush words. See [In a view's search](/docs/query-language#in-a-views-search).
 - A search can say “this or that”: `is:open (assignee:@me OR review-requested:@me)`. See [Syntax](/docs/query-language#syntax).
-- `@me` is you. `@team` runs the search once for each team that you track. `team-review-requested:@team` is one search for all of them: Hush searches `review-requested:@me` and keeps the PRs that ask one of your tracked teams (it leaves out your own PRs).
+- `@me` is you. `@team` runs the search once for each team that you track. With a minus, it leaves out all of them: `-team-review-requested:@team`. `team-review-requested:@team` is one search for all of them: Hush searches `review-requested:@me` and keeps the PRs that ask one of your tracked teams (it leaves out your own PRs).
 - A search with `is:pr`, or a word that only pull requests have (such as `review-requested:` or `reviewed-by:`), finds pull requests. With `is:issue`, issues. With neither, both.
 - Hush adds `archived:false` to each search, unless the search says `archived:`.
 - A view has up to 5 searches. Hush keeps the 100 most recently updated results of each search.
