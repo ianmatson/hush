@@ -60,7 +60,7 @@ export async function startWorker({ script, classes = {}, bindings = {}, network
 		),
 		d1Databases: ['DB'],
 		bindings: { APP_URL: origin, ...bindings },
-		serviceBindings: { ASSETS: async () => new Response('synthetic assets') },
+		serviceBindings: { ASSETS: async ({ url }) => new Response(`asset ${new URL(url).pathname}`) },
 		outboundService: network,
 		durableObjectsPersist: false,
 		d1Persist: false

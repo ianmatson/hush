@@ -50,7 +50,6 @@ async function principal(c: import('hono').Context<AppEnv>): Promise<BrowserPrin
 }
 
 app.all('/mcp', (c) => remoteMcp(c.req.raw, c.env));
-app.get('/oauth/consent', (c) => c.env.ASSETS.fetch(c.req.raw));
 app.get('/.well-known/oauth-protected-resource/mcp', (c) => protectedResource(c.env));
 
 for (const path of ['/.well-known/oauth-authorization-server', '/oauth/token', '/oauth/register']) {

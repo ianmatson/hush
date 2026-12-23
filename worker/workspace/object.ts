@@ -106,7 +106,11 @@ interface SocketState extends PresenceLease {
 	endsAt: number;
 }
 
-const stateOf = (socket: WebSocket) => socket.deserializeAttachment() as SocketState;
+const stateOf = (socket: WebSocket): SocketState => ({
+	endsAt: 0,
+	...NOT_PRESENT,
+	...(socket.deserializeAttachment() as Partial<SocketState> | null)
+});
 
 const endSocket = (socket: WebSocket) => socket.close(SESSION_ENDED_CODE, 'The session ended.');
 

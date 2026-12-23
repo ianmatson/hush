@@ -126,6 +126,7 @@ const api = app
 export type AppType = typeof api;
 
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+app.all('/_app/*', (c) => c.body(null, 404, { 'Cache-Control': 'no-store' }));
 
 // Errors that Hono raises itself (for example a JSON body that does not parse) answer in the same
 // { error } form as the routes. Anything else is a bug: log it, and answer 500.
@@ -136,7 +137,9 @@ app.onError((err, c) => {
 });
 
 // Everything else is the SPA (served by the assets binding).
-app.all('*', (c: Ctx) => c.env.ASSETS.fetch(c.req.raw));
+app.all('*', (c: Ctx) =>
+	c.env.ASSETS.fetch(new Request(new URL('/index.html', c.req.url), c.req.raw))
+);
 
 const scheduled: ExportedHandlerScheduledHandler<Env> = async (_controller, env, ctx) => {
 	if (webhooksEnabled(env)) ctx.waitUntil(forgetStaleRoutes(env.DB, Date.now()));
