@@ -27,6 +27,12 @@ export class FixtureWorkspace extends Workspace {
     await this.alarm();
   }
   hasData() { return this.store.exists(); }
+  async fetch(request) {
+    if (!request.url.endsWith('/live-of-an-older-version')) return super.fetch(request);
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, {status: 101, webSocket: client});
+  }
   sleep() { this.engine = null; }
   openTabs() { return this.ctx.getWebSockets().filter((socket) => socket.readyState === WebSocket.OPEN).length; }
   plans(queries) {
@@ -42,6 +48,7 @@ export default { async fetch(request, env, ctx) {
   if (path === '/__fixture/database-down') { await workspace.readGithubWithoutDatabase(); return Response.json(await workspace.alarmAt()); }
   if (path === '/__fixture/tabs') return Response.json(await workspace.openTabs());
   if (path === '/__fixture/late-socket') return workspace.fetch('https://workspace/live?session=ended&endsAt=' + (Date.now() + 60000), request);
+  if (path === '/__fixture/older-socket') return workspace.fetch('https://workspace/live-of-an-older-version', request);
   if (path === '/__fixture/read-github') { await workspace.readGithubNow(); return Response.json({alarmAt: await workspace.alarmAt(), hasData: await workspace.hasData()}); }
   if (path === '/__fixture/sleep') { await workspace.sleep(); return Response.json({ok: true}); }
   if (path === '/__fixture/plans') return Response.json(await workspace.plans(await request.json()));
@@ -139,6 +146,13 @@ async function signIn(sid, endsAt = started + HOUR) {
 	};
 }
 
+async function openSocket(path) {
+	const { webSocket } = await request(path, { headers: { Upgrade: 'websocket' } });
+	const ended = new Promise((resolve) => webSocket.addEventListener('close', resolve));
+	webSocket.accept();
+	return ended;
+}
+
 const openTabs = async () => (await request('/__fixture/tabs')).json();
 
 const endOfRun = (...tabs) =>
@@ -193,6 +207,8 @@ try {
 
 	await endOfRun(desk);
 	const quiet = desk.messages.length;
+	const olderEnd = openSocket('/__fixture/older-socket');
+	await until('the older tab', async () => (await openTabs()) === 3);
 	await request('/__fixture/sleep');
 	desk.say('focused');
 	const nextPulse = await until('a pulse within a minute', async () => {
@@ -204,6 +220,7 @@ try {
 
 	const retryAt = await (await request('/__fixture/database-down')).json();
 	assert.ok(retryAt > Date.now() && retryAt <= Date.now() + 61 * SECOND);
+	assert.equal((await olderEnd).code, 4401);
 
 	const plans = await (
 		await request('/__fixture/plans', {
@@ -237,10 +254,12 @@ try {
 	assert.equal((await desk.call('/api/auth/logout', 'POST')).status, 200);
 	assert.equal(await openTabs(), 0);
 
-	const late = await request('/__fixture/late-socket', { headers: { Upgrade: 'websocket' } });
-	const lateEnd = new Promise((resolve) => late.webSocket.addEventListener('close', resolve));
-	late.webSocket.accept();
-	assert.equal((await lateEnd).code, 4401);
+	assert.equal((await openSocket('/__fixture/late-socket')).code, 4401);
+
+	const gone = await request('/_app/immutable/chunks/gone.js');
+	assert.deepEqual([gone.status, gone.headers.get('Cache-Control')], [404, 'no-store']);
+	for (const page of ['/acme/web/pull/7', '/oauth/consent'])
+		assert.equal(await (await request(page)).text(), 'asset /index.html');
 
 	const readGithub = async () => (await request('/__fixture/read-github')).json();
 	assert.equal((await readGithub()).hasData, true);
@@ -251,7 +270,7 @@ try {
 	});
 
 	console.log(
-		`workerd: a webhook reaches an open tab in ${webhookMs} ms with one GitHub request and one changed row; a failed run wakes again; a socket ends with its session; a workspace ends with its user; alert reads use their indexes.`
+		`workerd: a webhook reaches an open tab in ${webhookMs} ms with one GitHub request and one changed row; a failed run wakes again; a socket ends with its session, and one from an older version ends at the next run; a file of another version is never stored; a workspace ends with its user; alert reads use their indexes.`
 	);
 } finally {
 	await worker.stop();

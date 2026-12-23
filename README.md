@@ -36,7 +36,7 @@ Workspace (Durable Object, one per user; plans/core-model.md)
   evaluate (src/lib/model, pure): membership, turn, categories, unread, rows, for the app,
            feeds, and MCP alike; nothing it computes is stored
 Worker (Hono)  → /api/* for the SPA, /api/live (WebSocket), /feeds/:token for Atom
-Static assets  → the SPA (build/)
+Static assets  → the SPA (build/); the Worker answers a path that is not a file with the app page
 ```
 
 - **Store facts, compute the rest.** The Workspace keeps what GitHub said (item facts, search results), what you chose, and what a change needs to remember (each view's members, closed items it keeps for a day, its quiet baseline). Turn, categories, membership, unread, groups, and counts come from one pure evaluator whenever something reads them.
@@ -168,6 +168,8 @@ pnpm run deploy                          # build + remote migrations + deploy th
 Each pull request runs `pnpm check`, `pnpm test`, and `pnpm lint` (`.github/workflows/ci.yml`). Each push to `main` deploys with GitHub Actions (`.github/workflows/deploy.yml`): it runs `pnpm check`, `pnpm test`, `pnpm lint`, and `pnpm run deploy`. It needs two repository secrets: `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` with the permissions Workers Scripts: Edit, D1: Edit, Workers Routes: Edit (zone hush-gh.com), and DNS: Edit (zone hush-gh.com, for the custom domains). Run it by hand from the Actions tab with **Run workflow**.
 
 `deploy` refreshes the wrangler login first and retries the migration step once: right after a token refresh, the D1 API can refuse the new token for a few seconds (error 7403).
+
+A deploy replaces Hush while people use it. For about two minutes, some servers still have the old version, so a page can ask for a script that its server does not have. The Worker answers that request with a 404 that the browser does not store, so a reload repairs the page. Live connections can stay open across a deploy, and the new code gets them with the details that the old code attached ([Cloudflare](https://developers.cloudflare.com/changelog/post/2026-10-30-durable-objects-deferred-code-updates/)). The Workspace closes a connection that has no end time, and its tab connects again.
 
 Keep `TOKEN_ENC_KEY` stable: changing it makes stored tokens unreadable (users must sign in again). Changing the VAPID keys breaks existing push subscriptions.
 
