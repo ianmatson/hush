@@ -47,10 +47,11 @@ export function clearDraft(key: string) {
 }
 
 export function moveDraft(from: string, to: string) {
-	if (from === to) return;
-	const texts = [loadDraft(to), loadDraft(from)].filter(Boolean);
-	clearDraft(from);
-	saveDraft(to, texts.join('\n\n'));
+	const { [from]: moved, ...drafts } = readDrafts();
+	if (from === to || !moved) return;
+	const texts = [drafts[to]?.text, moved.text].filter(Boolean);
+	drafts[to] = { text: texts.join('\n\n'), savedAt: Date.now() };
+	writeDrafts(drafts);
 }
 
 export function clearSentDraft(key: string, sent: string) {
