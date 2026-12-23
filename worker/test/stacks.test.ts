@@ -41,7 +41,7 @@ describe('readStack', () => {
 		);
 		expect(await readStack('t', 'PostHog/posthog.com', bottom)).toEqual({
 			gitHubStacksEnabled: true,
-			numberOnGitHub: null,
+			baseOnGitHub: null,
 			openPrsBelowOnGitHub: [],
 			mergesIntoDefaultBranch: true,
 			openPrsAboveNearestFirst: [20765, 20800],
@@ -56,7 +56,7 @@ describe('readStack', () => {
 				? {
 						body: [
 							{
-								number: 7,
+								base: { ref: 'master' },
 								pull_requests: [member(1, 'closed'), member(2), member(20508), member(4)]
 							}
 						]
@@ -64,7 +64,7 @@ describe('readStack', () => {
 				: { body: { data: { repository: { pullRequests: { nodes: [] } } } } }
 		);
 		const s = await readStack('t', 'acme/web', { ...bottom, base: 'below' });
-		expect(s.numberOnGitHub).toBe(7);
+		expect(s.baseOnGitHub).toBe('master');
 		expect(s.openPrsBelowOnGitHub).toEqual([2]);
 		expect(s.openPrsAboveNearestFirst).toEqual([4]);
 		expect(s.mergesIntoDefaultBranch).toBe(false);

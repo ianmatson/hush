@@ -92,7 +92,7 @@ describe('actions on GitHub', () => {
 
 	it('blocks auto-merge for a pull request in a GitHub stack', () => {
 		const auto = { on: false, method: null, canEnable: true, canDisable: false };
-		const stacked = pr({}, { autoMerge: auto, stack: { ...NO_STACK, numberOnGitHub: 3 } });
+		const stacked = pr({}, { autoMerge: auto, stack: { ...NO_STACK, baseOnGitHub: 'main' } });
 		expect(blocked(stacked, 'auto_merge')).toMatch(/stacked/);
 		expect(blocked(pr({}, { autoMerge: auto }), 'auto_merge')).toBeUndefined();
 	});

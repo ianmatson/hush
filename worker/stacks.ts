@@ -27,7 +27,7 @@ export interface MergeRefs extends PrRefs {
 }
 
 type GitHubStack = {
-	number: number;
+	base: { ref: string };
 	pull_requests: { number: number; state: string; merged_at: string | null }[];
 };
 
@@ -120,7 +120,7 @@ export async function readStack(token: string, repo: string, pr: PrRefs): Promis
 		.map((m) => m.number);
 	return {
 		gitHubStacksEnabled: onGitHub.enabled,
-		numberOnGitHub: onGitHub.stack?.number ?? null,
+		baseOnGitHub: onGitHub.stack?.base.ref ?? null,
 		openPrsBelowOnGitHub: members
 			.slice(0, Math.max(0, at))
 			.filter(isOpen)

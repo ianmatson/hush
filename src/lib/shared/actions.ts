@@ -226,7 +226,7 @@ export function ghActions(p: PeekDTO): GhActionState[] {
 		} else if (pr.autoMerge.canEnable)
 			out.push({
 				id: 'auto_merge',
-				blocked: pr.stack.numberOnGitHub === null ? undefined : NO_AUTO_MERGE_IN_STACK
+				blocked: pr.stack.baseOnGitHub === null ? undefined : NO_AUTO_MERGE_IN_STACK
 			});
 		if (pr.updateBranch) {
 			const conflicts = pr.mergeState === 'DIRTY' ? 'It has merge conflicts.' : undefined;

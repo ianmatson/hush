@@ -21,6 +21,7 @@
 		onconfirm: () => void;
 	} = $props();
 
+	const into = $derived(p.can.pr?.stack.baseOnGitHub ?? p.pr?.base);
 	let confirmButton = $state<HTMLElement | null>(null);
 
 	function confirm() {
@@ -38,7 +39,7 @@
 		}}
 	>
 		<Dialog.Header>
-			<Dialog.Title>Merge {p.pr ? `into ${p.pr.base}` : 'this pull request'}?</Dialog.Title>
+			<Dialog.Title>Merge {into ? `into ${into}` : 'this pull request'}?</Dialog.Title>
 			<Dialog.Description>
 				{p.title} <span class="whitespace-nowrap tabular-nums">#{p.number}</span>
 			</Dialog.Description>

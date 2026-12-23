@@ -8,7 +8,7 @@ export type StackMergePlan =
 
 export const NO_STACK: PeekStack = {
 	gitHubStacksEnabled: false,
-	numberOnGitHub: null,
+	baseOnGitHub: null,
 	openPrsBelowOnGitHub: [],
 	mergesIntoDefaultBranch: true,
 	openPrsAboveNearestFirst: [],
@@ -17,7 +17,7 @@ export const NO_STACK: PeekStack = {
 
 export function stackMergePlan(number: number, s: PeekStack): StackMergePlan {
 	const above = s.openPrsAboveNearestFirst;
-	if (s.numberOnGitHub !== null)
+	if (s.baseOnGitHub !== null)
 		return { kind: 'stack', mergesWithIt: s.openPrsBelowOnGitHub, rebasedAfter: above };
 	if (!above.length) return { kind: 'plain' };
 	const canLink = s.gitHubStacksEnabled && s.mergesIntoDefaultBranch && !s.branchesAbove;

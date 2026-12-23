@@ -573,7 +573,7 @@ export interface PeekCan {
 
 export interface PeekStack {
 	gitHubStacksEnabled: boolean;
-	numberOnGitHub: number | null;
+	baseOnGitHub: string | null;
 	openPrsBelowOnGitHub: number[];
 	mergesIntoDefaultBranch: boolean;
 	openPrsAboveNearestFirst: number[];
