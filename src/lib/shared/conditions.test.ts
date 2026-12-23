@@ -154,7 +154,9 @@ describe('the conditions of a query', () => {
 	])('shows the search %s, and keeps its meaning', (search) => {
 		const conditions = readConditions(search, 'search');
 		expect(conditions).not.toBeNull();
-		expect(searchChoices(writeConditions(conditions!, 'search'))).toEqual(searchChoices(search));
+		expect(searchChoices(writeConditions(conditions!, 'search')).choices).toEqual(
+			searchChoices(search).choices
+		);
 	});
 
 	it('leaves a search with a phrase or an unknown word to the text editor', () => {

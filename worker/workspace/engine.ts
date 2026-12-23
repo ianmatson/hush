@@ -16,12 +16,14 @@ import {
 } from '../../src/lib/model/analysis';
 import { holdsAlerts } from '../../src/lib/model/evaluate';
 import { changedSince, type Fingerprint, type SourceRead } from '../../src/lib/model/sources';
+import type { ItemsResponse } from '../../src/lib/model/present';
 import type { ItemId, ProjectFacet, SourceSpec } from '../../src/lib/model/types';
-import { CallBudget } from '../github';
+import { CallBudget, type SightingDetail } from '../github';
 import type { PushMessage } from '../webpush';
 import { commit, type CommitResult, type Config, type Input, type WorkspaceData } from './commit';
 import { planDelivery, type Outgoing } from './deliver';
 import { personRoute, routesOf, teamRoute, type RouteTable } from './routes';
+import { compileSearch, itemsToFetch, searchAnswer, tryAgainAfter } from './search';
 import type { AlertDelivery, ChannelOutcome, StoredAlert, WorkspaceStore } from './store';
 import {
 	analysisSpent,
@@ -32,6 +34,7 @@ import {
 	discoverSoon,
 	forgetReads,
 	githubOpen,
+	githubUnavailable,
 	initialSync,
 	isDue,
 	itemsToAnalyze,
@@ -40,8 +43,8 @@ import {
 	nextUtcDay,
 	nextWake,
 	pausedIfIdle,
+	pausedUntil,
 	PROJECTS_EVERY_MS,
-	rateLimited,
 	readsDone,
 	readsFailed,
 	requestReads,
@@ -92,7 +95,11 @@ export interface ProjectStatuses {
 }
 
 export interface Readers {
-	sources(specs: SourceSpec[], budget: CallBudget): Promise<Map<string, SourceRead>>;
+	sources(
+		specs: SourceSpec[],
+		budget: CallBudget,
+		detail?: SightingDetail
+	): Promise<Map<string, SourceRead>>;
 	items(ids: ItemId[], budget: CallBudget): Promise<ItemsResult>;
 	teams(budget: CallBudget): Promise<TeamDTO[] | null>;
 	projects(ids: ItemId[], budget: CallBudget): Promise<ProjectStatuses>;
@@ -349,6 +356,20 @@ export class WorkspaceEngine {
 		if (this.mayCallGithub(run)) await this.readItems([id], run);
 	}
 
+	async search(search: string, clock: () => number): Promise<ItemsResponse> {
+		const run = this.newRun(clock);
+		if (!this.mayCallGithub(run)) throw new Error(tryAgainAfter(this.sync.retryAt.github, clock()));
+		const { readers } = this.deps;
+		const asked = compileSearch(search, this.data, clock());
+		const reads = await readers.sources(asked.sources, run.budget, 'id');
+		const wanted = this.settled(run) ? itemsToFetch(reads, this.data, this.interest) : [];
+		const found = await readers.items(wanted, run.budget);
+		const settled = this.settled(run);
+		this.saveSync();
+		if (!settled) throw new Error(this.sync.lastError ?? 'Hush stopped this search. Try again.');
+		return searchAnswer(asked, reads, found, this.data, this.interest, clock());
+	}
+
 	observe(facts: SubjectFacts, startedAt: number, now: number) {
 		if (this.sync.lifecycle !== 'active') return;
 		const read = { read: [facts], inaccessible: [], failed: [] };
@@ -419,7 +440,7 @@ export class WorkspaceEngine {
 		}
 		if (quota) this.sync = { ...this.sync, quota, refusedSince: null };
 		if (retryAt !== null)
-			this.sync = rateLimited(this.sync, 'github', retryAt, 'GitHub rate limit.');
+			this.sync = githubUnavailable(this.sync, retryAt, 'GitHub asked Hush to wait.');
 		return true;
 	}
 
@@ -693,7 +714,7 @@ export class WorkspaceEngine {
 	private analysisPaused(now: number) {
 		if (now < this.sync.retryAt.ai) return true;
 		if (analysisSpent(this.sync, now) < this.deps.analysisBudget) return false;
-		this.sync = rateLimited(this.sync, 'ai', nextUtcDay(now), 'Smart decisions paused for today.');
+		this.sync = pausedUntil(this.sync, 'ai', nextUtcDay(now));
 		return true;
 	}
 
@@ -703,12 +724,7 @@ export class WorkspaceEngine {
 		if (!item || currentInputOf(asked.family, item.facts, me) !== asked.input) return;
 		const analysis = mergeAnalysis(item.analysis, analysisVersion, asked, answers);
 		if (!analysis) {
-			this.sync = rateLimited(
-				this.sync,
-				'ai',
-				now + ANALYSIS_RETRY_MS,
-				'Smart decisions gave no answer.'
-			);
+			this.sync = pausedUntil(this.sync, 'ai', now + ANALYSIS_RETRY_MS);
 			return;
 		}
 		this.apply({ kind: 'analysis', itemId: id, analysis }, now);
@@ -724,12 +740,7 @@ export class WorkspaceEngine {
 				if (!this.stillCurrent(run.generation)) return;
 				const now = run.clock();
 				if (!analyzed) {
-					this.sync = rateLimited(
-						this.sync,
-						'ai',
-						now + ANALYSIS_RETRY_MS,
-						'Smart decisions did not answer.'
-					);
+					this.sync = pausedUntil(this.sync, 'ai', now + ANALYSIS_RETRY_MS);
 					return;
 				}
 				this.sync = analysisUsed(this.sync, analyzed.tokens, now);

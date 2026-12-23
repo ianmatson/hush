@@ -125,7 +125,7 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 const olderThan = (incoming: SubjectFacts, stored: SubjectFacts | undefined) =>
 	!!stored && Date.parse(incoming.updatedAt) < Date.parse(stored.updatedAt);
 
-export const emptyAttention = (): Attention => ({
+const emptyAttention = (): Attention => ({
 	seen: null,
 	markedUnread: false,
 	snooze: null,
@@ -150,6 +150,24 @@ const unlooked = ({ seen, seenBefore = seen, ...attention }: Attention): Attenti
 
 const newProjectFacet = (access: ProjectAccess): ProjectFacet =>
 	access === 'none' ? { state: 'unavailable' } : { state: 'unknown' };
+
+export const newItem = (facts: SubjectFacts, access: ProjectAccess): Item => ({
+	id: facts.id,
+	revision: 1,
+	facts,
+	project: newProjectFacet(access),
+	analysis: null,
+	attention: emptyAttention()
+});
+
+export const seenAsNow = (item: Item, me: string, now: number): Item => ({
+	...item,
+	attention: looked(item.attention, {
+		at: now,
+		revision: item.revision,
+		snapshot: snapshotOf(item.facts, me)
+	})
+});
 
 class Draft {
 	readonly items: Map<ItemId, Item>;
@@ -211,14 +229,7 @@ function applyFacts(draft: Draft, read: SubjectFacts[], inaccessible: ItemId[]) 
 		draft.putItem(
 			stored
 				? { ...stored, facts, revision: stored.revision + 1 }
-				: {
-						id: facts.id,
-						revision: 1,
-						facts,
-						project: newProjectFacet(draft.config.projectAccess),
-						analysis: null,
-						attention: emptyAttention()
-					}
+				: newItem(facts, draft.config.projectAccess)
 		);
 	}
 	for (const id of inaccessible) draft.removeItem(id);
@@ -428,9 +439,7 @@ function alertCauses(
 const actedLast = (facts: SubjectFacts, me: string) => sameLogin(latestActivity(facts)?.by, me);
 
 function markRead(draft: Draft, ids: ItemId[], now: number) {
-	draft.updateAttention(ids, (attention, { revision, facts }) =>
-		looked(attention, { at: now, revision, snapshot: snapshotOf(facts, draft.config.me) })
-	);
+	draft.updateAttention(ids, (_, item) => seenAsNow(item, draft.config.me, now).attention);
 }
 
 function startRead(draft: Draft, quiet: Set<ItemId>, alertable: Set<ItemId>, now: number) {

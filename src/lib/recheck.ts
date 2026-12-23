@@ -1,6 +1,6 @@
 import type { QueryKey } from '@tanstack/svelte-query';
 import { api } from '$lib/api';
-import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
+import { keys, queryClient, refetchLists } from '$lib/queries';
 import { parseGitHubItemUrl } from '$lib/shared/item-page';
 import { subjectKey } from '$lib/shared/subject';
 
@@ -43,7 +43,7 @@ async function checkReturned() {
 			)
 		)
 	);
-	await refetchUnlessLive(keys.items);
+	await refetchLists();
 }
 
 export function refreshItemDetails(repo: string, number: number) {

@@ -127,6 +127,17 @@ describe('readSearches', () => {
 		expect(reads.get('reviewed')).toMatchObject({ outcome: 'ok', window: { candidates: [] } });
 	});
 
+	it('asks for no fingerprint when the caller needs only the items', async () => {
+		const sent: string[] = [];
+		answers(({ query }) => {
+			sent.push(query);
+			return Response.json({ data: { s0: { nodes: [node] } } });
+		});
+		await readSearches('t', [search('mine')], undefined, 'id');
+		expect(sent[0]).toContain('updatedAt');
+		expect(sent[0]).not.toMatch(/statusCheckRollup|mergeable|reviewDecision/);
+	});
+
 	it('sends 3 searches in a request, and marks a full page as truncated', async () => {
 		const page = Array.from({ length: 100 }, (_, k) => ({ ...node, id: `PR_${k}` }));
 		const fetch = answers(({ query }) =>

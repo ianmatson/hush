@@ -10,7 +10,7 @@
 	import { headOf } from '$lib/item-head';
 	import { SLOW_MS, fold, rise } from '$lib/motion';
 	import { reloadPeek, updatePeek } from '$lib/peek-cache';
-	import { keys, meQuery, peekQuery, refetchUnlessLive } from '$lib/queries';
+	import { meQuery, peekQuery, refetchLists } from '$lib/queries';
 	import { ReactionState } from '$lib/reactions.svelte';
 	import { followWhileGrowing, keepInPlace } from '$lib/scroll-anchor';
 	import { canAttach } from '$lib/shared/attachments';
@@ -68,7 +68,7 @@
 					markdown: p.body,
 					onsaved: (saved: SavedTaskText) => {
 						updatePeek(repo, number, (old) => ({ ...old, ...saved }));
-						refetchUnlessLive(keys.items);
+						refetchLists();
 					},
 					onconflict: () => reloadPeek(repo, number)
 				})

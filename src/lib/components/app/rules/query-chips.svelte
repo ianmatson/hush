@@ -23,7 +23,11 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import ConditionChip from './condition-chip.svelte';
 
-	let { value = $bindable(), place }: { value: string; place: QueryPlace } = $props();
+	let {
+		value = $bindable(),
+		place,
+		onsettled
+	}: { value: string; place: QueryPlace; onsettled?: () => void } = $props();
 
 	const GROUP = 'group';
 
@@ -58,6 +62,12 @@
 		shown = next;
 		written = writeConditions(next, place);
 		value = written;
+		if (editing === null) onsettled?.();
+	}
+
+	function edit(path: string | null) {
+		editing = path;
+		if (path === null) onsettled?.();
 	}
 
 	const replaced = <T,>(list: T[], index: number, next: T | null): T[] =>
@@ -78,14 +88,14 @@
 	function add(from: Conditions, choice: string) {
 		const item =
 			choice === GROUP ? { mode: otherMode(from.mode), conditions: [] } : emptyCondition(choice);
+		if (!isGroup(item)) edit(`${from.items.length}`);
 		write({ ...from, items: [...from.items, item] });
-		if (!isGroup(item)) editing = `${from.items.length}`;
 	}
 
 	function addToGroup(from: Conditions, index: number, word: string) {
 		const group = from.items[index] as ConditionGroup;
+		edit(`${index}/${group.conditions.length}`);
 		setItem(from, index, { ...group, conditions: [...group.conditions, emptyCondition(word)] });
-		editing = `${index}/${group.conditions.length}`;
 	}
 
 	async function focusLastButton() {
@@ -100,7 +110,7 @@
 		{condition}
 		{field}
 		suggestions={(field.suggest && suggestions[field.suggest]) ?? []}
-		bind:open={() => editing === path, (open) => (editing = open ? path : null)}
+		bind:open={() => editing === path, (open) => edit(open ? path : null)}
 		onchange={change}
 		onremove={() => {
 			change(null);

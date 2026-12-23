@@ -105,7 +105,7 @@ describe('validateViews', () => {
 		expect(
 			validateViews(Array.from({ length: MAX_VIEWS + 1 }, (_, i) => view({ id: `v${i}` })))
 		).toMatch(/Up to/);
-		const sixPeople = 'author:a,b,c,d,e,f';
+		const sixPeople = 'mentions:a,b,c,d,e,f';
 		expect(validateViews([view({ searches: [sixPeople] })])).toBeNull();
 		expect(validateViews([view({ searches: [sixPeople, `is:pr ${sixPeople}`] })])).toMatch(
 			/12 choices together, and up to 10/

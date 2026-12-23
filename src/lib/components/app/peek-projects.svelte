@@ -3,7 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { api } from '$lib/api';
 	import { attempt } from '$lib/attempt';
-	import { keys, projectsQuery, queryClient, refetchUnlessLive } from '$lib/queries';
+	import { keys, projectsQuery, queryClient, refetchLists } from '$lib/queries';
 	import { MARK_DOT } from '$lib/marks';
 	import { cn } from '$lib/utils';
 	import {
@@ -87,7 +87,7 @@
 		saving = true;
 		if (await attempt(() => api.editProject(change), done)) {
 			await queryClient.invalidateQueries({ queryKey: keys.projects(repo, number) });
-			refetchUnlessLive(keys.items);
+			refetchLists();
 		}
 		saving = false;
 	}

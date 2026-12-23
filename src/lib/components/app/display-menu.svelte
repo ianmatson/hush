@@ -32,7 +32,7 @@
 		setGroupBy: (by: GroupBy) => void;
 		sort: ViewSort;
 		setSort: (s: ViewSort) => void;
-		editPath: string;
+		editPath: string | null;
 		noProjectAccess: boolean;
 		keepClosed: boolean;
 		setKeepClosed: (on: boolean) => void;
@@ -41,9 +41,9 @@
 
 	const startsNewKind = (k: number) =>
 		k > 0 && groupByChoices[k].kind !== groupByChoices[k - 1].kind;
-	const summary = $derived(
-		isDefaultSort(sort) ? groupByName : `${groupByName} · ${SORT_BY[sort.by].label}`
-	);
+	const sortedBy = $derived(SORT_BY[sort.by].label);
+	const groupedBy = $derived(isDefaultSort(sort) ? groupByName : `${groupByName} · ${sortedBy}`);
+	const summary = $derived(groupBy === 'none' ? sortedBy : groupedBy);
 	const directions = $derived<{ value: ViewSortDir; label: string }[]>([
 		{ value: 'asc', label: SORT_BY[sort.by].ascLabel },
 		{ value: 'desc', label: SORT_BY[sort.by].descLabel }
@@ -131,24 +131,26 @@
 			</label>
 		{/if}
 
-		<label class="flex items-start justify-between gap-4">
-			<span class="grid gap-0.5">
-				<span>{closedLabel}</span>
-				<span class="text-xs text-muted-foreground">
-					Keep them at the end of the list for {KEEP_CLOSED_HOURS} hours after they close.
+		{#if editPath}
+			<label class="flex items-start justify-between gap-4">
+				<span class="grid gap-0.5">
+					<span>{closedLabel}</span>
+					<span class="text-xs text-muted-foreground">
+						Keep them at the end of the list for {KEEP_CLOSED_HOURS} hours after they close.
+					</span>
 				</span>
-			</span>
-			<Switch checked={keepClosed} onCheckedChange={setKeepClosed} />
-		</label>
+				<Switch checked={keepClosed} onCheckedChange={setKeepClosed} />
+			</label>
 
-		<div class="p-1!">
-			<Button
-				variant="ghost"
-				class="w-full justify-start gap-2 px-2.5 text-ui font-normal"
-				href={editPath}
-			>
-				<Pencil class="text-muted-foreground" />Edit this view
-			</Button>
-		</div>
+			<div class="p-1!">
+				<Button
+					variant="ghost"
+					class="w-full justify-start gap-2 px-2.5 text-ui font-normal"
+					href={editPath}
+				>
+					<Pencil class="text-muted-foreground" />Edit this view
+				</Button>
+			</div>
+		{/if}
 	</Popover.Content>
 </Popover.Root>

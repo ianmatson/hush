@@ -14,15 +14,16 @@ import type { DashProject } from '../src/lib/shared/types';
 import type { SourceRead } from '../src/lib/model/sources';
 import type { SourceSpec } from '../src/lib/model/types';
 import {
-	FINGERPRINT_FIELDS,
 	githubStatusMessage,
 	graphql,
 	hasGraphqlErrorAt,
 	hidesOneItem,
 	isNoAccess,
+	SIGHTING_FIELDS,
 	sightingOf,
 	type CallBudget,
-	type GraphqlError
+	type GraphqlError,
+	type SightingDetail
 } from './github';
 
 type Node = Record<string, any>;
@@ -55,9 +56,11 @@ async function projectGraphql(
 const friendly = (errors: string[]) =>
 	errors.map((e) => (lacksProjectScope(e) ? PROJECT_ACCESS_NEEDED : e));
 
-const BOARD_ITEMS = `query($o: String!, $n: Int!, $f: String!, $first: Int!) {
+const boardItems = (
+	detail: SightingDetail
+) => `query($o: String!, $n: Int!, $f: String!, $first: Int!) {
   repositoryOwner(login: $o) { ... on ProjectV2Owner { projectV2(number: $n) {
-    items(first: $first, query: $f) { totalCount nodes { content { ${FINGERPRINT_FIELDS} } } }
+    items(first: $first, query: $f) { totalCount nodes { content { ${SIGHTING_FIELDS[detail]} } } }
   } } }
 }`;
 
@@ -68,11 +71,12 @@ const notFound = (board: BoardQuery) =>
 async function readBoard(
 	token: string,
 	board: BoardQuery,
-	budget?: CallBudget
+	budget?: CallBudget,
+	detail: SightingDetail = 'fingerprint'
 ): Promise<SourceRead> {
 	const { data, errors, graphqlErrors } = await projectGraphql(
 		token,
-		BOARD_ITEMS,
+		boardItems(detail),
 		{ o: board.owner, n: board.number, f: board.filter, first: SOURCE_RESULTS_MAX },
 		budget
 	);
@@ -92,7 +96,8 @@ async function readBoard(
 export async function readBoards(
 	token: string,
 	specs: SourceSpec[],
-	budget?: CallBudget
+	budget?: CallBudget,
+	detail?: SightingDetail
 ): Promise<Map<string, SourceRead>> {
 	const boards = specs.flatMap(({ id, query }) => {
 		const board = boardQueryOf(query);
@@ -100,7 +105,9 @@ export async function readBoards(
 	});
 	return new Map(
 		await Promise.all(
-			boards.map(async ({ id, board }) => [id, await readBoard(token, board, budget)] as const)
+			boards.map(
+				async ({ id, board }) => [id, await readBoard(token, board, budget, detail)] as const
+			)
 		)
 	);
 }
@@ -108,7 +115,7 @@ export async function readBoards(
 export async function boardCount(token: string, query: string): Promise<number | null> {
 	const board = boardQueryOf(query);
 	if (!board) return null;
-	const answer = await projectGraphql(token, BOARD_ITEMS, {
+	const answer = await projectGraphql(token, boardItems('id'), {
 		o: board.owner,
 		n: board.number,
 		f: board.filter,

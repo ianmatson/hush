@@ -94,10 +94,11 @@ When Hush sees a pull request or issue in a view get merged or closed, it does n
 
 ## Order and reasons
 
-With **Sort by Whose turn**, the items in a section that need you come first, the most urgent first (failing CI before a comment), then the ones that waited longest. Each row says what is going on, in a few words:
+With **Sort by Whose turn**, the items in a section that need you come first, the most urgent first (failing CI before a comment), then the ones that waited longest. The items that wait on nobody come last, with the newest first. Each row says what is going on, in a few words:
 
 - **Pull requests:** CI failing · Changes requested · Merge conflict · 2 open threads · Ready to merge · @alice commented · Review requested · Re-review requested · Assigned to you · New commits since your review · Review for acme/web · CI running · Waiting for review · Waiting on author · You approved · Draft · Bot PR · Merged · Closed.
 - **Issues:** Assigned to you · @alice replied · Waiting for replies · No replies yet · Waiting for a reply · Closed · Closed as not planned · Closed as duplicate.
+- **Items that need nothing from you**, in their own words: No review yet · In review · Approved · Changes requested · Assigned to @alice · Unassigned.
 
 ### Whose turn it is
 
@@ -120,7 +121,7 @@ Hush decides whose turn it is from the facts of each item: CI, reviews, review r
 
 **Issues:** it is assigned to you, or a person replied on an issue that is assigned to you or that you opened.
 
-A review request to one of your teams is **your team's turn**: the row says “Review for acme/web”. Other items wait on someone else (“Waiting for review”, “You approved”), or on nobody (“Draft”, “Bot PR”).
+A review request to one of your teams is **your team's turn**: the row says “Review for acme/web”. Other items wait on someone else (“Waiting for review”, “You approved”), wait on nobody (“Draft”, “Bot PR”), or have nothing to do with you (“In review”).
 
 - **Bots:** a pull request that a bot opened is not your turn, unless it asks for your review by name. A comment or a review by a bot is not a reply. A bot comment after a person's comment does not hide that comment.
 - **Review requests** end only when GitHub no longer asks you. A review by someone else does not end your request.
@@ -167,7 +168,7 @@ An item opened by someone who is not a member or collaborator of the repository 
 
 ## Find an item
 
-A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
+A view has no filter box: its searches decide what is in it. To find a pull request or issue, use search: press {{key:palette}}, and type words from its title, its repository, or its number. To find one that is in none of your views, [search GitHub](/docs/views#search-github). To show different items, [edit the view](/docs/views#change-or-delete-a-view), or add another view.
 
 ## Actions
 

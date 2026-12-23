@@ -3,7 +3,7 @@
 	import { api } from '$lib/api';
 	import { reloadPeek, updateEntry } from '$lib/peek-cache';
 	import { withProgress } from '$lib/progress-toast';
-	import { keys, queryClient, refetchUnlessLive, reviewThreadsQuery } from '$lib/queries';
+	import { keys, queryClient, refetchLists, reviewThreadsQuery } from '$lib/queries';
 	import { verdictOf } from '$lib/review-state';
 	import { reviewThreadPath } from '$lib/shared/in-app-links';
 	import { FILES_TAB, itemPagePath } from '$lib/shared/item-page';
@@ -29,7 +29,7 @@
 
 	function show(saved: Partial<PeekEntry>) {
 		updateEntry(repo, number, entry.id, saved);
-		refetchUnlessLive(keys.items);
+		refetchLists();
 	}
 
 	const save = (text: string) =>

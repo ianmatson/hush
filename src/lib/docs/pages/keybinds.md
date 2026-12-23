@@ -16,7 +16,7 @@ Hush works from the keyboard. Press {{key:help}} on any page to see every shortc
 - **Turn on or off**: type a word from a setting, for example “bots”, “drafts”, or “push”. Enter turns it on or off.
 - **Hush**: undo the last action, switch to dark (or light) mode, choose a theme, or sign out.
 
-Paste the link of a pull request or issue on GitHub to open it in Hush. Search finds only what Hush already has, so its last choice is always to search GitHub for the same words.
+Paste the link of a pull request or issue on GitHub to open it in Hush. Search finds only what Hush already has, so its last choice always [searches GitHub](/docs/views#search-github) for the same words.
 
 ## Change a key
 

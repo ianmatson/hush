@@ -59,8 +59,21 @@ describe('countSources', () => {
 				: { data: { c0: { issueCount: 2 }, c1: { issueCount: 3 } } }
 		);
 		const issues = spec('issues', { kind: 'issue', query: 'is:issue' });
-		expect(await countSources('t', [spec('a'), board, issues])).toEqual({ pr: 6, issue: 3 });
-		expect(await countSources('t', [board])).toEqual({ pr: 4, issue: null });
+		expect(await countSources('t', [[spec('a'), board, issues]])).toEqual([{ pr: 6, issue: 3 }]);
+		expect(await countSources('t', [[board]])).toEqual([{ pr: 4, issue: null }]);
+	});
+
+	it('counts several choices of a search in one request, and says which one failed', async () => {
+		const fetch = githubAnswers(() => ({
+			data: { c0: { issueCount: 2 }, c1: null, c2: { issueCount: 0 } },
+			errors: [{ message: 'Something went wrong', path: ['c1'] }]
+		}));
+		expect(await countSources('t', [[spec('a')], [spec('b')], [spec('c')]])).toEqual([
+			{ pr: 2, issue: null },
+			null,
+			{ pr: 0, issue: null }
+		]);
+		expect(fetch).toHaveBeenCalledOnce();
 	});
 });
 

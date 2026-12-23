@@ -1,6 +1,6 @@
 import { keepsClosed } from './closed-items';
-import { viewChoices } from './item-views';
-import { compileExpr, type QueryExpr } from './query';
+import { searchesUseCategories } from './item-views';
+import { compileExpr, usesCategories } from './query';
 import type { ItemView, Settings } from './types';
 
 const PRESENTATION_GROUPS = new Set([
@@ -15,18 +15,6 @@ const PRESENTATION_GROUPS = new Set([
 
 function without(value: object, keys: string[]): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
-}
-
-function usesCategories(expr: QueryExpr): boolean {
-	switch (expr.kind) {
-		case 'match':
-			return !!expr.when.category?.length;
-		case 'not':
-			return usesCategories(expr.part);
-		case 'and':
-		case 'or':
-			return expr.parts.some(usesCategories);
-	}
 }
 
 export function viewAuthorization(view: ItemView) {
@@ -44,7 +32,7 @@ export function settingsAuthorization(settings: Settings) {
 	const categoryDependent = settings.views.some(
 		(view) =>
 			view.groupBy.startsWith('category:') ||
-			viewChoices(view).some(({ hush }) => usesCategories(compileExpr(hush))) ||
+			searchesUseCategories(view) ||
 			view.sections?.some((section) => usesCategories(compileExpr(section.rule)))
 	);
 	return {

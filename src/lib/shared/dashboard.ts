@@ -2,6 +2,7 @@ import { isAfter } from './activity';
 import { ciFailing, ciRunning } from './ci';
 import { closedLabel } from './closed-items';
 import { DAY_MS } from './durations';
+import { statusInWords } from './grouping-sections';
 import { sameLogin } from './logins';
 import { counted } from './text';
 import type { Ask, DashItem, DashSettings, TeamDTO, Turn, TurnedItem } from './types';
@@ -95,6 +96,8 @@ export type TurnFacts = Pick<
 	| 'requestedAt'
 	| 'myLastReviewAt'
 	| 'myLastReviewState'
+	| 'reviewRequestCount'
+	| 'reviewed'
 	| 'openThreads'
 	| 'createdAt'
 	| 'updatedAt'
@@ -114,7 +117,6 @@ export const ASK_LABEL: Record<Ask, string> = {
 };
 
 const NEW_COMMITS_REASON = 'New commits since your review';
-const FOLLOWING = 'Involves you';
 
 export function computeTurn(i: TurnFacts, me: string): TurnResult {
 	const mine = sameLogin(i.author, me);
@@ -166,7 +168,7 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 				commentedAt || i.createdAt
 			);
 		if (lastByMe) return r('them', 'Waiting for a reply', 0, commentedAt);
-		return r('none', FOLLOWING, 0, i.updatedAt);
+		return r('none', statusInWords(i), 0, i.updatedAt);
 	}
 
 	if (mine) {
@@ -216,7 +218,7 @@ export function computeTurn(i: TurnFacts, me: string): TurnResult {
 			i.myLastReviewAt
 		);
 	if (lastByMe) return r('them', 'Waiting for a reply', 0, commentedAt);
-	return r('none', FOLLOWING, 0, i.updatedAt);
+	return r('none', statusInWords(i), 0, i.updatedAt);
 }
 
 export function finishItem(
@@ -243,17 +245,19 @@ export function keepItem(i: DashFacts, me: string, hidden: HiddenByDefault): boo
 
 export const TURN_ORDER: Record<Turn, number> = { you: 0, team: 1, them: 2, none: 3 };
 
-/** Your turn first; inside a group, most urgent first, then the longest wait. */
 export function sortItems<
 	T extends Pick<DashItem, 'turn' | 'waitingSince' | 'urgent'> & { priority: number }
 >(items: T[]): T[] {
 	const urgentFirst = (x: T) => (x.urgent ? 0 : 1);
+	const longestWaitFirst = (a: T, b: T) => Date.parse(a.waitingSince) - Date.parse(b.waitingSince);
+	const newestFirst = (a: T, b: T) => longestWaitFirst(b, a);
+	const nobodyWaits = ({ turn }: T) => turn === 'none';
 	return [...items].sort(
 		(a, b) =>
 			TURN_ORDER[a.turn] - TURN_ORDER[b.turn] ||
 			a.priority - b.priority ||
 			urgentFirst(a) - urgentFirst(b) ||
-			Date.parse(a.waitingSince) - Date.parse(b.waitingSince)
+			(nobodyWaits(a) ? newestFirst(a, b) : longestWaitFirst(a, b))
 	);
 }
 

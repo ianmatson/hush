@@ -12,7 +12,6 @@ import {
 	parseTerm,
 	queryParts,
 	quote,
-	readSearch,
 	searchChoices,
 	splitValues,
 	WORDS,
@@ -301,9 +300,8 @@ function textTree<Leaf>(expr: Expr<Leaf>, write: (leaf: Leaf) => string): Expr<s
 
 function readTree(query: string, place: QueryPlace): Expr<string> | null {
 	if (place === 'search') {
-		const { expr } = readSearch(query);
-		if (!expr || searchChoices(query).errors.length) return null;
-		return textTree(expr, (words) => words.join(' '));
+		const { expr, errors } = searchChoices(query);
+		return expr && !errors.length ? textTree(expr, (words) => words.join(' ')) : null;
 	}
 	const { expr, errors } = parseExpr(query);
 	return errors.length ? null : textTree(expr, formatQuery);

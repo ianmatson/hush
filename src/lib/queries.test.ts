@@ -4,8 +4,15 @@ import type { PeekDTO } from '$lib/shared/types';
 vi.mock('$app/environment', () => ({ browser: false }));
 vi.mock('$lib/api', () => ({ api: {}, ApiError: class extends Error {} }));
 
-const { keys, peekQuery, persistOptions, queryClient, refetchUnlessLive, suggestQuery } =
-	await import('./queries');
+const {
+	keys,
+	peekQuery,
+	persistOptions,
+	queryClient,
+	refetchLists,
+	refetchUnlessLive,
+	suggestQuery
+} = await import('./queries');
 const { api } = (await import('$lib/api')) as unknown as {
 	api: { peek: (repo: string, number: number) => Promise<PeekDTO> };
 };
@@ -27,6 +34,17 @@ describe('refetchUnlessLive', () => {
 		live.connected = false;
 		await refetchUnlessLive(keys.alerts);
 		expect(queryClient.getQueryState(keys.alerts)?.isInvalidated).toBe(true);
+	});
+});
+
+describe('refetchLists', () => {
+	it('asks again for the answers of searches, which the live socket never changes', async () => {
+		live.connected = true;
+		queryClient.setQueryData(keys.items, []);
+		queryClient.setQueryData(keys.searchItems('is:open'), []);
+		await refetchLists();
+		expect(queryClient.getQueryState(keys.items)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(keys.searchItems('is:open'))?.isInvalidated).toBe(true);
 	});
 });
 
@@ -59,6 +77,7 @@ describe('persisted cache', () => {
 	it('keeps the answers to each typed word in memory only', () => {
 		expect(persisted(keys.suggest('acme/web', 'user', 'oct', 'acme/web'))).toBe(false);
 		expect(persisted(keys.searchCount('repo:acme/web is:open'))).toBe(false);
+		expect(persisted(keys.searchItems('repo:acme/web is:open'))).toBe(false);
 	});
 
 	it('saves the lists that a reload shows at once', () => {

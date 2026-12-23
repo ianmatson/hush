@@ -1,13 +1,12 @@
 import { searchFindsOnlyOpen } from '../shared/closed-items';
 import { expandTeams, type HiddenByDefault } from '../shared/dashboard';
 import { cyrb53 } from '../shared/decisions';
-import { searchKinds, viewChoices, withKind } from '../shared/item-views';
+import { searchesUseCategories, searchKinds, viewChoices, withKind } from '../shared/item-views';
 import { readsBoard } from '../shared/projects';
 import { resolveToday, type SearchChoice } from '../shared/query';
 import type { CategoryGroup, DashSettings, ItemView, TeamDTO } from '../shared/types';
 import type { Clause, CompiledView, SourceSpec } from './types';
 
-const CATEGORY_WORD = /(?:^|\s)-?category:/i;
 const NAMES_AUTHORS = /(?:^|\s)author:/i;
 const NAMES_DRAFTS = /(?:^|\s)-?(?:is:draft|draft:)/i;
 const NAMES_ARCHIVED = /(?:^|\s)-?archived:/i;
@@ -26,11 +25,6 @@ export interface Compiled {
 	sources: SourceSpec[];
 }
 
-export const filtersByCategory = (local: string) => CATEGORY_WORD.test(local);
-
-export const usesCategories = (view: Pick<ItemView, 'searches'>) =>
-	viewChoices(view).some(({ hush }) => filtersByCategory(hush));
-
 export function viewScope(view: ItemView, ctx: Omit<CompileContext, 'teams' | 'now'>): string {
 	const { hideBots, hideOthersDrafts, excludedTeams } = ctx.dash;
 	return cyrb53(
@@ -39,7 +33,9 @@ export function viewScope(view: ItemView, ctx: Omit<CompileContext, 'teams' | 'n
 			hideBots,
 			hideOthersDrafts,
 			[...excludedTeams].sort(),
-			usesCategories(view) ? [ctx.categoryGroups, ctx.smartDecisions, ctx.analysisVersion] : null
+			searchesUseCategories(view)
+				? [ctx.categoryGroups, ctx.smartDecisions, ctx.analysisVersion]
+				: null
 		])
 	);
 }

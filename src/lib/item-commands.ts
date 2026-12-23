@@ -12,6 +12,7 @@ import { itemPagePath } from '$lib/shared/item-page';
 import { DEFAULT_MENUS, MENU_ITEMS } from '$lib/shared/menus';
 import { SORT_BY, SORT_BY_ORDER, dirLabel, reversedSort, sortWithBy } from '$lib/shared/sorting';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSort } from '$lib/shared/types';
+import { inYourViews } from '$lib/shared/view-projection';
 import { snoozeMenu } from '$lib/snooze-menu';
 import AlarmClock from '@lucide/svelte/icons/alarm-clock';
 import AlarmClockOff from '@lucide/svelte/icons/alarm-clock-off';
@@ -39,7 +40,7 @@ export interface ListContext extends ItemContext {
 	readonly unreadCount: number;
 	readonly groupBy: GroupBy;
 	readonly hasSections: boolean;
-	readonly editPath: string;
+	readonly editPath: string | null;
 	setGroupBy(by: GroupBy): void;
 	readonly sort: ViewSort;
 	setSort(sort: ViewSort): void;
@@ -147,7 +148,7 @@ function itemEntries(ctx: ItemContext, ids: string[]): EntryOf {
 		if (id === 'copy')
 			return entry(id, () => ctx.copyLinks(ids), one ? {} : { label: 'Copy links' });
 		if (id === 'github') return one ? entry(id, () => ctx.openGitHub(ids[0])) : null;
-		return items.length ? trackedEntry(id) : null;
+		return items.length && items.every(inYourViews) ? trackedEntry(id) : null;
 	};
 }
 
@@ -184,6 +185,14 @@ function listEntries(ctx: ListContext, ids: string[]): EntryOf {
 export const listMenu = (ctx: ListContext, ids: string[]): MenuEntry[] =>
 	buildMenu(ctx.menu ?? DEFAULT_MENUS.dash, listEntries(ctx, ids));
 
+const editCommand = (path: string): PaletteCommand => ({
+	key: 'edit-view',
+	label: 'Edit this view',
+	icon: Pencil,
+	keywords: ['searches', 'sections', 'name', 'settings'],
+	run: () => goto(path)
+});
+
 const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 	{
 		key: 'refresh',
@@ -212,13 +221,7 @@ const viewCommands = (ctx: ListContext): PaletteCommand[] => [
 				}
 			]
 		: []),
-	{
-		key: 'edit-view',
-		label: 'Edit this view',
-		icon: Pencil,
-		keywords: ['searches', 'sections', 'name', 'settings'],
-		run: () => goto(ctx.editPath)
-	},
+	...(ctx.editPath ? [editCommand(ctx.editPath)] : []),
 	...groupByOptions(ctx.categoryGroups, ctx.projects, ctx.hasSections)
 		.filter((option) => option.id !== ctx.groupBy)
 		.map((option) => ({
@@ -254,7 +257,7 @@ export function listCommands(ctx: ListContext, ids: string[]): PaletteGroup[] {
 		...(ids.length
 			? [{ heading: one?.title ?? `${ids.length} selected`, commands: menuCommands(items) }]
 			: []),
-		{ heading: 'This view', commands: viewCommands(ctx) }
+		{ heading: ctx.editPath ? 'This view' : 'This search', commands: viewCommands(ctx) }
 	];
 }
 

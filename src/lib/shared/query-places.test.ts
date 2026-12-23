@@ -50,9 +50,21 @@ describe('searchChoices', () => {
 		]);
 	});
 	it('keeps words that GitHub cannot read for Hush: bots and wildcards', () => {
-		const [choice] = choicesOf('-author:bots repo:acme/* label:bug');
-		expect(choice.hush).toBe('-author:bots repo:acme/*');
+		const [choice] = choicesOf('-author:bots assignee:al* label:bug');
+		expect(choice.hush).toBe('-author:bots assignee:al*');
 		expect(choice.github).toBe('label:bug');
+	});
+	it('asks GitHub for the owners of a repository wildcard, and checks the wildcard in Hush', () => {
+		expect(choicesOf('repo:acme/web-*,acme/api-*,globex/site is:open')).toEqual([
+			{
+				text: 'repo:acme/web-*,acme/api-*,globex/site is:open',
+				github: 'org:acme repo:globex/site is:open',
+				hush: 'repo:acme/web-*,acme/api-*,globex/site'
+			}
+		]);
+		expect(onGithub('repo:*/web is:open')).toEqual(['is:open']);
+		expect(onGithub('repo:acme/*,*/web is:open')).toEqual(['is:open']);
+		expect(onGithub('-repo:acme/* is:open')).toEqual(['is:open']);
 	});
 	it('sends unknown words and free text to GitHub as written', () => {
 		expect(onGithub('in:title login is:locked "exact phrase"')).toEqual([
@@ -94,9 +106,18 @@ describe('searchChoices', () => {
 			'is:open -label:wip -label:hold'
 		]);
 	});
-	it('runs one search for each value of a word that GitHub reads with one value only', () => {
-		expect(onGithub('is:pr author:alice,bob')).toEqual(['is:pr author:alice', 'is:pr author:bob']);
+	it('puts all values in one search where GitHub reads a repeated word as either', () => {
+		expect(onGithub('is:pr author:alice,bob')).toEqual(['is:pr author:alice author:bob']);
+		expect(onGithub('repo:acme/web,acme/api is:open')).toEqual([
+			'repo:acme/web repo:acme/api is:open'
+		]);
 		expect(onGithub('is:pr -author:alice,bob')).toEqual(['is:pr -author:alice -author:bob']);
+	});
+	it('runs one search for each value of a word that GitHub reads with one value only', () => {
+		expect(onGithub('is:pr mentions:alice,bob')).toEqual([
+			'is:pr mentions:alice',
+			'is:pr mentions:bob'
+		]);
 		expect(onGithub('milestone:"v2, beta","v3"')).toEqual(['milestone:"v2, beta"', 'milestone:v3']);
 		expect(onGithub('label:bug,docs in:title,body')).toEqual(['label:bug,docs in:title,body']);
 		expect(choicesOf('is:pr author:alice,bots').map((choice) => choice.hush)).toEqual([
@@ -127,15 +148,15 @@ describe('searchChoices', () => {
 		expect(choicesOf(board)).toEqual([{ text: board, github: board, hush: '' }]);
 		expect(onGithub(`(${board}) OR assignee:alice,bob`)).toEqual([
 			board,
-			'assignee:alice',
-			'assignee:bob'
+			'assignee:alice assignee:bob'
 		]);
 	});
 
 	it('refuses more searches than a view may run, however long the query is', () => {
 		const people = (count: number) => Array.from({ length: count }, (_, k) => `p${k}`).join(',');
-		expect(errorOf(`author:${people(10)}`)).toBeUndefined();
-		expect(errorOf(`author:${people(11)}`)).toMatch(/more than 10 GitHub searches/);
+		expect(errorOf(`author:${people(40)}`)).toBeUndefined();
+		expect(errorOf(`mentions:${people(10)}`)).toBeUndefined();
+		expect(errorOf(`mentions:${people(11)}`)).toMatch(/more than 10 GitHub searches/);
 		expect(errorOf('(a OR b) '.repeat(28))).toMatch(/more than 10 GitHub searches/);
 	});
 	it('refuses what it cannot read', () => {

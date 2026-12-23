@@ -854,6 +854,7 @@ describe('Workspace step 3 fixes', () => {
 		await workspace.run(h.clock);
 		expect(workspace.snapshot.items.get('PR_1')?.analysis).toBeNull();
 		expect(workspace.schedule.retryAt.ai).toBeGreaterThan(h.clock());
+		expect(workspace.schedule.lastError).toBeNull();
 	});
 
 	it('checks the token budget before each model request', async () => {

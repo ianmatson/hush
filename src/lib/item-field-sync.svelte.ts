@@ -1,7 +1,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { api } from '$lib/api';
 import { itemFieldWriteQueue } from '$lib/item-field-writes';
-import { keys, queryClient, refetchUnlessLive } from '$lib/queries';
+import { keys, queryClient, refetchLists } from '$lib/queries';
 import { pendingEditValue, type PendingFieldEdit } from '$lib/shared/item-fields';
 import { subjectKey } from '$lib/shared/subject';
 
@@ -28,7 +28,7 @@ function changePending(key: string, change: (edits: PendingFieldEdit[]) => Pendi
 const write = itemFieldWriteQueue(api.editItemField, async ({ repo, number }) => {
 	const key = subjectKey(repo, number);
 	const settled = new Set((pending.get(key) ?? NO_EDITS).map((e) => e.id));
-	refetchUnlessLive(keys.items);
+	refetchLists();
 	await queryClient.refetchQueries({ queryKey: keys.peek(repo, number) }).catch(() => undefined);
 	changePending(key, (edits) => edits.filter((e) => !settled.has(e.id)));
 });

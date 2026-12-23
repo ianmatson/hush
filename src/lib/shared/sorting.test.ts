@@ -43,6 +43,19 @@ describe('sortItemsBy', () => {
 		]);
 	});
 
+	it('puts the longest wait first, and the newest first where nobody waits', () => {
+		const since = (id: string, turn: DashItem['turn'], day: string) =>
+			item(id, { turn, waitingSince: `2026-10-${day}T00:00:00Z` });
+		const waits = [since('waits-1d', 'you', '09'), since('waits-8d', 'you', '02')];
+		const quiet = [since('quiet-old', 'none', '02'), since('quiet-new', 'none', '09')];
+		expect(ids(sortItemsBy([...quiet, ...waits], DEFAULT_VIEW_SORT))).toEqual([
+			'waits-8d',
+			'waits-1d',
+			'quiet-new',
+			'quiet-old'
+		]);
+	});
+
 	it('reverses the turn order', () => {
 		expect(ids(sortItemsBy([fresh, middle, old], sort({ dir: 'desc' })))).toEqual([
 			'fresh',

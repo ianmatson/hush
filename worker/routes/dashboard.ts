@@ -1,8 +1,8 @@
 import type { CategoryPin } from '../../src/lib/shared/categories';
-import { MAX_SEARCH_CHARS } from '../../src/lib/shared/item-views';
+import { searchError } from '../../src/lib/shared/item-views';
 import type { SnoozeChoice } from '../../src/lib/shared/item-snooze';
 import { snoozeEvent } from '../../src/lib/shared/snooze';
-import { routes, workspace, json, query } from '../app';
+import { routes, workspace, json, query, type Ctx } from '../app';
 
 const MAX_ITEMS = 300;
 const MAX_ID_CHARS = 100;
@@ -35,20 +35,30 @@ function snoozeChoiceOf(body: Record<string, unknown>): SnoozeChoice | null {
 	return later ? { until } : null;
 }
 
+async function answerSearch<Answer>(
+	c: Ctx,
+	ask: (space: ReturnType<typeof workspace>, search: string) => Promise<Answer>
+) {
+	const search = c.req.query('q') ?? '';
+	const error = searchError(search);
+	if (error) return c.json({ error }, 400);
+	try {
+		return c.json(await ask(workspace(c.env, c.get('user').id), search));
+	} catch (err) {
+		return c.json({ error: (err as Error).message }, 502);
+	}
+}
+
 const app = routes()
 	.get('/api/teams', query<{ refresh: '1' }>(), async (c) =>
 		c.json(await workspace(c.env, c.get('user').id).teams(c.req.query('refresh') === '1'))
 	)
-	.get('/api/searches/count', query<{ q: string }>(), async (c) => {
-		const q = c.req.query('q') ?? '';
-		if (!q.trim() || q.length > MAX_SEARCH_CHARS)
-			return c.json({ error: `The search must have 1–${MAX_SEARCH_CHARS} characters.` }, 400);
-		try {
-			return c.json(await workspace(c.env, c.get('user').id).countSearch(q));
-		} catch (err) {
-			return c.json({ error: (err as Error).message }, 502);
-		}
-	})
+	.get('/api/searches/count', query<{ q: string }>(), (c) =>
+		answerSearch(c, (space, search) => space.countSearch(search))
+	)
+	.get('/api/searches/items', query<{ q: string }>(), (c) =>
+		answerSearch(c, (space, search) => space.searchItems(search))
+	)
 	.get('/api/items', async (c) => c.json(await workspace(c.env, c.get('user').id).items()))
 	.post('/api/items/snooze', json<{ ids: string[] } & SnoozeChoice>(), async (c) => {
 		const body = c.req.valid('json') as { ids?: unknown } & Record<string, unknown>;

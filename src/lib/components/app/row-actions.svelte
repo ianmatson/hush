@@ -3,6 +3,7 @@
 	import { toggleSnooze, type ItemActions } from '$lib/item-toggles';
 	import { ASK_LABEL } from '$lib/shared/dashboard';
 	import type { DashItem } from '$lib/shared/types';
+	import { inYourViews } from '$lib/shared/view-projection';
 	import { cn } from '$lib/utils';
 	import { Button } from '$lib/components/ui/button';
 	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
@@ -52,15 +53,17 @@
 		size === 'sm' && 'sm:pr-3'
 	)}
 >
-	{@render action(
-		i.dismissed ? 'Wake up' : 'Snooze until new activity',
-		'dash.snooze',
-		i.dismissed ? AlarmClockOff : AlarmClock,
-		() => toggleSnooze([i], actions)
-	)}
-	{@render action(i.muted ? 'Unmute' : 'Mute', 'dash.mute', i.muted ? Bell : BellOff, () =>
-		actions.toggleMute([i.id])
-	)}
+	{#if inYourViews(i)}
+		{@render action(
+			i.dismissed ? 'Wake up' : 'Snooze until new activity',
+			'dash.snooze',
+			i.dismissed ? AlarmClockOff : AlarmClock,
+			() => toggleSnooze([i], actions)
+		)}
+		{@render action(i.muted ? 'Unmute' : 'Mute', 'dash.mute', i.muted ? Bell : BellOff, () =>
+			actions.toggleMute([i.id])
+		)}
+	{/if}
 	{@render action('Copy link', 'list.copy', Link, () => actions.copyLinks([i.id]))}
 	{#if onopen}
 		<Tip text="{ASK_LABEL[i.ask]} on GitHub" command="list.open">

@@ -19,11 +19,10 @@
 	import { VIEW_SCOPES } from '$lib/shared/keymap';
 	import { goto } from '$app/navigation';
 	import { BASE_MS, easeOut, unlessCalm } from '$lib/motion';
-	import { createQuery } from '@tanstack/svelte-query';
-	import { api } from '$lib/api';
+	import { createQuery, type CreateQueryResult } from '@tanstack/svelte-query';
 	import { attempt } from '$lib/attempt';
-	import { itemsQuery, keys, queryClient } from '$lib/queries';
-	import { saveSettings } from '$lib/save-settings';
+	import { awaitsFirstRead, type ItemsResponse } from '$lib/model/present';
+	import { meQuery, peekQuery, queryClient } from '$lib/queries';
 	import { dismissNote, dismissedNotes } from '$lib/dismissed-notes.svelte';
 	import { Selection } from '$lib/selection.svelte';
 	import { listTarget } from '$lib/list-target';
@@ -32,6 +31,7 @@
 	import {
 		inSavedView,
 		inViewPopulation,
+		inYourViews,
 		viewPopulation,
 		savedViewSections
 	} from '$lib/shared/view-projection';
@@ -63,7 +63,7 @@
 		ItemView,
 		ViewSort
 	} from '$lib/shared/types';
-	import { viewKinds } from '$lib/shared/item-views';
+	import { isSavedView, viewKinds } from '$lib/shared/item-views';
 	import {
 		matchesCategoryFilter,
 		type CategoryFilter,
@@ -79,11 +79,11 @@
 	import LayoutOffer from './layout-offer.svelte';
 	import { palette } from '$lib/palette.svelte';
 	import AppMenu from './app-menu.svelte';
-	import { meQuery, peekQuery } from '$lib/queries';
 	import { openOnGitHub } from '$lib/recheck';
 	import { peek, type PeekPage, type PeekTarget } from '$lib/peek.svelte';
 	import { keepHeldRow } from '$lib/shared/held-row';
 	import { swipeSide } from '$lib/swipe-sides';
+	import { cn } from '$lib/utils';
 	import { phoneWidth, touchScreen, wideScreen } from '$lib/viewport';
 	import SwipeRow from './swipe-row.svelte';
 	import BulkBar from './bulk-bar.svelte';
@@ -91,6 +91,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import FunnelX from '@lucide/svelte/icons/funnel-x';
 	import Link from '@lucide/svelte/icons/link';
+	import SearchX from '@lucide/svelte/icons/search-x';
 	import EmptyState from './empty-state.svelte';
 	import GroupedList from './grouped-list.svelte';
 	import HiddenButton from './hidden-button.svelte';
@@ -101,8 +102,25 @@
 	import RetryButton from './retry-button.svelte';
 	import RowsSkeleton from './rows-skeleton.svelte';
 
-	let { view }: { view: ItemView } = $props();
+	let {
+		view,
+		answer,
+		query,
+		updatedAt,
+		problem = null,
+		onrefresh,
+		onchange
+	}: {
+		view: ItemView;
+		answer: ItemsResponse | undefined;
+		query: CreateQueryResult<ItemsResponse>;
+		updatedAt: number | null;
+		problem?: string | null;
+		onrefresh: () => Promise<unknown>;
+		onchange: (patch: Partial<ItemView>) => void;
+	} = $props();
 	const PREFETCH_AFTER_MS = 500;
+	const saved = $derived(isSavedView(view));
 	type Showing = DashKind | 'both';
 	const showingOptions = (v: ItemView): Showing[] => {
 		const kinds = viewKinds(v);
@@ -111,14 +129,14 @@
 	const showingKey = (id: string) => `hush:view-kind:${id}`;
 	function readShowing(v: ItemView): Showing {
 		const options = showingOptions(v);
-		const asked = localStorage.getItem(showingKey(v.id));
+		const asked = isSavedView(v) ? localStorage.getItem(showingKey(v.id)) : null;
 		const everythingItFinds = options.includes('both') ? 'both' : options[0];
 		return options.find((k) => k === asked) ?? everythingItFinds ?? 'pr';
 	}
 	let showing = $state<Showing>(readShowing(untrack(() => view)));
 	function show(next: Showing) {
 		showing = next;
-		localStorage.setItem(showingKey(view.id), next);
+		if (saved) localStorage.setItem(showingKey(view.id), next);
 	}
 	const kinds = $derived<DashKind[]>(showing === 'both' ? viewKinds(view) : [showing]);
 	const NOUNS: Record<Showing, string> = {
@@ -128,24 +146,16 @@
 	};
 	const nouns = $derived(NOUNS[showing]);
 
-	const itemsQ = createQuery(itemsQuery);
 	const me = createQuery(meQuery);
-	const data = $derived.by(() => {
-		const answer = itemsQ.data;
-		if (!answer) return null;
-		const summary = answer.views.find((v) => v.id === view.id);
-		const health = summary?.health ?? [];
-		return {
-			items: answer.rows.filter((row) => kinds.includes(row.kind)),
-			errors: [...new Set(health.flatMap((source) => source.error ?? []))],
-			skipped: summary?.skipped ? [summary.skipped] : [],
-			fetchedAt: me.data?.lastPollAt ?? answer.evaluatedAt,
-			projects: answer.projects
-		};
-	});
+	const rows = $derived((answer?.rows ?? []).filter((row) => kinds.includes(row.kind)));
+	const projectsRead = $derived(answer?.projects ?? []);
+	const summary = $derived(answer?.views.find((v) => v.id === view.id));
+	const health = $derived(summary?.health ?? []);
+	const errors = $derived([...new Set(health.flatMap((source) => source.error ?? []))]);
+	const failed = $derived(errors.some((error) => !tokenHelp(error)));
+	const isFirstRead = $derived(!!answer && awaitsFirstRead(answer, view.id));
 	const pageOpenedAt = Date.now();
-	const fetching = $derived(itemsQ.isFetching);
-	const revalidatingAfterOpen = $derived(fetching && itemsQ.dataUpdatedAt < pageOpenedAt);
+	const revalidatingAfterOpen = $derived(query.isFetching && query.dataUpdatedAt < pageOpenedAt);
 	let refreshing = $state(false);
 	let categoryFilter = $state<CategoryFilter[]>([]);
 	let showSnoozed = $state(false);
@@ -174,9 +184,9 @@
 	const keepClosed = $derived(keepsClosed(view));
 	const closedLabel = $derived(closedSectionLabel(kinds));
 	const inView = (i: DashItem) => inSavedView(i, view);
-	const visibleItems = $derived((data?.items ?? []).filter((i) => !i.dismissed && inView(i)));
+	const visibleItems = $derived(rows.filter((i) => !i.dismissed && inView(i)));
 	const inShownPopulation = (i: DashItem) => inViewPopulation(i, view, showSnoozed);
-	const shownPopulation = $derived((data?.items ?? []).filter(inShownPopulation));
+	const shownPopulation = $derived(rows.filter(inShownPopulation));
 	const categoryCount = (filter: CategoryFilter) =>
 		shownPopulation.filter((i) => matchesCategoryFilter(i.categories, filter, categoryGroups))
 			.length;
@@ -185,21 +195,14 @@
 	const tableColumns = $derived(me.data?.settings.tableColumns ?? []);
 	const swipes = $derived(me.data?.settings.swipe.dash);
 
-	const putAside = $derived((data?.items ?? []).filter((i) => i.dismissed && inView(i)));
-	const snoozedCount = $derived(putAside.length);
+	const snoozedCount = $derived(rows.filter((i) => i.dismissed && inView(i)).length);
 	const unreadCount = $derived(visibleItems.filter((i) => i.unread).length);
 
 	const peekOwner = $derived(`view:${view.id}:${showing}`);
 	const owns = $derived(peek.owner === peekOwner);
 	let filteredBefore: DashItem[] = [];
 	const filtered = $derived.by(() => {
-		const listed = viewPopulation(
-			data?.items ?? [],
-			view,
-			categoryGroups,
-			categoryFilter,
-			showSnoozed
-		);
+		const listed = viewPopulation(rows, view, categoryGroups, categoryFilter, showSnoozed);
 		return keepHeldRow(
 			listed,
 			untrack(() => filteredBefore),
@@ -215,14 +218,12 @@
 	const groupBy = $derived(view.groupBy);
 	const viewSort = $derived(sortOfView(view));
 	const population = $derived(JSON.stringify([showing, showSnoozed, categoryFilter, keepClosed]));
-	const projects = $derived<DashProject[]>(
-		projectsHolding(visibleItems, data?.projects ?? [], groupBy)
-	);
+	const projects = $derived<DashProject[]>(projectsHolding(visibleItems, projectsRead, groupBy));
 	const noProjectAccess = $derived(!!me.data && projectAccessOf(me.data.scopes ?? []) === 'none');
 	const hasSections = $derived(!!view.sections?.length);
 	const groupByChoices = $derived(groupByOptions(categoryGroups, projects, hasSections));
-	const editPath = $derived(`/settings/views#view-${view.id}`);
-	const groupByName = $derived(groupByLabel(groupBy, categoryGroups, data?.projects ?? []));
+	const editPath = $derived(saved ? `/settings/views#view-${view.id}` : null);
+	const groupByName = $derived(groupByLabel(groupBy, categoryGroups, projectsRead));
 	const sections = $derived(
 		savedViewSections(
 			filtered,
@@ -230,7 +231,7 @@
 			{
 				me: me.data?.login ?? '',
 				categoryGroups,
-				projects: data?.projects,
+				projects: answer?.projects,
 				sections: view.sections
 			},
 			kinds
@@ -272,7 +273,7 @@
 	);
 	const order = $derived(navigable.map((i) => i.id));
 	const selectedIndex = $derived(navigable.findIndex((i) => i.id === selectedId));
-	const itemsById = $derived(new Map((itemsQ.data?.rows ?? []).map((i) => [i.id, i])));
+	const itemsById = $derived(new Map((answer?.rows ?? []).map((i) => [i.id, i])));
 	const byId = (id: string) => itemsById.get(id);
 
 	// --- Peek: one panel for the app (lib/peek.svelte.ts); follows the cursor while this page
@@ -333,7 +334,7 @@
 	$effect(() => {
 		const id = untrack(() => peek.target?.id);
 		if (!owns) return void (restoredFor = null);
-		if (restoredFor === peekOwner || !data) return;
+		if (restoredFor === peekOwner || !answer) return;
 		restoredFor = peekOwner;
 		if (!id) return;
 		untrack(() => {
@@ -351,7 +352,7 @@
 	$effect(() => {
 		const i = peekItem;
 		const outside = peekedOutsideMember;
-		if (!owns || !data) return;
+		if (!owns || !answer) return;
 		untrack(() => {
 			if (outside) {
 				peek.target = {
@@ -477,10 +478,7 @@
 
 	async function refresh() {
 		refreshing = true;
-		await attempt(async () => {
-			await api.sync();
-			await queryClient.invalidateQueries({ queryKey: keys.items });
-		});
+		await attempt(onrefresh);
 		refreshing = false;
 	}
 
@@ -494,7 +492,7 @@
 			if (viewKinds(view).includes(r.kind)) untrack(() => (showing = r.kind));
 			return;
 		}
-		if (!data) return;
+		if (!answer) return;
 		const item = byId(r.id);
 		untrack(() => {
 			palette.peekRequest = null;
@@ -513,19 +511,13 @@
 	});
 
 	const countIn = (k: DashKind) =>
-		(itemsQ.data?.rows ?? []).filter(
+		(answer?.rows ?? []).filter(
 			(i) => i.kind === k && i.views.includes(view.id) && inShownPopulation(i)
 		).length;
 
-	const setGroupBy = (by: GroupBy) => by !== view.groupBy && updateView({ groupBy: by });
-	const setSort = (sort: ViewSort) => updateView({ sort });
-	const setKeepClosed = (on: boolean) => updateView({ keepClosed: on ? undefined : false });
-
-	function updateView(patch: Partial<ItemView>) {
-		const views = me.data?.settings.views;
-		if (views)
-			void saveSettings({ views: views.map((v) => (v.id === view.id ? { ...v, ...patch } : v)) });
-	}
+	const setGroupBy = (by: GroupBy) => by !== view.groupBy && onchange({ groupBy: by });
+	const setSort = (sort: ViewSort) => onchange({ sort });
+	const setKeepClosed = (on: boolean) => onchange({ keepClosed: on ? undefined : false });
 
 	function pinCategory(ids: string[], categoryPin: CategoryPin) {
 		sel.drop(ids);
@@ -736,8 +728,9 @@
 <main bind:this={page} data-page class="mx-auto max-w-4xl px-1 pt-2 pb-24 sm:pt-3">
 	<div class="mb-1 flex h-9 items-center justify-between gap-2 pr-1.5 pl-1">
 		<ListStatus
-			updatedAt={data?.fetchedAt ?? null}
-			updating={refreshing || revalidatingAfterOpen}
+			updatedAt={isFirstRead ? null : updatedAt}
+			updating={refreshing || revalidatingAfterOpen || query.isPlaceholderData}
+			{problem}
 			onrefresh={refresh}
 		/>
 		<div class="flex items-center gap-controls">
@@ -762,20 +755,20 @@
 			<KindSelect
 				kinds={viewKinds(view)}
 				shown={kinds}
-				count={data ? countIn : undefined}
+				count={answer ? countIn : undefined}
 				onchange={(next) => show(next.length > 1 ? 'both' : next[0])}
 			/>
 			<MarkFilter groups={categoryGroups} count={categoryCount} bind:value={categoryFilter} />
 		</div>
 	</div>
 
-	{#if itemsQ.isError}
+	{#if query.isError}
 		<Notice tone="bad" title="Could not load {nouns}" class="mx-3 mb-3">
-			{itemsQ.error.message}
-			{#snippet actions()}<RetryButton query={itemsQ} size="xs" />{/snippet}
+			{query.error.message}
+			{#snippet actions()}<RetryButton {query} size="xs" />{/snippet}
 		</Notice>
 	{/if}
-	{#each data?.errors ?? [] as err (err)}
+	{#each errors as err (err)}
 		{@const help = tokenHelp(err)}
 		<!-- A known token limit is advice, not a failure: the other results are all here. You can
 		     hide advice for good (per note); a failed search always shows. -->
@@ -795,22 +788,27 @@
 			</Notice>
 		{/if}
 	{/each}
-	{#each data?.skipped ?? [] as note (note)}
-		<p class="mb-2 px-3 text-xs text-signal-warn">{note}</p>
-	{/each}
+	{#if summary?.skipped}
+		<p class="mb-2 px-3 text-xs text-signal-warn">{summary.skipped}</p>
+	{/if}
 
-	{#if itemsQ.isPending}
+	{#if query.isPending || (isFirstRead && !filtered.length)}
 		<RowsSkeleton table={tableLayout} />
 	{:else}
 		<ContextMenu.Root bind:open={contextOpen}>
 			<ContextMenu.Trigger disabled={touchScreen.current}>
 				{#snippet child({ props })}
-					<div {...props} oncontextmenucapture={onContextMenu}>
+					<div
+						{...props}
+						class={cn('transition-opacity duration-150', query.isPlaceholderData && 'opacity-50')}
+						aria-busy={query.isPlaceholderData}
+						oncontextmenucapture={onContextMenu}
+					>
 						<GroupedList
 							groups={listed}
 							{groupBy}
 							{population}
-							label={view.name}
+							label={view.name || 'Search results'}
 							isClosed={isCollapsed}
 							ontoggle={(key) => setCollapsed(key, !isCollapsed(key))}
 							{empty}
@@ -842,14 +840,28 @@
 				>
 			{/snippet}
 		</EmptyState>
-	{:else if data && showSnoozed}
+	{:else if answer && showSnoozed}
 		<EmptyState icon={AlarmClock} title="Nothing is snoozed or muted" />
-	{:else if data}
+	{:else if answer && !failed && saved}
 		<EmptyState icon={Check} title="All quiet" drawn>
 			No open {nouns} in {view.name}.
 			<a class="text-link" href={editPath}>Edit its searches</a>
 		</EmptyState>
+	{:else if answer && !failed}
+		<EmptyState
+			icon={SearchX}
+			title="Nothing found"
+			action={snoozedCount ? showHiddenMatches : undefined}
+		>
+			No {nouns} match this search.
+		</EmptyState>
 	{/if}
+{/snippet}
+
+{#snippet showHiddenMatches()}
+	<Button variant="outline" size="sm" onclick={() => (showSnoozed = true)}
+		>Show {snoozedCount} snoozed or muted</Button
+	>
 {/snippet}
 
 {#snippet itemRow(i: DashItem, stack?: Stack)}
@@ -914,7 +926,7 @@
 
 {#snippet peekFooter(i: DashItem)}
 	{#if !selectedInSight.length}
-		<SnoozeButton items={[i]} {actions} />
+		{#if inYourViews(i)}<SnoozeButton items={[i]} {actions} />{/if}
 		<IconButton
 			icon={Link}
 			label="Copy link"

@@ -1,9 +1,10 @@
 import { CUSTOM_GROUP_BY, EVERYTHING_ELSE_SECTION, groupByOk } from './grouping';
 import {
+	compileExpr,
 	MAX_SEARCH_CHOICES,
 	queryError,
-	resolveToday,
 	searchChoices,
+	usesCategories,
 	type SearchChoice
 } from './query';
 import { viewSortError } from './sorting';
@@ -16,6 +17,7 @@ export const MAX_SEARCH_CHARS = 256;
 export const MAX_SOURCE_COUNT_SEARCHES = 10;
 export const MAX_VIEW_SECTIONS = 10;
 export const SOURCE_RESULTS_MAX = 100;
+export const SEARCH_VIEW_ID = '?search';
 const SORTS = /(?:^|\s)sort:/i;
 export const newestFirst = (query: string) =>
 	SORTS.test(query) ? query : `${query} sort:updated-desc`;
@@ -31,10 +33,19 @@ const SCOPING =
 export const viewChoices = (view: Pick<ItemView, 'searches'>): SearchChoice[] =>
 	view.searches.flatMap((search) => searchChoices(search).choices);
 
+export const searchesUseCategories = (view: Pick<ItemView, 'searches'>) =>
+	viewChoices(view).some(({ hush }) => usesCategories(compileExpr(hush)));
+
 export const searchIsUnscoped = ({ github }: SearchChoice) => !SCOPING.test(github);
 
-export const githubSearchOf = ({ github }: SearchChoice, now = Date.now()) =>
-	resolveToday(github, now);
+export const unsavedView = (search: string): ItemView => ({
+	id: SEARCH_VIEW_ID,
+	name: '',
+	searches: [search],
+	groupBy: 'none'
+});
+
+export const isSavedView = ({ id }: Pick<ItemView, 'id'>) => id !== SEARCH_VIEW_ID;
 
 export const DEFAULT_VIEWS: ItemView[] = [
 	{
@@ -69,6 +80,11 @@ export function viewKinds(view: Pick<ItemView, 'searches'>): DashKind[] {
 export const withKind = (kind: DashKind, query: string) =>
 	NAMES_A_KIND.test(query) ? query : `is:${kind} ${query}`.trim();
 
+export const searchError = (search: string) =>
+	search.trim() && search.length <= MAX_SEARCH_CHARS
+		? queryError(search, 'search')
+		: `The search must have 1–${MAX_SEARCH_CHARS} characters.`;
+
 function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null {
 	const needsSections = v.groupBy === CUSTOM_GROUP_BY;
 	if (v.sections === undefined)
@@ -95,6 +111,17 @@ function sectionsError(v: Partial<ItemView>, checkRules: boolean): string | null
 	return null;
 }
 
+function searchesError({ name, searches }: Pick<ItemView, 'name' | 'searches'>): string | null {
+	for (const search of searches) {
+		const err = queryError(search, 'search');
+		if (err) return `"${name}": ${err}`;
+	}
+	const choices = viewChoices({ searches }).length;
+	return choices > MAX_SEARCH_CHOICES
+		? `"${name}": its searches have ${choices} choices together, and up to ${MAX_SEARCH_CHOICES} are allowed.`
+		: null;
+}
+
 function validateView(
 	v: Partial<ItemView> | null,
 	ids: Set<string>,
@@ -109,15 +136,10 @@ function validateView(
 	if (!Array.isArray(v.searches) || !v.searches.length) return `"${v.name}": add a search.`;
 	if (v.searches.length > MAX_VIEW_SEARCHES)
 		return `"${v.name}": up to ${MAX_VIEW_SEARCHES} searches are allowed.`;
-	for (const q of v.searches) {
-		if (typeof q !== 'string' || !q.trim() || q.length > MAX_SEARCH_CHARS)
-			return `"${v.name}": each search must have 1–${MAX_SEARCH_CHARS} characters.`;
-		const err = checkSearches ? queryError(q, 'search') : null;
-		if (err) return `"${v.name}": ${err}`;
-	}
-	const choices = viewChoices({ searches: v.searches }).length;
-	if (checkSearches && choices > MAX_SEARCH_CHOICES)
-		return `"${v.name}": its searches have ${choices} choices together, and up to ${MAX_SEARCH_CHOICES} are allowed.`;
+	if (v.searches.some((q) => typeof q !== 'string' || !q.trim() || q.length > MAX_SEARCH_CHARS))
+		return `"${v.name}": each search must have 1–${MAX_SEARCH_CHARS} characters.`;
+	const searchesErr = checkSearches ? searchesError({ name: v.name, searches: v.searches }) : null;
+	if (searchesErr) return searchesErr;
 	if (!groupByOk(v.groupBy))
 		return `"${v.name}": "groupBy" must be none, role, status, repo, author, label, assignee, custom, category:<group id>, or project:<owner>/<number>.`;
 	const sectionsErr = sectionsError(v, checkSearches);

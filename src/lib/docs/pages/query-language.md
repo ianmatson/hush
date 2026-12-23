@@ -3,7 +3,7 @@ title: Query language
 description: The one-line syntax of view searches, category rules, and custom sections, with every word, where it works, and its values.
 ---
 
-One syntax writes the searches of [views](/docs/views), the rules of [categories](/docs/categories#rules), and the rules of [custom sections](/docs/pull-requests-and-issues#custom-sections). The words mean the same thing in each place:
+One syntax writes the searches of [views](/docs/views) and of the [search page](/docs/views#search-github), the rules of [categories](/docs/categories#rules), and the rules of [custom sections](/docs/pull-requests-and-issues#custom-sections). The words mean the same thing in each place:
 
 ```query search
 is:open review-requested:@me size:<50 updated:>@today-7d
@@ -30,7 +30,8 @@ repo:acme/web is:pr -author:bots size:<50
 Here GitHub finds the pull requests in `acme/web`. Hush keeps the ones that people opened, with fewer than 50 changed lines.
 
 - Hush checks the Hush words only on the 100 newest results of each search. Give each search a GitHub word that narrows it: a person, a team, a repository, or an organization.
-- A search can give GitHub a **choice**: each side of an `OR`, and each value of `author:alice,bob`. Hush sends one GitHub search for each choice, and puts the results together. `label:bug,crash` is one choice, because GitHub reads it as either label. All the searches of a view can have {{value:max-search-choices}} choices together.
+- A search can give GitHub a **choice**: each side of an `OR`, and each value of a list such as `review:none,required`. Hush sends one GitHub search for each choice, and puts the results together. All the searches of a view can have {{value:max-search-choices}} choices together.
+- A list of repositories, organizations, authors, assignees, or labels is one choice: GitHub reads `author:alice,bob` as either person. So a list is faster than an `OR`, but its values share the 100 newest results.
 - A search cannot use `about:`. Make a category whose rule uses it, then use `category:` in the search.
 - Other words go to GitHub as you wrote them, so every [GitHub search word](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests) works.
 - A search that reads a [project board](/docs/views#project-boards) goes to the board as you wrote it. It uses the board's filter words.
@@ -61,7 +62,7 @@ status:failure OR (review:changes_requested -author:@me)
 - `word:a,b` matches **any** of the values: `repo:acme/web,acme/api`.
 - `-` in front of a condition means “not”: `-label:wontfix`. It also works in front of a group: `-(label:a OR label:b)`. `NOT` (in capitals) means the same.
 - `@me` means you, wherever a login goes: `author:@me`, `assignee:@me`, `review-requested:@me`.
-- `*` matches anything, and `?` one character: `repo:acme/*`, `author:dependabot*`. Only Hush reads wildcards.
+- `*` matches anything, and `?` one character: `repo:acme/*`, `author:dependabot*`. Only Hush reads wildcards: for `repo:acme/*` in a view's search, it asks GitHub for all of `acme`.
 - Quote a value that has spaces or commas: `label:"good first issue"`.
 - `author:bots` and `from:bots` mean any bot. `-author:bots` and `-from:bots` mean a person. `author:alice,bots` means Alice or any bot.
 - Free words: in a view's search, GitHub's text search. In a rule, every word must be in the title, the repository, or the author. They are not case-sensitive.

@@ -114,6 +114,23 @@ describe('computeTurn: pull requests', () => {
 	});
 });
 
+describe('computeTurn: items that ask nothing of you', () => {
+	it('says how far a pull request is, not that it involves you', () => {
+		const reason = (f: Partial<DashFacts>) => turn({ ...f, author: 'bob' }).turnReason;
+		expect(turn({ author: 'bob' }).turn).toBe('none');
+		expect(reason({ draft: true })).toBe('Draft');
+		expect(reason({ reviewDecision: 'CHANGES_REQUESTED' })).toBe('Changes requested');
+		expect(reason({ reviewDecision: 'APPROVED' })).toBe('Approved');
+		expect(reason({ reviewed: true })).toBe('In review');
+		expect(reason({ reviewed: false, reviewRequestCount: 0 })).toBe('No review yet');
+	});
+	it('says who has an issue', () => {
+		const issue = { kind: 'issue' as const, ci: null, author: 'bob' };
+		expect(turn({ ...issue, assignees: ['eve'] }).turnReason).toBe('Assigned to @eve');
+		expect(turn(issue).turnReason).toBe('Unassigned');
+	});
+});
+
 describe('computeTurn: issues', () => {
 	const issue = (f: Partial<DashFacts>) => turn({ kind: 'issue', ci: null, ...f });
 	it('assigned is your turn, and a reply raises the priority', () => {

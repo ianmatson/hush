@@ -137,6 +137,7 @@ export const api = {
 			})
 		),
 	countSearch: (q: string) => ok(client.api.searches.count.$get({ query: { q } })),
+	searchItems: (q: string) => ok(client.api.searches.items.$get({ query: { q } })),
 	items: () => ok(client.api.items.$get()),
 	snoozeItems: (ids: string[], choice: SnoozeChoice) =>
 		ok(client.api.items.snooze.$post({ json: { ids, ...choice } })),

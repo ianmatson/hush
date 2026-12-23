@@ -2,7 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { unusedName } from '$lib/draft-edits';
-	import { knownItemsQuery, meQuery, teamsQuery } from '$lib/queries';
+	import { knownItemsQuery, meQuery } from '$lib/queries';
 	import {
 		CUSTOM_GROUP_BY,
 		EVERYTHING_ELSE_SECTION,
@@ -10,14 +10,9 @@
 		groupByOptions,
 		type GroupByKind
 	} from '$lib/shared/grouping';
-	import {
-		githubSearchOf,
-		MAX_VIEW_SEARCHES,
-		MAX_VIEW_SECTIONS,
-		searchKinds
-	} from '$lib/shared/item-views';
+	import { MAX_VIEW_SEARCHES, MAX_VIEW_SECTIONS, searchIsUnscoped } from '$lib/shared/item-views';
 	import { queryInWords } from '$lib/shared/conditions';
-	import { searchChoices, type SearchChoice } from '$lib/shared/query';
+	import { searchChoices } from '$lib/shared/query';
 	import type { GroupBy, ItemView, ViewSection } from '$lib/shared/types';
 	import { viewFeedView } from '$lib/shared/views';
 	import { QUIET_SELECT_CLASS } from '$lib/components/ui/select/select-trigger.svelte';
@@ -45,7 +40,6 @@
 		'divide-y divide-hairline overflow-clip rounded-lg bg-panel inset-ring inset-ring-hairline';
 
 	const me = createQuery(meQuery);
-	const teams = createQuery(teamsQuery);
 	const items = createQuery(knownItemsQuery);
 	const settings = $derived(me.data?.settings);
 
@@ -62,14 +56,6 @@
 	function removeSearch(index: number) {
 		view.searches = view.searches.filter((_, k) => k !== index);
 		openSearch = null;
-	}
-
-	function onGitHub(choice: SearchChoice) {
-		const excluded = settings?.dash.excludedTeams ?? [];
-		const team = teams.data?.teams.find((t) => !excluded.includes(t.slug))?.slug ?? '';
-		const type = searchKinds(choice).includes('issue') ? 'issues' : 'pullrequests';
-		const words = githubSearchOf(choice).replaceAll('@team', team);
-		return `https://github.com/search?type=${type}&q=${encodeURIComponent(words)}`;
 	}
 
 	const groupings = $derived.by(() => {
@@ -114,7 +100,7 @@
 	{#snippet extra()}
 		<div bind:this={searches} class={BOX}>
 			{#each view.searches as query, index (index)}
-				{@const { choices, errors } = searchChoices(query)}
+				{@const { errors } = searchChoices(query)}
 				<div data-search={index}>
 					<Disclosure
 						label="Search {index + 1}"
@@ -145,11 +131,16 @@
 						<div class="grid grid-cols-1 gap-2.5 px-3 pt-1 pb-3">
 							<QueryChips bind:value={view.searches[index]} place="search" />
 							{#if !errors.length}
-								<div class="grid grid-cols-1 gap-1">
-									{#each choices as choice, k (k)}
-										<SearchSize {choice} named={choices.length > 1} href={onGitHub(choice)} />
-									{/each}
-								</div>
+								<SearchSize search={query}>
+									{#snippet note(choice)}
+										{#if searchIsUnscoped(choice)}
+											<span class="text-signal-warn"
+												>This searches all of GitHub: add a person, a team, a repository, or an
+												owner.</span
+											>
+										{/if}
+									{/snippet}
+								</SearchSize>
 							{/if}
 						</div>
 					</Disclosure>

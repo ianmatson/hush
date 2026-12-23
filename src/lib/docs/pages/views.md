@@ -19,12 +19,28 @@ A view never mixes with another view: it shows only what its own searches find. 
 
 ## Make a view
 
-1. Choose **+** at the end of the top bar, or **Add a view** in **Settings → Views → Your views**.
-2. Give the view a name. It is the label of its tab.
-3. Write a search, or build it from chips. Both show the same search: when you change one, the other follows. Below it, Hush says how many results GitHub finds, and links to them on GitHub.
-4. Choose how the view [groups](/docs/pull-requests-and-issues#group-by) its items, and choose **Save**.
+A view is a search that Hush keeps up to date. So you search first, and then keep the search:
+
+1. Choose **+** at the end of the top bar. It opens the [search page](#search-github).
+2. Write a search, or build it from chips. Both show the same search: when you change one, the other follows. Press Enter, or choose **Search**, and change the search until the list is right.
+3. Choose **Save as view**, and give the view a name. It is the label of its tab.
+
+The view keeps the Group by and the sort that you chose in **Display** on the search page.
 
 To build a search from chips, choose **Condition**, then pick what to look at (the author, a label, the size…) and a value. Choose a chip to change it, or to turn it into “is not”.
+
+You can also write a view by hand: choose **Add a view** in **Settings → Views → Your views**.
+
+## Search GitHub
+
+The search page (`/search`) answers a question once. It asks GitHub when you search, and again when you press {{key:list.refresh}}. It uses the same [words](/docs/query-language) and shows the same rows as a view.
+
+- To ask with plain words, press {{key:palette}}, type them, and choose **Search GitHub for “…”**. When your words name no person, team, repository, or organization, Hush looks in the owners that your views show most (up to 3), and says which.
+- The address of the page holds the search. Bookmark it, or send it to someone.
+- Hush shows the 100 results that changed last. When GitHub finds more, a line below the search says how many, and links to them on GitHub.
+- You can read an item, act on it, and copy its link. Snooze, mute, and unread work only for items that are also in one of your views.
+- Hush does not store the answer, does not count it as unread, and sends no alerts about it. For that, save it as a view.
+- Jev reads only the items of your views. For other items, a [category](/docs/categories) shows only when a rule decides it.
 
 ## Searches
 
@@ -60,7 +76,7 @@ A search with `project:` but no `status:` is a normal GitHub search: it finds ev
 - At the top, when a view finds both types, a menu has **Pull requests** and **Issues**, with a count each: check one or both. A new view shows both. {{key:dash.kind}} changes it. This browser remembers the choice for each view.
 - The list puts the items into sections, by the view's Group by. See [Pull requests and issues](/docs/pull-requests-and-issues#group-by).
 - **Edit this view**, at the end of the **Display** menu, opens the view in **Settings → Views**.
-- A view has no filter box. To find an item, press {{key:palette}} to search.
+- A view has no filter box. To find an item in your views, press {{key:palette}}. To find one that is not there, [search GitHub](#search-github).
 - The number on a tab counts the unread items in the view that are not snoozed, muted, or in [Merged and closed](/docs/pull-requests-and-issues#merged-and-closed). See [Unread](/docs/pull-requests-and-issues#unread).
 - {{key:dash.view.1}} to {{key:dash.view.9}} open your first nine views.
 - On a narrow window, views that do not fit go in **More**. On a phone, the top bar is one menu.

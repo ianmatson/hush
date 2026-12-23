@@ -417,10 +417,23 @@ export function queryError(query: unknown, place: QueryPlace = 'rule'): string |
 	if (place === 'search') return searchChoices(query).errors[0] ?? null;
 	const { expr, errors } = parseExpr(query);
 	if (errors.length) return errors[0];
-	if (place === 'rule' && leavesOf(expr).some((w) => w.category?.length))
-		return NO_CATEGORY_IN_RULES;
+	if (place === 'rule' && usesCategories(expr)) return NO_CATEGORY_IN_RULES;
 	if (place === 'section' && usesAbout(expr)) return NO_ABOUT_IN_SECTIONS;
 	return null;
+}
+
+const MAX_REMEMBERED = 500;
+
+function remembered<Result>(read: (text: string) => Result): (text: string) => Result {
+	const results = new Map<string, Result>();
+	return (text) => {
+		const known = results.get(text);
+		if (known !== undefined) return known;
+		const result = read(text);
+		if (results.size >= MAX_REMEMBERED) results.clear();
+		results.set(text, result);
+		return result;
+	};
 }
 
 export interface SearchChoice {
@@ -432,6 +445,8 @@ export interface SearchChoice {
 type Words = string[];
 
 const GITHUB_READS_COMMAS = new Set(['label', 'in']);
+const GITHUB_READS_REPEATS_AS_EITHER = new Set(['repo', 'org', 'user', 'author', 'assignee']);
+const OWNER_OF_REPO = /^[\w-]+(?=\/)/;
 const WITHOUT_MINUS: Record<string, string> = {
 	'-is:open': 'is:closed',
 	'-is:closed': 'is:open',
@@ -477,9 +492,23 @@ function oneValueEach(word: string): Words[] {
 	const term = parseTerm(word);
 	const values = term ? splitValues(term.raw) : [];
 	if (!term || values.length < 2 || checkedByHush(word)) return [[word]];
-	if (GITHUB_READS_COMMAS.has(term.key.toLowerCase())) return [[word]];
+	const key = term.key.toLowerCase();
+	if (GITHUB_READS_COMMAS.has(key)) return [[word]];
 	const words = values.map((x) => `${term.negated ? '-' : ''}${term.key}:${quote(x)}`);
-	return term.negated ? [words] : words.map((w) => [w]);
+	const fitOneSearch = term.negated || GITHUB_READS_REPEATS_AS_EITHER.has(key);
+	return fitOneSearch ? [words] : words.map((w) => [w]);
+}
+
+function ownersOf(repoWord: string): Words {
+	const term = parseTerm(repoWord);
+	if (!term || term.negated || term.key.toLowerCase() !== 'repo') return [];
+	const repos = splitValues(term.raw);
+	const places = repos.flatMap((repo) => {
+		if (!HUSH_VALUE.test(repo)) return `repo:${repo}`;
+		const owner = OWNER_OF_REPO.exec(repo);
+		return owner ? `org:${owner[0]}` : [];
+	});
+	return places.length === repos.length ? [...new Set(places)] : [];
 }
 
 const sayToGithub = (word: string) =>
@@ -488,10 +517,12 @@ const sayToGithub = (word: string) =>
 function choiceOf(words: Words): SearchChoice {
 	const text = words.join(' ');
 	if (readsBoard(text)) return { text, github: text, hush: '' };
-	const forGithub = words.filter((word) => !checkedByHush(word));
+	const forGithub = words.flatMap((word) =>
+		checkedByHush(word) ? ownersOf(word) : sayToGithub(word)
+	);
 	return {
 		text,
-		github: forGithub.map(sayToGithub).join(' '),
+		github: forGithub.join(' '),
 		hush: words.filter(checkedByHush).join(' ')
 	};
 }
@@ -509,11 +540,14 @@ function searchWordError(word: string): string | null {
 		: null;
 }
 
-export const readSearch = (search: string) =>
-	readExpr<Words>(search, (words) => [{ kind: 'match', when: words }]);
+interface SearchReading {
+	expr: Expr<Words> | null;
+	choices: SearchChoice[];
+	errors: string[];
+}
 
-export function searchChoices(search: string): { choices: SearchChoice[]; errors: string[] } {
-	const { expr, errors } = readSearch(search);
+function readSearch(search: string): SearchReading {
+	const { expr, errors } = readExpr<Words>(search, (words) => [{ kind: 'match', when: words }]);
 	const found: Words[] = [];
 	for (const words of expr ? choicesIn(expr) : []) {
 		if (readsBoard(words.join(' '))) {
@@ -529,8 +563,10 @@ export function searchChoices(search: string): { choices: SearchChoice[]; errors
 		found.slice(0, MAX_SEARCH_CHOICES).map((words) => [words.join(' '), choiceOf(words)])
 	);
 	for (const { hush } of choices.values()) errors.push(...parseExpr(hush).errors);
-	return { choices: [...choices.values()], errors: [...new Set(errors)] };
+	return { expr, choices: [...choices.values()], errors: [...new Set(errors)] };
 }
+
+export const searchChoices = remembered(readSearch);
 
 const TODAY = /@today(?:-(\d{1,4})([dw]))?/g;
 const RELATIVE_DAY = /^@today(?:-(\d+)([dw]))?$/;
@@ -755,17 +791,7 @@ export function parseExpr(query: string): ParsedExpr {
 	return { expr: expr ?? EVERYTHING, errors: [...new Set(errors)] };
 }
 
-const compiledExprs = new Map<string, QueryExpr>();
-
-export function compileExpr(query: string): QueryExpr {
-	let expr = compiledExprs.get(query);
-	if (!expr) {
-		expr = parseExpr(query).expr;
-		if (compiledExprs.size > 500) compiledExprs.clear();
-		compiledExprs.set(query, expr);
-	}
-	return expr;
-}
+export const compileExpr = remembered((query) => parseExpr(query).expr);
 
 export function exprMatches(expr: QueryExpr, matchLeaf: (when: RuleMatch) => boolean): boolean {
 	switch (expr.kind) {
@@ -812,6 +838,8 @@ export function numberMatches(spec: string, lines: number): boolean {
 }
 
 export const usesAbout = (expr: QueryExpr) => leavesOf(expr).some((w) => !!w.about?.length);
+
+export const usesCategories = (expr: QueryExpr) => leavesOf(expr).some((w) => !!w.category?.length);
 
 export const aboutTexts = (query: string) =>
 	leavesOf(compileExpr(query)).flatMap((when) => when.about ?? []);

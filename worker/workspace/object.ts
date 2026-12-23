@@ -14,18 +14,13 @@ import {
 	type PresenceLease
 } from '../../src/lib/shared/presence';
 import { MAX_PUSH_DEVICES } from '../../src/lib/shared/push-policy';
+import { searchChoices, type SearchChoice } from '../../src/lib/shared/query';
 import { SESSION_ENDED_CODE } from '../../src/lib/shared/session';
 import { DEFAULT_SETTINGS, parseSettings } from '../../src/lib/shared/settings';
 import { mergeSettings, validateSettings } from '../../src/lib/shared/settings-schema';
 import type { SnoozeChoice } from '../../src/lib/shared/item-snooze';
 import { SNOOZE_EVENT_MAX_MS } from '../../src/lib/shared/snooze';
-import type {
-	AlertDTO,
-	ItemView,
-	LiveMessage,
-	Settings,
-	TeamDTO
-} from '../../src/lib/shared/types';
+import type { AlertDTO, LiveMessage, Settings, TeamDTO } from '../../src/lib/shared/types';
 import { authorizationJson, settingsAuthorization } from '../../src/lib/shared/view-authorization';
 import { compileViews } from '../../src/lib/model/compile';
 import { createEvaluator } from '../../src/lib/model/evaluate';
@@ -57,6 +52,7 @@ import {
 	type WorkspaceDeps,
 	type WorkspaceMoment
 } from './engine';
+import { compileSearch } from './search';
 import { nextPulse, type Sync } from './work';
 import { countSources, githubReaders, modelAnalyzer, type Credential } from './readers';
 import { d1RouteTable } from './routes';
@@ -543,12 +539,22 @@ export class Workspace extends DurableObject<Env> {
 		return { teams: engine.snapshot.config.teams };
 	}
 
-	async countSearch(search: string): Promise<SourceCount> {
+	async countSearch(search: string): Promise<(SourceCount | null)[]> {
 		const { token } = await this.credential();
-		const { config, items, sources } = (await this.active()).snapshot;
-		const view: ItemView = { id: 'count', name: '', searches: [search], groupBy: 'none' };
-		const asked = compileViews([view], evaluationOf(config, items, sources, Date.now())).sources;
-		return countSources(token, asked.slice(0, MAX_SOURCE_COUNT_SEARCHES));
+		const { snapshot } = await this.active();
+		const sourcesOf = ({ text }: SearchChoice) =>
+			compileSearch(text, snapshot, Date.now()).sources.slice(0, MAX_SOURCE_COUNT_SEARCHES);
+		return countSources(token, searchChoices(search).choices.map(sourcesOf));
+	}
+
+	async searchItems(search: string): Promise<ItemsResponse> {
+		const engine = await this.active();
+		engine.used(Date.now());
+		try {
+			return await engine.search(search, Date.now);
+		} finally {
+			await this.settle();
+		}
 	}
 
 	updateSettings(

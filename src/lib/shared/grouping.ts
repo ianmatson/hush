@@ -4,7 +4,12 @@ import { groupedBy } from './grouped-by';
 import { sameLogin } from './logins';
 import { queryMatches } from './rules';
 import type { CategoryGroup, DashItem, DashProject, GroupBy, ViewSection } from './types';
-import { EVERYTHING_ELSE_SECTION, ROLE_SECTIONS, STATUS_SECTIONS } from './grouping-sections';
+import {
+	EVERYTHING_ELSE_SECTION,
+	ROLE_SECTIONS,
+	STATUS_SECTIONS,
+	statusOf
+} from './grouping-sections';
 
 export { EVERYTHING_ELSE_SECTION };
 
@@ -47,16 +52,7 @@ const ROLE: FixedGrouping = {
 	}
 };
 
-const STATUS: FixedGrouping = {
-	sections: STATUS_SECTIONS,
-	sectionOf(i) {
-		if (i.kind === 'issue') return i.assignees.length ? 'assigned' : 'unassigned';
-		if (i.draft) return 'drafts';
-		if (i.reviewDecision === 'CHANGES_REQUESTED') return 'changes';
-		if (i.reviewDecision === 'APPROVED') return 'approved';
-		return i.reviewRequestCount > 0 || i.reviewed ? 'in-review' : 'no-review';
-	}
-};
+const STATUS: FixedGrouping = { sections: STATUS_SECTIONS, sectionOf: statusOf };
 
 const FIELD_LABELS = {
 	repo: 'Repository',

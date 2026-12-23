@@ -2,6 +2,7 @@ import {
 	QueryCache,
 	QueryClient,
 	infiniteQueryOptions,
+	keepPreviousData,
 	partialMatchKey,
 	queryOptions,
 	type QueryKey
@@ -13,6 +14,7 @@ import { DRAFTS_KEY } from '$lib/drafts';
 import { awaitsMergeState } from '$lib/shared/actions';
 import { MINUTE_MS, SECOND_MS } from '$lib/shared/durations';
 import { fileLinesOf, pullFilePageCount } from '$lib/shared/diff';
+import { searchError } from '$lib/shared/item-views';
 import { keepLoadedOlder } from '$lib/shared/peek-timeline';
 import { api, ApiError } from '$lib/api';
 import { mcpApi } from '$lib/mcp-api';
@@ -52,7 +54,8 @@ const MEMORY_ONLY_KEYS = new Set([
 	'file-lines',
 	'review-threads',
 	'suggest',
-	'search-count'
+	'search-count',
+	'search-items'
 ]);
 
 const TYPED_QUERY_FRESH_MS = 5 * MINUTE_MS;
@@ -109,13 +112,20 @@ export const keys = {
 	alerts: ['alerts'] as const,
 	suggest: (repo: string, kind: 'user' | 'ref', query: string, from: string) =>
 		inRepo('suggest', repo, kind, query, from),
-	searchCount: (q: string) => ['search-count', q] as const
+	searchCount: (q: string) => ['search-count', q] as const,
+	searchItems: (...q: string[]) => ['search-items', ...q] as const
 };
 
 export function refetchUnlessLive(...queryKeys: QueryKey[]): Promise<unknown> {
 	if (live.connected) return Promise.resolve();
 	return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
+
+export const refetchLists = () =>
+	Promise.all([
+		refetchUnlessLive(keys.items),
+		queryClient.invalidateQueries({ queryKey: keys.searchItems() })
+	]);
 
 /**
  * Without the live socket: the server gets new data only when it polls GitHub (every 1 to 15
@@ -206,6 +216,17 @@ export const searchCountQuery = (q: string) =>
 		staleTime: TYPED_QUERY_FRESH_MS,
 		gcTime: TYPED_QUERY_GC_MS,
 		retry: false
+	});
+
+export const searchItemsQuery = (question: string) =>
+	queryOptions({
+		queryKey: keys.searchItems(question),
+		queryFn: async () => ({ ...(await api.searchItems(question)), question }),
+		enabled: searchError(question) === null,
+		staleTime: MINUTE_MS,
+		gcTime: 10 * MINUTE_MS,
+		retry: false,
+		placeholderData: keepPreviousData
 	});
 
 export const cachedSettings = (): Settings | undefined =>

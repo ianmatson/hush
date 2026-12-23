@@ -4,7 +4,15 @@ import { matchesCategoryFilters } from './categories';
 import { groupWithClosed } from './grouping';
 import { SORT_BY_ORDER, sortItemsBy, sortOfView } from './sorting';
 import type { CategoryGroup, DashItem, GroupBy, ItemView, ViewSort } from './types';
-import { inSavedView, savedViewSections, viewPopulation } from './view-projection';
+import { SEARCH_VIEW_ID } from './item-views';
+import {
+	inSavedView,
+	inYourViews,
+	savedViewSections,
+	viewPopulation,
+	withFoundRows,
+	withYourRows
+} from './view-projection';
 
 const groups: CategoryGroup[] = [
 	{
@@ -172,5 +180,34 @@ describe('shared saved view projection', () => {
 						comparisons++;
 					}
 		expect(comparisons).toBe(280);
+	});
+});
+
+describe('rows of a search', () => {
+	const row = (itemId: string, views: string[], over: Partial<DashItem> = {}) =>
+		item(itemId, { itemId, views, ...over });
+	const found = [row('yours', [SEARCH_VIEW_ID]), row('foreign', [SEARCH_VIEW_ID])];
+	const yours = [row('yours', ['mine'], { unread: true }), row('elsewhere', ['other'])];
+
+	it('keep what you did with an item that is in your views', () => {
+		const rows = withYourRows(found, yours);
+		expect(rows.map(({ itemId, views, unread }) => [itemId, views, !!unread])).toEqual([
+			['yours', ['mine', SEARCH_VIEW_ID], true],
+			['foreign', [SEARCH_VIEW_ID], false]
+		]);
+		expect(rows.map(inYourViews)).toEqual([true, false]);
+	});
+
+	it('stand in for the rows of the view that was just made from the search', () => {
+		const rows = withFoundRows(yours, found, 'new');
+		expect(rows.map(({ itemId, views }) => [itemId, views])).toEqual([
+			['yours', ['mine', 'new']],
+			['foreign', ['new']],
+			['elsewhere', ['other']]
+		]);
+	});
+
+	it('count as yours while a view keeps the closed item', () => {
+		expect(inYourViews({ views: [SEARCH_VIEW_ID], retainedIn: ['mine'] })).toBe(true);
 	});
 });

@@ -20,6 +20,11 @@ export interface ItemsResponse {
 	teams: TeamDTO[];
 }
 
+export function awaitsFirstRead({ views }: Pick<ItemsResponse, 'views'>, id: string): boolean {
+	const health = views.find((view) => view.id === id)?.health;
+	return !health || health.some(({ unknown, error }) => unknown && !error);
+}
+
 export interface PresentInput {
 	revision: number;
 	now: number;

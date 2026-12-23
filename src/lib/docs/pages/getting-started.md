@@ -48,7 +48,7 @@ You can change every key. See [Keyboard shortcuts](/docs/keybinds).
 
 ## 6. Make it yours
 
-- Want a tab for a repository that you own, or for a project board? Choose **+** at the end of the top bar and add a view with a search such as `repo:acme/website is:open`. See [Views](/docs/views).
+- Want a tab for a repository that you own, or for a project board? Choose **+** at the end of the top bar, search for it (for example `repo:acme/website is:open`), and choose **Save as view**. See [Views](/docs/views).
 - Sort your PRs and issues your own way: right-click an item, choose a group such as **Effort**, and choose a category. To make your own groups and rules, go to **Settings → Categories**. See [Categories](/docs/categories).
 - Smart decisions are on: Jev, a decision model, reads your PRs and issues to decide whether new comments need you, and to choose categories. Turn it off in **Settings → Categories → Smart decisions**. See [smart decisions](/docs/settings#smartdecisions) and [Privacy](/privacy).
 - Install Hush as an app: in Chrome or Edge, choose **Install** in the address bar; in Safari on macOS, choose **File → Add to Dock**. The app icon can show a badge (**Settings → Appearance → Browser tab**).

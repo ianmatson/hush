@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { alertsQuery, itemsQuery, meQuery, signOut } from '$lib/queries';
+	import { SEARCH_PATH } from '$lib/search-page';
+	import { SEARCH_VIEW_ID } from '$lib/shared/item-views';
 	import { alertsSeen } from '$lib/alerts.svelte';
 	import { countsAsUnread, newAlertCount } from '$lib/tab-status';
 	import { ui } from '$lib/ui.svelte';
@@ -46,8 +48,9 @@
 			href: viewPath(v.id)
 		}))
 	);
+	const searching = $derived(page.url.pathname === SEARCH_PATH);
 	const current = $derived(
-		tabs.find(({ href }) => page.url.pathname === href || page.url.pathname.startsWith(`${href}/`))
+		searching ? SEARCH_VIEW_ID : tabs.find(({ href }) => page.url.pathname === href)?.id
 	);
 </script>
 
@@ -64,8 +67,13 @@
 			<img src="/icon.svg" alt="" class="size-5 rounded-[5px]" />
 			<span class="hidden sm:inline">hush</span>
 		</a>
-		<ViewTabs {tabs} current={current?.id} onpick={(id) => goto(viewPath(id))}>
-			<IconButton icon={Plus} label="New view" href="/settings/views?new=1" />
+		<ViewTabs {tabs} {current} onpick={(id) => goto(viewPath(id))}>
+			<IconButton
+				icon={Plus}
+				label="New view"
+				href={SEARCH_PATH}
+				aria-current={searching ? 'page' : undefined}
+			/>
 		</ViewTabs>
 		<div class="ml-auto flex items-center gap-controls">
 			<SearchButton onclick={() => (palette.open = true)} />

@@ -291,21 +291,22 @@ export function discoverSoon(sync: Sync, now: number): Sync {
 	return { ...sync, discoverAt };
 }
 
-export function rateLimited(sync: Sync, resource: Resource, until: number, error: string): Sync {
-	return {
-		...sync,
-		retryAt: { ...sync.retryAt, [resource]: Math.max(sync.retryAt[resource], until) },
-		lastError: error
-	};
-}
+export const pausedUntil = (sync: Sync, resource: Resource, until: number): Sync => ({
+	...sync,
+	retryAt: { ...sync.retryAt, [resource]: Math.max(sync.retryAt[resource], until) }
+});
+
+export const githubUnavailable = (sync: Sync, until: number, lastError: string): Sync => ({
+	...pausedUntil(sync, 'github', until),
+	lastError
+});
 
 export function tokenRefused(sync: Sync, now: number): Sync {
 	const refusedSince = sync.refusedSince ?? now;
 	return now - refusedSince >= TOKEN_REFUSED_LIMIT_MS
 		? stopped(sync, 'GitHub rejected the token. Sign in again.')
-		: rateLimited(
+		: githubUnavailable(
 				{ ...sync, refusedSince },
-				'github',
 				now + TOKEN_REFUSED_RETRY_MS,
 				'GitHub rejected the token. Hush tries again in a minute.'
 			);

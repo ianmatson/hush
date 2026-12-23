@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { searchError } from '$lib/shared/item-views';
 	import { queryError, suggest, type QueryPlace, type Suggestion } from '$lib/shared/query';
 	import { MENU_ITEM } from '$lib/components/ui/menu-styles';
 	import * as Popover from '$lib/components/ui/popover';
@@ -10,8 +11,15 @@
 		value = $bindable(),
 		label,
 		place = 'rule',
+		onsubmit,
 		class: className
-	}: { value: string; label: string; place?: QueryPlace; class?: string } = $props();
+	}: {
+		value: string;
+		label: string;
+		place?: QueryPlace;
+		onsubmit?: () => void;
+		class?: string;
+	} = $props();
 
 	const MAX_SHOWN = 8;
 	const EXAMPLE: Record<QueryPlace, string> = {
@@ -20,6 +28,7 @@
 		search: 'is:open review-requested:@me'
 	};
 	const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
+	const NONE = -1;
 	const id = $props.id();
 
 	let input = $state<HTMLTextAreaElement | null>(null);
@@ -29,7 +38,10 @@
 
 	const found = $derived(suggest(value, caret, place));
 	const shown = $derived(open ? found.items.slice(0, MAX_SHOWN) : []);
-	const error = $derived(value.trim() ? queryError(value, place) : null);
+	const errorIn = $derived(
+		place === 'search' ? searchError : (rule: string) => queryError(rule, place)
+	);
+	const error = $derived(value.trim() ? errorIn(value) : null);
 
 	function oninput() {
 		value = value.replaceAll('\n', ' ');
@@ -38,7 +50,7 @@
 
 	function show() {
 		caret = input?.selectionStart ?? value.length;
-		active = 0;
+		active = onsubmit ? NONE : 0;
 		open = true;
 	}
 
@@ -50,16 +62,28 @@
 		show();
 	}
 
+	function submit() {
+		open = false;
+		if (!onsubmit || error) return;
+		input?.blur();
+		onsubmit();
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		if (e.isComposing) return;
 		const step = STEP[e.key];
 		if (step) {
 			e.preventDefault();
-			if (shown.length) active = (active + step + shown.length) % shown.length;
+			const from = Math.max(active, step < 0 ? 0 : NONE);
+			if (shown.length) active = (from + step + shown.length) % shown.length;
 			else show();
-		} else if (e.key === 'Enter' || (shown.length && e.key === 'Tab' && !e.shiftKey)) {
+		} else if (shown.length && e.key === 'Tab' && !e.shiftKey) {
 			e.preventDefault();
-			if (shown.length) void pick(shown[active]);
+			void pick(shown[Math.max(active, 0)]);
+		} else if (e.key === 'Enter') {
+			e.preventDefault();
+			if (shown[active]) void pick(shown[active]);
+			else submit();
 		} else if (shown.length && e.key === 'Escape') {
 			e.preventDefault();
 			e.stopPropagation();
@@ -77,7 +101,7 @@
 		aria-autocomplete="list"
 		aria-expanded={shown.length > 0}
 		aria-controls="{id}-list"
-		aria-activedescendant={shown.length ? `${id}-${active}` : undefined}
+		aria-activedescendant={shown[active] && `${id}-${active}`}
 		aria-invalid={!!error}
 		rows={1}
 		class={cn('min-h-8 py-1.5 font-mono wrap-anywhere md:text-xs', className)}
@@ -85,6 +109,7 @@
 		spellcheck={false}
 		autocapitalize="off"
 		autocomplete="off"
+		enterkeyhint={onsubmit && 'search'}
 		{oninput}
 		onblur={() => (open = false)}
 		{onkeydown}

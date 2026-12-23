@@ -560,10 +560,18 @@ async function inRequests<T>(
 
 const SEARCH_CHUNK = 3;
 const DETAILS_CHUNK = 8;
+const COUNTS_CHUNK = 10;
 
-export const FINGERPRINT_FIELDS = `__typename
+export type SightingDetail = 'fingerprint' | 'id';
+
+export const SIGHTING_FIELDS: Record<SightingDetail, string> = {
+	fingerprint: `__typename
   ... on PullRequest { id updatedAt mergeable reviewDecision statusCheckRollup { state } }
-  ... on Issue { id updatedAt }`;
+  ... on Issue { id updatedAt }`,
+	id: `__typename
+  ... on PullRequest { id updatedAt }
+  ... on Issue { id updatedAt }`
+};
 
 const fingerprintOf = (n: Node): Fingerprint => ({
 	id: n.id,
@@ -586,7 +594,8 @@ export const sightingOf = (
 export async function readSearches(
 	token: string,
 	specs: SourceSpec[],
-	budget?: CallBudget
+	budget?: CallBudget,
+	detail: SightingDetail = 'fingerprint'
 ): Promise<Map<string, SourceRead>> {
 	const reads = new Map<string, SourceRead>();
 	await inRequests(
@@ -598,7 +607,7 @@ export async function readSearches(
 				query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
 					.map(
 						(_, j) =>
-							`s${j}: search(type: ISSUE, query: $q${j}, first: ${SOURCE_RESULTS_MAX}) { nodes { ${FINGERPRINT_FIELDS} } }`
+							`s${j}: search(type: ISSUE, query: $q${j}, first: ${SOURCE_RESULTS_MAX}) { nodes { ${SIGHTING_FIELDS[detail]} } }`
 					)
 					.join('\n')}\n}`,
 				variables: Object.fromEntries(chunk.map((spec, j) => [`q${j}`, newestFirst(spec.query)]))
@@ -631,16 +640,23 @@ export async function readSearches(
 }
 
 export async function searchCounts(token: string, queries: string[]): Promise<(number | null)[]> {
-	if (!queries.length) return [];
-	const result = await graphql<Record<string, { issueCount: number } | null>>(
-		token,
-		`query(${queries.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${queries
-			.map((_, j) => `c${j}: search(type: ISSUE, query: $q${j}, first: 0) { issueCount }`)
-			.join('\n')}\n}`,
-		Object.fromEntries(queries.map((q, j) => [`q${j}`, q]))
-	);
-	if (!result.ok) throw new GitHubError(result.status, githubStatusMessage(result.status));
-	return queries.map((_, j) => result.data?.[`c${j}`]?.issueCount ?? null);
+	const counts = new Map<string, number>();
+	await inRequests(token, [...new Set(queries)], {
+		size: COUNTS_CHUNK,
+		build: (chunk) => ({
+			query: `query(${chunk.map((_, j) => `$q${j}: String!`).join(', ')}) {\n${chunk
+				.map((_, j) => `c${j}: search(type: ISSUE, query: $q${j}, first: 0) { issueCount }`)
+				.join('\n')}\n}`,
+			variables: Object.fromEntries(chunk.map((q, j) => [`q${j}`, q]))
+		}),
+		use: (chunk, data) =>
+			chunk.forEach((q, j) => {
+				const count: number | undefined = data?.[`c${j}`]?.issueCount;
+				if (count !== undefined) counts.set(q, count);
+			}),
+		failed: () => {}
+	});
+	return queries.map((q) => counts.get(q) ?? null);
 }
 
 export interface ItemReads {
