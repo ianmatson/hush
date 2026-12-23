@@ -1,13 +1,13 @@
 import { api } from '$lib/api';
 import { pendingChanges } from '$lib/pending-changes';
-import { keys, queryClient, refetchLists } from '$lib/queries';
+import { keys, readAgain, refetchLists } from '$lib/queries';
 import { fieldEditValue, withFieldEdit, type FieldEdit } from '$lib/shared/item-fields';
 import type { ItemRef } from '$lib/shared/item-page';
 import type { PeekDTO } from '$lib/shared/types';
 
 const fieldEdits = pendingChanges<PeekDTO>(({ repo, number }) => {
 	refetchLists();
-	return queryClient.refetchQueries({ queryKey: keys.peek(repo, number) });
+	return readAgain(keys.peek(repo, number));
 });
 
 export const shownFields = (p: PeekDTO) => fieldEdits.over(p, p);

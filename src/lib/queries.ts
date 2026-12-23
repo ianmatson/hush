@@ -117,6 +117,11 @@ export const keys = {
 	searchItems: (...q: string[]) => ['search-items', ...q] as const
 };
 
+export async function readAgain(queryKey: QueryKey) {
+	await queryClient.cancelQueries({ queryKey });
+	return queryClient.invalidateQueries({ queryKey, refetchType: 'all' });
+}
+
 export function refetchUnlessLive(...queryKeys: QueryKey[]): Promise<unknown> {
 	if (live.connected) return Promise.resolve();
 	return Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
@@ -153,6 +158,7 @@ export const meQuery = () =>
 		queryKey: keys.me,
 		queryFn: fetchMe,
 		staleTime: MINUTE_MS,
+		refetchOnWindowFocus: 'always',
 		refetchInterval: afterNextPoll(5_000)
 	});
 

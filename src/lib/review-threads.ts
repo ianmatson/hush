@@ -1,7 +1,7 @@
 import { api } from '$lib/api';
 import { reloadPeek } from '$lib/peek-cache';
 import { pendingChanges } from '$lib/pending-changes';
-import { keys, queryClient } from '$lib/queries';
+import { keys, readAgain } from '$lib/queries';
 import {
 	withComment,
 	withoutComment,
@@ -14,7 +14,7 @@ const NO_THREADS: ReviewThread[] = [];
 
 export function refreshThreads({ repo, number }: ItemRef) {
 	void reloadPeek(repo, number);
-	return queryClient.refetchQueries({ queryKey: keys.reviewThreads(repo, number) });
+	return readAgain(keys.reviewThreads(repo, number));
 }
 
 const changes = pendingChanges<ReviewThread[]>(refreshThreads);

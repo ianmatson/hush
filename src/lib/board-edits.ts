@@ -1,12 +1,12 @@
 import { api } from '$lib/api';
 import { pendingChanges } from '$lib/pending-changes';
-import { keys, queryClient, refetchLists } from '$lib/queries';
+import { keys, readAgain, refetchLists } from '$lib/queries';
 import type { ItemRef } from '$lib/shared/item-page';
 import type { ProjectItemDTO } from '$lib/shared/projects';
 
 function refreshBoards({ repo, number }: ItemRef) {
 	refetchLists();
-	return queryClient.refetchQueries({ queryKey: keys.projects(repo, number) });
+	return readAgain(keys.projects(repo, number));
 }
 
 const edits = pendingChanges<ProjectItemDTO[]>(refreshBoards);
