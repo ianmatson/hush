@@ -259,24 +259,24 @@
 	data-item-ready={onFilesTab ? itemKey : undefined}
 	class="mx-auto min-h-[calc(100dvh-var(--header-h)-1px)] max-w-(--page-max-w) bg-background pb-24"
 >
-	{#if onFilesTab && pr}
-		<PullFiles
-			{repo}
-			{number}
-			title={itemTitle}
-			pullRequestId={q.data?.can.id ?? ''}
-			head={q.data?.can.pr?.headOid ?? ''}
-			lastReview={pr.lastReview ?? null}
-			canComment={!!q.data?.can.comment}
-			changedFiles={pr.files}
-			additions={pr.additions}
-			deletions={pr.deletions}
-		/>
-	{:else if !onFilesTab}
-		{#key itemKey}
+	{#key itemKey}
+		{#if onFilesTab && pr}
+			<PullFiles
+				{repo}
+				{number}
+				title={itemTitle}
+				pullRequestId={q.data?.can.id ?? ''}
+				head={q.data?.can.pr?.headOid ?? ''}
+				lastReview={pr.lastReview ?? null}
+				canComment={!!q.data?.can.comment}
+				changedFiles={pr.files}
+				additions={pr.additions}
+				deletions={pr.deletions}
+			/>
+		{:else if !onFilesTab}
 			<PeekBody {repo} {number} item={dashItem} page aside={stackCard} />
-		{/key}
-	{/if}
+		{/if}
+	{/key}
 	{#if !onFilesTab}
 		<div
 			class="sticky bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3.75rem)] h-0 lg:bottom-[calc(max(1rem,env(safe-area-inset-bottom))+0.375rem)]"

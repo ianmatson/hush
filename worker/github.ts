@@ -140,7 +140,7 @@ export class CallBudget {
 	}
 }
 
-const GITHUB_GAVE_NO_ANSWER = 'GitHub did not answer.';
+export const GITHUB_GAVE_NO_ANSWER = 'GitHub did not answer.';
 
 export async function graphql<T = Node>(
 	token: string,

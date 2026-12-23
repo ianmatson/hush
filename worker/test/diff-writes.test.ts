@@ -56,12 +56,15 @@ const writes = [
 ] as const;
 
 describe('a comment on a line', () => {
-	async function commentWhileBranchIsAt(headRefOid: string, single: boolean) {
+	async function commentWhileBranchIsAt(headRefOid: string | null, single: boolean) {
+		const node = headRefOid && {
+			number: 7,
+			headRefOid,
+			repository: { nameWithOwner: 'sandbox/web' }
+		};
 		const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
 			String(init?.body).startsWith('{"query":"query')
-				? Response.json({
-						data: { node: { number: 7, headRefOid, repository: { nameWithOwner: 'sandbox/web' } } }
-					})
+				? Response.json({ data: { node } })
 				: Response.json({ data: {} })
 		);
 		vi.stubGlobal('fetch', fetchMock);
@@ -99,6 +102,12 @@ describe('a comment on a line', () => {
 			expect(writesSent).toBe(0);
 		}
 	);
+
+	it('is not written when GitHub does not say which commit the branch is at', async () => {
+		const { response, writesSent } = await commentWhileBranchIsAt(null, false);
+		expect(response.status).toBe(502);
+		expect(writesSent).toBe(0);
+	});
 });
 
 describe('subject reconciliation after diff writes', () => {
@@ -141,7 +150,13 @@ describe('subject reconciliation after diff writes', () => {
 				return query.startsWith('query')
 					? Response.json({
 							data: {
-								node: { pullRequest: { number: 7, repository: { nameWithOwner: 'sandbox/web' } } }
+								node: {
+									pullRequest: {
+										number: 7,
+										headRefOid: SHOWN_COMMIT,
+										repository: { nameWithOwner: 'sandbox/web' }
+									}
+								}
 							}
 						})
 					: Response.json({ data: {} });

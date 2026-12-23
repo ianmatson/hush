@@ -44,8 +44,12 @@ function harness() {
 	return { post, recheck };
 }
 
+const HEAD_COMMIT = 'a'.repeat(40);
+
 const nodeIn = (repo: string) =>
-	Response.json({ data: { node: { number: 7, repository: { nameWithOwner: repo } } } });
+	Response.json({
+		data: { node: { number: 7, headRefOid: HEAD_COMMIT, repository: { nameWithOwner: repo } } }
+	});
 
 const requestsTo = (fetchMock: ReturnType<typeof vi.fn>) =>
 	fetchMock.mock.calls.map(([url, init]) => ({
@@ -57,7 +61,7 @@ const singleComment = (repo: string, number: number) => ({
 	repo,
 	number,
 	pullRequestId: 'PR_sandbox',
-	commitOid: 'a'.repeat(40),
+	commitOid: HEAD_COMMIT,
 	path: 'app.ts',
 	body: 'Looks good',
 	line: 1,

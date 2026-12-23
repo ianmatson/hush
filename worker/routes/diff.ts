@@ -20,6 +20,7 @@ import {
 } from '../../src/lib/shared/item-page';
 import { userToken } from '../db';
 import {
+	GITHUB_GAVE_NO_ANSWER,
 	gh,
 	graphql,
 	graphqlWriteFailure,
@@ -343,8 +344,10 @@ async function gatedWrite(
 		subjectNeeded: refreshesSubject
 	});
 	if (blocked) return c.json({ error: blocked }, 403);
-	if (shownCommit && subject?.headOid && subject.headOid !== shownCommit)
-		return c.json({ error: BRANCH_MOVED }, 409);
+	if (shownCommit && subject?.headOid !== shownCommit)
+		return subject
+			? c.json({ error: BRANCH_MOVED }, 409)
+			: c.json({ error: GITHUB_GAVE_NO_ANSWER }, 502);
 	const failure = await write(token);
 	if (failure) return c.json({ error: failure.error }, failure.status);
 	if (subject) refreshWrittenSubject(c, subject);
